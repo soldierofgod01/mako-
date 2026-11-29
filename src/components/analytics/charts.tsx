@@ -61,7 +61,7 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       rightPriceScale: { borderVisible: false },
       timeScale: {
-        borderVisible: false, timeVisible: false,
+        borderVisible: false, timeVisible: true, // needed for hour ticks; dates still on day ticks
         // Dates on day ticks, hours in between (avoids "Nov 23 · Nov 23").
         tickMarkFormatter: (t: number, type: TickMarkType) => type <= TickMarkType.DayOfMonth
           ? new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short" })

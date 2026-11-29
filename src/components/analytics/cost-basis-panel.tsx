@@ -24,60 +24,63 @@ const ROWS = 40;
 const round3 = (x: number) => { const m = 10 ** (Math.floor(Math.log10(Math.abs(x))) - 2); return Math.round(x / m) * m; };
 const rng = (lo: number, hi: number) => `${fmtPrice(round3(lo))}–${fmtPrice(round3(hi))}`;
 
-type Bin = { lo: number; hi: number; long: number; short: number; nLong: number; nShort: number; sharpLong: number; sharpShort: number };
-type Side = {
-  n: number; usd: number; underShare: number | null; topShare: number | null;
-  cluster: { lo: number; hi: number; usd: number; n: number; share: number; sharpShare: number } | null;
-};
+type Bin = { lo: number; hi: number; long: number; short: number; nLong: number; nShort: number };
+type Cluster = { lo: number; hi: number; usd: number; n: number; share: number; offChart: boolean };
+type Side = { n: number; usd: number; underShare: number | null; topShare: number | null; cluster: Cluster | null };
 
-function build(entries: [number, number, number][], px: number) {
-  // Fit the profile to where the middle 90% of notional was entered, keeping price inside.
-  const byPx = entries.map(([e, u]) => ({ e, u: Math.abs(u) })).sort((a, b) => a.e - b.e);
-  const total = byPx.reduce((s, x) => s + x.u, 0);
-  let acc = 0, qLo = byPx[0].e, qHi = byPx[byPx.length - 1].e, gotLo = false;
-  for (const x of byPx) {
-    acc += x.u;
-    if (!gotLo && acc >= total * 0.05) { qLo = x.e; gotLo = true; }
-    if (acc >= total * 0.95) { qHi = x.e; break; }
+/** Biggest cluster per side, measured on ALL entries (1%-of-price zones), not the chart window. */
+function biggestCluster(entries: [number, number, number][], long: boolean, px: number) {
+  const w = px * 0.01;
+  const zones = new Map<number, { usd: number; n: number }>();
+  for (const [e, u] of entries) {
+    if (long ? u <= 0 : u >= 0) continue;
+    const k = Math.floor(e / w);
+    const z = zones.get(k) ?? { usd: 0, n: 0 };
+    z.usd += Math.abs(u); z.n++;
+    zones.set(k, z);
   }
-  // Capped at ±15% of price (same window as Key levels) so the 7d price isn't squashed;
-  // what was entered beyond is summarised at the profile's edges instead.
-  let lo = Math.min(qLo, px * 0.97), hi = Math.max(qHi, px * 1.03);
-  const pad = (hi - lo) * 0.03; lo = Math.max(lo - pad, px * 0.85); hi = Math.min(hi + pad, px * 1.15);
+  let best: { k: number; usd: number; n: number } | null = null;
+  for (const [k, z] of zones) if (!best || z.usd > best.usd) best = { k, ...z };
+  return best ? { lo: best.k * w, hi: (best.k + 1) * w, usd: best.usd, n: best.n } : null;
+}
+
+function build(entries: [number, number, number][], px: number, priceLo: number, priceHi: number) {
+  const cl = { long: biggestCluster(entries, true, px), short: biggestCluster(entries, false, px) };
+  // Axis = this week's price, extended to take in each side's biggest cluster when it's
+  // within ±15% (beyond that it would squash the price again); the rest is summarised.
+  let lo = Math.min(priceLo, px), hi = Math.max(priceHi, px);
+  for (const c of [cl.long, cl.short]) {
+    if (!c) continue;
+    if (c.lo >= px * 0.85) lo = Math.min(lo, c.lo);
+    if (c.hi <= px * 1.15) hi = Math.max(hi, c.hi);
+  }
+  const pad = (hi - lo) * 0.04; lo -= pad; hi += pad;
   const step = (hi - lo) / ROWS;
-  const bins: Bin[] = Array.from({ length: ROWS }, (_, i) => ({ lo: lo + i * step, hi: lo + (i + 1) * step, long: 0, short: 0, nLong: 0, nShort: 0, sharpLong: 0, sharpShort: 0 }));
-  let outside = 0;
+  const bins: Bin[] = Array.from({ length: ROWS }, (_, i) => ({ lo: lo + i * step, hi: lo + (i + 1) * step, long: 0, short: 0, nLong: 0, nShort: 0 }));
   const beyond = { above: { long: 0, short: 0 }, below: { long: 0, short: 0 } };
-  for (const [e, u, cohort] of entries) {
+  for (const [e, u] of entries) {
     const i = Math.floor((e - lo) / step);
     if (i < 0 || i >= ROWS) {
-      outside += Math.abs(u);
       const b = i < 0 ? beyond.below : beyond.above;
       if (u > 0) b.long += u; else b.short += -u;
       continue;
     }
-    const b = bins[i];
-    if (u > 0) { b.long += u; b.nLong++; if (cohort === 0) b.sharpLong += u; }
-    else { b.short += -u; b.nShort++; if (cohort === 0) b.sharpShort += -u; }
+    if (u > 0) { bins[i].long += u; bins[i].nLong++; } else { bins[i].short += -u; bins[i].nShort++; }
   }
   const side = (long: boolean): Side => {
     const es = entries.filter(([, u]) => (long ? u > 0 : u < 0));
-    const usd = es.reduce((s, [, u]) => s + Math.abs(u), 0);
-    const under = es.filter(([e]) => (long ? e > px : e < px)).reduce((s, [, u]) => s + Math.abs(u), 0);
+    const usd = es.reduce((acc, [, u]) => acc + Math.abs(u), 0);
+    const under = es.filter(([e]) => (long ? e > px : e < px)).reduce((acc, [, u]) => acc + Math.abs(u), 0);
     const top = es.reduce((m, [, u]) => Math.max(m, Math.abs(u)), 0);
-    const best = bins.reduce<Bin | null>((m, b) => ((long ? b.long : b.short) > (m ? (long ? m.long : m.short) : 0) ? b : m), null);
-    const bUsd = best ? (long ? best.long : best.short) : 0;
+    const c = long ? cl.long : cl.short;
     return {
       n: es.length, usd,
       underShare: usd > 0 ? under / usd : null,
       topShare: usd > 0 ? top / usd : null,
-      cluster: best && bUsd > 0 ? {
-        lo: best.lo, hi: best.hi, usd: bUsd, n: long ? best.nLong : best.nShort, share: bUsd / usd,
-        sharpShare: (long ? best.sharpLong : best.sharpShort) / bUsd,
-      } : null,
+      cluster: c && usd > 0 ? { ...c, share: c.usd / usd, offChart: c.hi < lo || c.lo > hi } : null,
     };
   };
-  return { bins, lo, hi, outside, beyond, longs: side(true), shorts: side(false) };
+  return { bins, lo, hi, beyond, longs: side(true), shorts: side(false) };
 }
 
 function readFor(s: Side, long: boolean, px: number): string {
@@ -108,10 +111,15 @@ export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number
   const entries = cohorts?.data?.entries ?? null;
   const tracked = cohorts ? cohorts.tracked.sharps + cohorts.tracked.donors : 0;
   const { data: candles } = use1hCandles(coin);
-  const view = useMemo(() => (entries?.length && px ? build(entries, px) : null), [entries, px]);
+  const week = useMemo(() => (candles ?? []).slice(-24 * 7), [candles]);
+  const view = useMemo(() => {
+    if (!entries?.length || !px || week.length < 2) return null;
+    return build(entries, px, Math.min(...week.map((k) => k.l)), Math.max(...week.map((k) => k.h)));
+  }, [entries, px, week]);
 
   if (!cohorts) return <div className="m-3 h-[120px] skeleton rounded-lg" />;
-  if (!view || !px) return <div className="px-4 py-3 text-[13px] text-txt-secondary">No tracked wallets hold this coin right now.</div>;
+  if (!entries?.length) return <div className="px-4 py-3 text-[13px] text-txt-secondary">No tracked wallets hold this coin right now.</div>;
+  if (!view || !px) return <div className="m-3 h-[120px] skeleton rounded-lg" />;
 
   return (
     <div className="p-3 flex flex-col gap-3 h-full">
@@ -122,13 +130,13 @@ export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number
       <section className={cn(CARD, "flex-1 min-h-[360px] flex flex-col min-w-0")}>
         <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} Price &amp; Entry Profile</h3>
         <div className="flex-1 min-h-0 px-2 pt-2">
-          {candles?.length ? <ProfileChart candles={candles} view={view} /> : <div className="h-full skeleton rounded-lg" />}
+          <ProfileChart candles={week} view={view} />
         </div>
         <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
           <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: LONG_C }} />Long entries</span>
           <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: SHORT_C }} />Short entries</span>
           <span className="text-[11px] text-txt-muted">
-            Last 7 days, 1h · {tracked} tracked wallets, entries within ±15% of price · hover a bar for wallets
+            Last 7 days, 1h · {tracked} tracked wallets · bars = $ entered per price zone · hover for wallets
           </span>
         </div>
       </section>
@@ -147,7 +155,7 @@ function SideCard({ label, s, long, px }: { label: string; s: Side; long: boolea
       </div>
       <div className="mt-2 grid grid-cols-3 gap-3">
         <Stat label="Biggest cluster" value={c ? rng(c.lo, c.hi) : "—"}
-          sub={c ? `${usdShort(c.usd)} · ${c.n} wallet${c.n === 1 ? "" : "s"} · ${Math.abs(d) < 1 ? "at price" : `${d > 0 ? "+" : ""}${d.toFixed(1)}%`}` : ""} />
+          sub={c ? `${usdShort(c.usd)} · ${c.n} wallet${c.n === 1 ? "" : "s"} · ${Math.abs(d) < 1 ? "at price" : `${d > 0 ? "+" : ""}${d.toFixed(1)}%`}${c.offChart ? " · off chart" : ""}` : ""} />
         <Stat label="Underwater" value={s.underShare != null ? `${Math.round(s.underShare * 100)}%` : "—"} sub={`of ${long ? "long" : "short"} notional`} />
         <Stat label="Largest wallet" value={s.topShare != null ? `${Math.round(s.topShare * 100)}%` : "—"} sub={`of ${long ? "long" : "short"} notional`} />
       </div>
@@ -164,9 +172,9 @@ const Stat = ({ label, value, sub }: { label: string; value: string; sub: string
   </div>
 );
 
-type Candle = { t: number; c: number };
+type Candle = { t: number; h: number; l: number; c: number };
 
-/** Dates on day ticks, hours in between — avoids "Nov 23 · Nov 23". */
+/** Dates on day ticks, hours in between — avoids "Nov 23 · Nov 23". Needs timeVisible. */
 const tickFmt = (t: number, type: TickMarkType) => {
   const d = new Date(t * 1000);
   return type <= TickMarkType.DayOfMonth
@@ -176,23 +184,25 @@ const tickFmt = (t: number, type: TickMarkType) => {
 
 const edgeText = (b: { long: number; short: number }) =>
   [b.long > 0 && `${usdShort(b.long)} longs`, b.short > 0 && `${usdShort(b.short)} shorts`].filter(Boolean).join(" · ");
-type BarBox = { y: number; h: number; w: number; long: boolean; tip: string };
 
-/** 7d price with the entry profile drawn on the right, sharing the price axis. */
+type Row = { y: number; h: number; wLong: number; wShort: number; bin: Bin };
+
+/** 7d price with the entry profile behind it, anchored to the right edge (TradingView-style). */
 function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<typeof build> }) {
   const el = useRef<HTMLDivElement>(null);
-  const [boxes, setBoxes] = useState<{ bars: BarBox[]; x0: number; half: number } | null>(null);
+  const [rows, setRows] = useState<{ rows: Row[]; plotW: number } | null>(null);
+  const [hover, setHover] = useState<Row | null>(null);
 
   useEffect(() => {
     if (!el.current) return;
-    const data = candles.slice(-24 * 7).map((k) => ({ time: Math.floor(k.t / 1000) as UTCTimestamp, value: k.c }));
+    const data = candles.map((k) => ({ time: Math.floor(k.t / 1000) as UTCTimestamp, value: k.c }));
     if (data.length < 2) return;
     const chart: IChartApi = createChart(el.current, {
       autoSize: true,
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#8A8A91", fontFamily: FONT, fontSize: 10.5, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.04, bottom: 0.04 } },
-      timeScale: { borderVisible: false, timeVisible: false, tickMarkFormatter: tickFmt },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.02, bottom: 0.02 } },
+      timeScale: { borderVisible: false, timeVisible: true, tickMarkFormatter: tickFmt },
       localization: {
         priceFormatter: (v: number) => fmtPrice(v),
         timeFormatter: (t: number) => new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }),
@@ -207,69 +217,72 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
     const series: ISeriesApi<"Area"> = chart.addSeries(AreaSeries, {
       lineColor: PRICE_C, lineWidth: 2, topColor: PRICE_C + "33", bottomColor: PRICE_C + "00",
       priceLineVisible: false, lastValueVisible: true,
-      // Keep the whole profile on the axis, not just the 7d price range.
-      autoscaleInfoProvider: (orig: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
-        const r = orig();
-        if (!r) return r;
-        return { ...r, priceRange: { minValue: Math.min(r.priceRange.minValue, view.lo), maxValue: Math.max(r.priceRange.maxValue, view.hi) } };
-      },
+      autoscaleInfoProvider: () => ({ priceRange: { minValue: view.lo, maxValue: view.hi } }),
     });
     series.setData(data);
-    // Leave the right ~35% of the plot for the profile.
-    const offset = Math.round(data.length * 0.55);
-    chart.timeScale().setVisibleLogicalRange({ from: 0, to: data.length - 1 + offset });
+    chart.timeScale().fitContent();
 
-    const maxUsd = Math.max(1, ...view.bins.map((b) => Math.max(b.long, b.short)));
+    const maxUsd = Math.max(1, ...view.bins.map((b) => b.long + b.short));
+    let laid: Row[] = [];
     const layout = () => {
       const plotW = chart.timeScale().width();
       if (!plotW) return;
-      const region = plotW * 0.34, x0 = plotW - region / 2 - 6, half = region / 2 - 6;
-      const bars: BarBox[] = [];
+      const maxW = plotW * 0.42;
+      laid = [];
       for (const b of view.bins) {
+        if (b.long + b.short <= 0) continue;
         const yTop = series.priceToCoordinate(b.hi), yBot = series.priceToCoordinate(b.lo);
         if (yTop == null || yBot == null) continue;
-        const y = Math.min(yTop, yBot) + 0.5, h = Math.max(1, Math.abs(yBot - yTop) - 1);
-        const r = rng(b.lo, b.hi);
-        if (b.long > 0) bars.push({ y, h, w: Math.max(2, (b.long / maxUsd) * half), long: true, tip: `${r} · longs ${usdShort(b.long)} · ${b.nLong} wallet${b.nLong === 1 ? "" : "s"}` });
-        if (b.short > 0) bars.push({ y, h, w: Math.max(2, (b.short / maxUsd) * half), long: false, tip: `${r} · shorts ${usdShort(b.short)} · ${b.nShort} wallet${b.nShort === 1 ? "" : "s"}` });
+        laid.push({
+          y: Math.min(yTop, yBot) + 0.5, h: Math.max(1, Math.abs(yBot - yTop) - 1),
+          wLong: (b.long / maxUsd) * maxW, wShort: (b.short / maxUsd) * maxW, bin: b,
+        });
       }
-      setBoxes({ bars, x0, half });
+      setRows({ rows: laid, plotW });
+    };
+    const onMove = (p: { point?: { x: number; y: number } }) => {
+      if (!p.point) { setHover(null); return; }
+      const y = p.point.y;
+      setHover(laid.find((r) => y >= r.y - 0.5 && y <= r.y + r.h + 0.5) ?? null);
     };
     const raf = requestAnimationFrame(layout);
     chart.timeScale().subscribeSizeChange(layout);
-    return () => { cancelAnimationFrame(raf); chart.timeScale().unsubscribeSizeChange(layout); chart.remove(); };
+    chart.subscribeCrosshairMove(onMove);
+    return () => {
+      cancelAnimationFrame(raf);
+      chart.timeScale().unsubscribeSizeChange(layout);
+      chart.unsubscribeCrosshairMove(onMove);
+      chart.remove();
+    };
   }, [candles, view]);
 
+  const above = edgeText(view.beyond.above), below = edgeText(view.beyond.below);
   return (
     <div className="relative w-full h-full">
-      <div ref={el} className="absolute inset-0" />
-      {boxes && (
+      {/* Profile first, so the (transparent) chart canvas and its price line sit on top. */}
+      {rows && (
         <div className="absolute inset-0 pointer-events-none">
-          <div className="absolute top-0 bottom-6 w-px bg-white/[0.10]" style={{ left: boxes.x0 }} />
-          <span className="absolute top-0 text-[10.5px] text-txt-muted" style={{ left: boxes.x0 - boxes.half, width: boxes.half - 6, textAlign: "right" }}>shorts</span>
-          <span className="absolute top-0 text-[10.5px] text-txt-muted" style={{ left: boxes.x0 + 6 }}>longs</span>
-          {edgeText(view.beyond.above) && (
-            <span className="absolute top-4 text-[11px] text-txt-muted whitespace-nowrap" style={{ left: boxes.x0 - boxes.half, width: boxes.half * 2, textAlign: "center" }}>
-              ▲ {edgeText(view.beyond.above)} above {fmtPrice(round3(view.hi))}
-            </span>
-          )}
-          {edgeText(view.beyond.below) && (
-            <span className="absolute bottom-7 text-[11px] text-txt-muted whitespace-nowrap" style={{ left: boxes.x0 - boxes.half, width: boxes.half * 2, textAlign: "center" }}>
-              ▼ {edgeText(view.beyond.below)} below {fmtPrice(round3(view.lo))}
-            </span>
-          )}
-          {boxes.bars.map((b, i) => (
-            <div
-              key={i}
-              title={b.tip}
-              className="absolute pointer-events-auto rounded-[2px] hover:brightness-125"
-              style={{
-                top: b.y, height: b.h, width: b.w,
-                left: b.long ? boxes.x0 + 1 : boxes.x0 - 1 - b.w,
-                background: (b.long ? LONG_C : SHORT_C) + "B3",
-              }}
-            />
+          {rows.rows.map((r, i) => (
+            <div key={i} className="absolute flex" style={{ top: r.y, height: r.h, left: rows.plotW - r.wLong - r.wShort, opacity: hover === r ? 0.75 : 0.42 }}>
+              {r.wShort > 0 && <div className="h-full rounded-l-[2px]" style={{ width: r.wShort, background: SHORT_C }} />}
+              {r.wLong > 0 && <div className={cn("h-full", r.wShort > 0 ? "" : "rounded-l-[2px]")} style={{ width: r.wLong, background: LONG_C }} />}
+            </div>
           ))}
+          {above && <span className="absolute top-1 text-[11px] text-txt-muted whitespace-nowrap" style={{ right: `calc(100% - ${rows.plotW - 6}px)` }}>▲ {above} above {fmtPrice(round3(view.hi))}</span>}
+          {below && <span className="absolute bottom-8 text-[11px] text-txt-muted whitespace-nowrap" style={{ right: `calc(100% - ${rows.plotW - 6}px)` }}>▼ {below} below {fmtPrice(round3(view.lo))}</span>}
+        </div>
+      )}
+      <div ref={el} className="absolute inset-0" />
+      {rows && (
+        <div className="absolute inset-0 pointer-events-none">
+          {hover && (
+            <div className="absolute rounded-md border border-border bg-[#131318] px-2.5 py-1.5 text-[11.5px] leading-[1.5] whitespace-nowrap"
+              style={{ top: Math.max(0, hover.y - 46), right: `calc(100% - ${rows.plotW - hover.wLong - hover.wShort - 8}px)` }}>
+              <div className="text-txt-primary ds-num">{rng(hover.bin.lo, hover.bin.hi)}</div>
+              {hover.bin.long > 0 && <div className="text-txt-secondary"><span style={{ color: LONG_C }}>Longs</span> {usdShort(hover.bin.long)} · {hover.bin.nLong} wallet{hover.bin.nLong === 1 ? "" : "s"}</div>}
+              {hover.bin.short > 0 && <div className="text-txt-secondary"><span style={{ color: SHORT_C }}>Shorts</span> {usdShort(hover.bin.short)} · {hover.bin.nShort} wallet{hover.bin.nShort === 1 ? "" : "s"}</div>}
+            </div>
+          )}
         </div>
       )}
     </div>
