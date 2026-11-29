@@ -69,7 +69,7 @@ const METRIC_C: Record<string, string> = {
   ivrv: OV.violet,                                   // Volatility IV
 };
 /** Readings whose change genuinely has a side. Everything else is neutral. */
-const DIRECTIONAL = new Set(["cvd"]);
+const DIRECTIONAL = new Set(["cvd", "momentum"]); // CVD side; RSI change tracks price direction
 
 export function PulsePanel({ vol, coin, oiUsd }: { vol: VolState; coin: string; oiUsd: number | null }) {
   const depth = useDepth(coin);
