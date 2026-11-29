@@ -414,7 +414,6 @@ export function ScreenerModule() {
                         </button>
                         <TokenIcon symbol={r.coin} size={22} />
                         <span className="text-[14.5px] font-semibold text-txt-primary">{r.coin}</span>
-                        <span className="px-1.5 py-px rounded bg-elevated text-[11.5px] font-medium text-txt-secondary">{r.maxLeverage}×</span>
                       </span>
                     </td>
                     {cols.map((c) => (

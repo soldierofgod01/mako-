@@ -171,9 +171,6 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel }: {
     <div className="h-16 shrink-0 ds-card-panel flex items-center gap-6 pl-2 pr-3">
       <div className="flex items-center gap-2">
         <CoinPicker coin={coin} onPick={onPick} />
-        {ctx?.maxLeverage ? (
-          <span className="ds-num text-[10.5px] font-semibold text-positive bg-positive/10 rounded px-1.5 py-0.5">{ctx.maxLeverage}x</span>
-        ) : null}
       </div>
       <div className="flex flex-col leading-[1.15] min-w-[112px]">
         <span className="ds-num text-[20px] font-semibold text-txt-primary">{fmtPrice(px)}</span>
