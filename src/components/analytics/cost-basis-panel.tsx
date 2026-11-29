@@ -25,24 +25,26 @@ type Bin = { lo: number; hi: number; long: number; short: number; nLong: number;
 type Cluster = { lo: number; hi: number; usd: number; n: number; share: number; offChart: boolean };
 type Side = { n: number; usd: number; underShare: number | null; anyLossShare: number | null; topShare: number | null; cluster: Cluster | null };
 
-/** Biggest cluster per side, measured on ALL entries (1%-of-price zones), not the chart window. */
-function biggestCluster(entries: [number, number, number][], long: boolean, px: number) {
-  const w = px * 0.01;
+/**
+ * Biggest cluster per side, measured on ALL entries (including off-chart ones) on the
+ * SAME zone grid as the chart (anchored at lo, width step) — so the card's cluster is
+ * always a bar you can hover when it's in range.
+ */
+function biggestCluster(entries: [number, number, number][], long: boolean, lo: number, step: number) {
   const zones = new Map<number, { usd: number; n: number }>();
   for (const [e, u] of entries) {
     if (long ? u <= 0 : u >= 0) continue;
-    const k = Math.floor(e / w);
+    const k = Math.floor((e - lo) / step);
     const z = zones.get(k) ?? { usd: 0, n: 0 };
     z.usd += Math.abs(u); z.n++;
     zones.set(k, z);
   }
   let best: { k: number; usd: number; n: number } | null = null;
   for (const [k, z] of zones) if (!best || z.usd > best.usd) best = { k, ...z };
-  return best ? { lo: best.k * w, hi: (best.k + 1) * w, usd: best.usd, n: best.n } : null;
+  return best ? { lo: lo + best.k * step, hi: lo + (best.k + 1) * step, usd: best.usd, n: best.n } : null;
 }
 
 function build(entries: [number, number, number][], px: number) {
-  const cl = { long: biggestCluster(entries, true, px), short: biggestCluster(entries, false, px) };
   // Range = where the middle 90% of notional was entered, capped at ±15% of price (Key
   // levels window) and always keeping ±3% around price; the rest is summarised.
   const byPx = entries.map(([e, u]) => ({ e, u: Math.abs(u) })).sort((a, b) => a.e - b.e);
@@ -55,6 +57,7 @@ function build(entries: [number, number, number][], px: number) {
   }
   const lo = Math.max(px * 0.85, Math.min(qLo, px * 0.97)), hi = Math.min(px * 1.15, Math.max(qHi, px * 1.03));
   const step = (hi - lo) / ROWS;
+  const cl = { long: biggestCluster(entries, true, lo, step), short: biggestCluster(entries, false, lo, step) };
   const bins: Bin[] = Array.from({ length: ROWS }, (_, i) => ({ lo: lo + i * step, hi: lo + (i + 1) * step, long: 0, short: 0, nLong: 0, nShort: 0 }));
   const beyond = { above: { long: 0, short: 0 }, below: { long: 0, short: 0 } };
   for (const [e, u] of entries) {
