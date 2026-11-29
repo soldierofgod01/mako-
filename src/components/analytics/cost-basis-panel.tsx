@@ -26,7 +26,7 @@ const rng = (lo: number, hi: number) => `${fmtPrice(round3(lo))}–${fmtPrice(ro
 
 type Bin = { lo: number; hi: number; long: number; short: number; nLong: number; nShort: number };
 type Cluster = { lo: number; hi: number; usd: number; n: number; share: number; offChart: boolean };
-type Side = { n: number; usd: number; underShare: number | null; topShare: number | null; cluster: Cluster | null };
+type Side = { n: number; usd: number; underShare: number | null; anyLossShare: number | null; topShare: number | null; cluster: Cluster | null };
 
 /** Biggest cluster per side, measured on ALL entries (1%-of-price zones), not the chart window. */
 function biggestCluster(entries: [number, number, number][], long: boolean, px: number) {
@@ -70,12 +70,17 @@ function build(entries: [number, number, number][], px: number, priceLo: number,
   const side = (long: boolean): Side => {
     const es = entries.filter(([, u]) => (long ? u > 0 : u < 0));
     const usd = es.reduce((acc, [, u]) => acc + Math.abs(u), 0);
-    const under = es.filter(([e]) => (long ? e > px : e < px)).reduce((acc, [, u]) => acc + Math.abs(u), 0);
+    // "Underwater" = more than 1% in loss. A plain entry-vs-price test flips a whole
+    // cluster sitting at price on a few-dollar move (59% → 91% on 150 pts) and overstates pain.
+    const sumWhere = (f: (e: number) => boolean) => es.filter(([e]) => f(e)).reduce((acc, [, u]) => acc + Math.abs(u), 0);
+    const under = sumWhere((e) => (long ? px < e * 0.99 : px > e * 1.01));
+    const anyLoss = sumWhere((e) => (long ? e > px : e < px));
     const top = es.reduce((m, [, u]) => Math.max(m, Math.abs(u)), 0);
     const c = long ? cl.long : cl.short;
     return {
       n: es.length, usd,
       underShare: usd > 0 ? under / usd : null,
+      anyLossShare: usd > 0 ? anyLoss / usd : null,
       topShare: usd > 0 ? top / usd : null,
       cluster: c && usd > 0 ? { ...c, share: c.usd / usd, offChart: c.hi < lo || c.lo > hi } : null,
     };
@@ -164,7 +169,8 @@ function SideCard({ label, s, long, px }: { label: string; s: Side; long: boolea
       <div className="mt-2 grid grid-cols-3 gap-3">
         <Stat label="Biggest cluster" value={c ? rng(c.lo, c.hi) : "—"}
           sub={c ? `${usdShort(c.usd)} · ${c.n} wallet${c.n === 1 ? "" : "s"} · ${Math.abs(d) < 1 ? "at price" : `${d > 0 ? "+" : ""}${d.toFixed(1)}%`}${c.offChart ? " · off chart" : ""}` : ""} />
-        <Stat label="Underwater" value={s.underShare != null ? `${Math.round(s.underShare * 100)}%` : "—"} sub={`of ${long ? "long" : "short"} notional`} />
+        <Stat label="Underwater >1%" value={s.underShare != null ? `${Math.round(s.underShare * 100)}%` : "—"}
+          sub={`of ${long ? "long" : "short"} notional${s.anyLossShare != null ? ` · ${Math.round(s.anyLossShare * 100)}% at any loss` : ""}`} />
         <Stat label="Largest wallet" value={s.topShare != null ? `${Math.round(s.topShare * 100)}%` : "—"} sub={`of ${long ? "long" : "short"} notional`} />
       </div>
       <p className="text-[13px] text-[#C2C2C8] leading-[1.45] mt-2">{readFor(s, long, px)}</p>
