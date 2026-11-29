@@ -20,6 +20,8 @@ const fmtExp = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "
 
 /** Value colour only where it has a side: skew (orange = puts bid, cyan = calls bid). */
 type Tone = "puts" | "calls" | undefined;
+/** "+1.2% from price", or "at price" when it would round to ±0.0%. */
+const fromPrice = (d: number) => (Math.abs(d) < 0.05 ? "at price" : `${d > 0 ? "+" : ""}${d.toFixed(1)}% from price`);
 
 export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
   const s = vol.surface;
@@ -102,7 +104,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
         tiles.push({
           label: "Gamma concentration",
           value: fmtStrike(top.strike),
-          sub: `${usd(top.abs)} per 1% · ${dist > 0 ? "+" : ""}${dist.toFixed(1)}% from price`,
+          sub: `${usd(top.abs)} per 1% · ${fromPrice(dist)}`,
           read: "Strike with the most option gamma near price — where hedging flows are heaviest.",
         });
       }
@@ -112,7 +114,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
       tiles.push({
         label: `Max pain · ${fmtExp(s.maxPain.expiry)}`,
         value: fmtStrike(s.maxPain.strike),
-        sub: `${dist > 0 ? "+" : ""}${dist.toFixed(1)}% from price`,
+        sub: fromPrice(dist),
         read: "Strike where most options expire worthless. Pull matters most in the final day.",
       });
     }
