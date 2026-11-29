@@ -5,7 +5,8 @@ import { BarChart3, Check, ChevronDown, Search } from "lucide-react";
 import { ArrowCounterClockwise, CaretRight, Info, SidebarSimple } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { useOrderflow, CHART_INTERVALS, INTERVAL_LABEL, horizonForInterval, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
-import { CHART_TYPES, DEFAULT_INDICATORS, INDICATORS, OrderflowChart, PARKED_INDICATORS, type ChartType, type Indicators, type ScaleMode, type ViewCmd } from "./orderflow-chart";
+import { CHART_TYPES, DEFAULT_INDICATORS, INDICATORS, OrderflowChart, PARKED_INDICATORS, type ChartType, type IndicatorId, type Indicators, type ScaleMode, type ViewCmd } from "./orderflow-chart";
+import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY, unsupportedReason, type ChartSettings } from "./chart-settings";
 import { OrderBookPanel } from "./order-book";
 import { useVol, type VolState } from "@/lib/vol/use-vol";
 import { useRegime } from "@/lib/bias/use-regime";
@@ -59,8 +60,10 @@ export function BiasModule() {
   const [chartType, setChartTypeState] = useState<ChartType>("candles");
   const [scaleMode, setScaleModeState] = useState<ScaleMode>("normal");
   const [viewCmd, setViewCmd] = useState<ViewCmd>({ n: 0, kind: "fit" });
+  const [settings, setSettingsState] = useState<ChartSettings>(DEFAULT_SETTINGS);
   useEffect(() => {
     try {
+      setSettingsState(loadSettings(localStorage.getItem(SETTINGS_KEY)));
       const ct = localStorage.getItem("mako:chart:type") as ChartType | null;
       if (ct && CHART_TYPES.some((t) => t.id === ct)) setChartTypeState(ct);
       const sm = localStorage.getItem("mako:chart:scale") as ScaleMode | null;
@@ -95,6 +98,12 @@ export function BiasModule() {
       try { localStorage.setItem("mako:chart:indicators:v2", JSON.stringify(next)); } catch { /* ignore */ }
       return next;
     });
+  const setSettings = (f: (s: ChartSettings) => ChartSettings) =>
+    setSettingsState((prev) => {
+      const next = f(prev);
+      try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
   const togglePanel = () =>
     setPanelOpen((v) => {
       try { localStorage.setItem("mako:terminal:panel", v ? "0" : "1"); } catch { /* ignore */ }
@@ -114,13 +123,14 @@ export function BiasModule() {
           <div className="flex-1 min-h-0 flex gap-2">
             <section className="flex-1 min-w-0 ds-card-panel overflow-hidden flex flex-col">
               <ChartToolbar
-                interval={interval} onInterval={setInterval_} indicators={indicators} setIndicators={setIndicators}
+                interval={interval} onInterval={setInterval_} indicators={indicators} setIndicators={setIndicators} coin={biasCoin}
                 chartType={chartType} onChartType={setChartType} scaleMode={scaleMode} onScaleMode={setScaleMode} onView={fireView}
               />
               <div className="flex-1 min-h-0 relative">
                 <OrderflowChart
                   key={biasCoin} of={of} coin={biasCoin} interval={interval} indicators={indicators} setIndicators={setIndicators}
                   liqLevels={liqLevels} vol={vol} chartType={chartType} scaleMode={scaleMode} viewCmd={viewCmd} onNeedOlder={of.loadOlder}
+                  settings={settings} setSettings={setSettings}
                 />
               </div>
             </section>
@@ -240,8 +250,8 @@ const INTERVAL_GROUPS: { label: string; items: ChartInterval[] }[] = [
   { label: "Days", items: ["1d", "3d", "1w", "1M"] },
 ];
 
-function ChartToolbar({ interval, onInterval, indicators, setIndicators, chartType, onChartType, scaleMode, onScaleMode, onView }: {
-  interval: ChartInterval; onInterval: (i: ChartInterval) => void;
+function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, chartType, onChartType, scaleMode, onScaleMode, onView }: {
+  interval: ChartInterval; onInterval: (i: ChartInterval) => void; coin: string;
   indicators: Indicators; setIndicators: (f: (i: Indicators) => Indicators) => void;
   chartType: ChartType; onChartType: (t: ChartType) => void;
   scaleMode: ScaleMode; onScaleMode: (m: ScaleMode) => void;
@@ -319,7 +329,7 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, chartTy
         )}
       </Dropdown>
       <span className="w-px h-5 bg-border" />
-      <IndicatorsMenu indicators={indicators} setIndicators={setIndicators} />
+      <IndicatorsMenu indicators={indicators} setIndicators={setIndicators} interval={interval} coin={coin} />
 
       {/* Price scale — right side, like TradingView's bottom-right controls */}
       <div className="ml-auto flex items-center gap-0.5">
@@ -492,11 +502,24 @@ function useFundingCountdown() {
 }
 
 
-function IndicatorsMenu({ indicators, setIndicators }: { indicators: Indicators; setIndicators: (f: (i: Indicators) => Indicators) => void }) {
+/** Indicator groups in the menu, in order. */
+const INDICATOR_GROUPS: { label: string; ids: IndicatorId[] }[] = [
+  { label: "Price & volume", ids: ["volume", "vwap", "vpvr", "profile"] },
+  { label: "Order flow", ids: ["delta", "cvd", "absorption", "barstats", "bubbles"] },
+  { label: "Positioning", ids: ["oi", "regimes", "funding", "liqs"] },
+  { label: "Volatility & options", ids: ["rv", "dvol", "gex"] },
+];
+
+function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
+  indicators: Indicators; setIndicators: (f: (i: Indicators) => Indicators) => void; interval: ChartInterval; coin: string;
+}) {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
   const ref = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!open) return;
+    requestAnimationFrame(() => inputRef.current?.focus());
     const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", close);
@@ -504,10 +527,19 @@ function IndicatorsMenu({ indicators, setIndicators }: { indicators: Indicators;
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
   }, [open]);
   const active = INDICATORS.filter((i) => indicators[i.id] !== "off").length;
+  const byId = new Map(INDICATORS.map((i) => [i.id, i]));
+  const needle = q.trim().toLowerCase();
+  const groups = INDICATOR_GROUPS.map((g) => ({
+    ...g,
+    items: g.ids.map((id) => byId.get(id)).filter((i): i is NonNullable<typeof i> => !!i)
+      .filter((i) => !needle || i.label.toLowerCase().includes(needle) || i.desc.toLowerCase().includes(needle) || g.label.toLowerCase().includes(needle)),
+  })).filter((g) => g.items.length);
+  const toggle = (id: IndicatorId) => setIndicators((s) => ({ ...s, [id]: s[id] !== "off" ? "off" : "on" }));
+  const firstMatch = groups[0]?.items.find((i) => indicators[i.id] !== "off" || !unsupportedReason(i.id, interval, coin));
   return (
     <div ref={ref} className="relative">
       <button
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { setQ(""); setOpen((v) => !v); }}
         className={cn("h-7 px-2.5 rounded-md text-[12.5px] font-medium flex items-center gap-1.5 transition-colors", open ? "bg-elevated text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-panel")}
       >
         <BarChart3 className="w-3.5 h-3.5" />
@@ -515,25 +547,56 @@ function IndicatorsMenu({ indicators, setIndicators }: { indicators: Indicators;
         {active > 0 && <span className="ds-num text-[11px] text-txt-muted">{active}</span>}
       </button>
       {open && (
-        <div onWheel={(e) => e.stopPropagation()} className="absolute left-0 top-9 z-50 w-[320px] max-h-[min(560px,calc(100vh-180px))] overflow-y-auto overscroll-contain rounded-lg border border-border-strong bg-elevated shadow-2xl py-1.5">
-          {INDICATORS.map((i) => {
-            const isOn = indicators[i.id] !== "off";
-            return (
-              <button
-                key={i.id}
-                onClick={() => setIndicators((s) => ({ ...s, [i.id]: isOn ? "off" : "on" }))}
-                className="w-full flex items-start gap-3 px-3 py-2 text-left hover:bg-white/[0.04]"
-              >
-                <span className={cn("mt-0.5 w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0", isOn ? "bg-accent border-accent" : "border-border-strong")}>
-                  {isOn && <Check className="w-2.5 h-2.5 text-black" strokeWidth={3} />}
-                </span>
-                <span className="min-w-0">
-                  <span className="block text-[12.5px] font-medium text-txt-primary">{i.label}</span>
-                  <span className="block text-[11.5px] text-txt-muted">{i.desc}</span>
-                </span>
-              </button>
-            );
-          })}
+        <div onWheel={(e) => e.stopPropagation()} className="absolute left-0 top-9 z-50 w-[340px] rounded-xl border border-border-strong bg-elevated shadow-2xl flex flex-col max-h-[min(600px,calc(100vh-170px))]">
+          <div className="p-2 border-b border-border">
+            <div className="h-8 flex items-center gap-2 px-2.5 rounded-full bg-panel border border-border">
+              <Search className="w-3.5 h-3.5 text-txt-muted shrink-0" />
+              <input
+                ref={inputRef}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Enter" && firstMatch) toggle(firstMatch.id); }}
+                placeholder="Search indicators"
+                className="flex-1 min-w-0 bg-transparent outline-none text-[12.5px] text-txt-primary placeholder:text-txt-muted"
+              />
+            </div>
+          </div>
+          <div className="overflow-y-auto overscroll-contain py-1">
+            {groups.map((g) => {
+              const onN = g.items.filter((i) => indicators[i.id] !== "off").length;
+              return (
+                <div key={g.label} className="pb-1">
+                  <div className="px-3 pt-2 pb-1 flex items-center justify-between text-[11px] uppercase tracking-wide text-txt-dim">
+                    <span>{g.label}</span>
+                    {onN > 0 && <span className="ds-num normal-case tracking-normal text-txt-muted">{onN} on</span>}
+                  </div>
+                  {g.items.map((i) => {
+                    const isOn = indicators[i.id] !== "off";
+                    const why = unsupportedReason(i.id, interval, coin);
+                    const locked = !!why && !isOn; // can always switch an indicator off
+                    return (
+                      <button
+                        key={i.id}
+                        disabled={locked}
+                        onClick={() => toggle(i.id)}
+                        title={why ?? i.desc}
+                        className={cn("w-full flex items-start gap-3 px-3 py-1.5 text-left", locked ? "cursor-default" : "hover:bg-white/[0.04]")}
+                      >
+                        <span className={cn("mt-[3px] w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0", isOn ? "bg-accent border-accent" : "border-border-strong", locked && "opacity-40")}>
+                          {isOn && <Check className="w-2.5 h-2.5 text-black" strokeWidth={3} />}
+                        </span>
+                        <span className="min-w-0">
+                          <span className={cn("block text-[13px] font-medium", locked ? "text-txt-dim" : "text-txt-primary")}>{i.label}</span>
+                          <span className="block text-[11.5px] leading-[1.4] text-txt-muted">{why ?? i.desc}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+            {!groups.length && <div className="px-3 py-6 text-center text-[12.5px] text-txt-muted">No indicator matches “{q}”</div>}
+          </div>
         </div>
       )}
     </div>

@@ -154,6 +154,8 @@ export class ProfileLayer extends Layer {
   val = 0;
   /** Share of the pane width the longest row takes. */
   widthFrac = 0.22;
+  /** Which edge the rows grow from. */
+  side: "right" | "left" = "right";
   private view = new View("normal", (target) => this.drawProfile(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
@@ -165,8 +167,8 @@ export class ProfileLayer extends Layer {
     let maxV = 1;
     for (const b of this.bins) if (b.vol > maxV) maxV = b.vol;
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
-      const right = mediaSize.width - 2;
       const maxW = mediaSize.width * this.widthFrac;
+      const left = this.side === "left";
       for (const b of this.bins) {
         const ya = s.priceToCoordinate(b.hi);
         const yb = s.priceToCoordinate(b.lo);
@@ -181,13 +183,15 @@ export class ProfileLayer extends Layer {
         const inVa = mid >= this.val && mid <= this.vah;
         const a = isPoc ? 0.62 : inVa ? 0.36 : 0.15;
         const wb = b.vol > 0 ? w * (b.buy / b.vol) : 0;
+        // Row spans [x0, x0 + w]; buy part and POC mark sit on the inner (candle) side.
+        const x0 = left ? 2 : mediaSize.width - 2 - w;
         ctx.fillStyle = `rgba(31,184,128,${a})`;
-        ctx.fillRect(right - w, top, wb, h);
+        ctx.fillRect(left ? x0 + w - wb : x0, top, wb, h);
         ctx.fillStyle = `rgba(239,68,68,${a})`;
-        ctx.fillRect(right - w + wb, top, w - wb, h);
+        ctx.fillRect(left ? x0 : x0 + wb, top, w - wb, h);
         if (isPoc) {
           ctx.fillStyle = "rgba(237,237,239,0.85)";
-          ctx.fillRect(right - w, top, 1.5, h);
+          ctx.fillRect(left ? x0 + w - 1.5 : x0, top, 1.5, h);
         }
       }
     });
