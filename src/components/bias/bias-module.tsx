@@ -503,11 +503,11 @@ function useFundingCountdown() {
 
 
 /** Indicator groups in the menu, in order. */
-const INDICATOR_GROUPS: { label: string; ids: IndicatorId[] }[] = [
-  { label: "Price & volume", ids: ["volume", "vwap", "vpvr", "profile"] },
-  { label: "Order flow", ids: ["delta", "cvd", "absorption", "barstats", "bubbles"] },
-  { label: "Positioning", ids: ["oi", "regimes", "funding", "liqs"] },
-  { label: "Volatility & options", ids: ["rv", "dvol", "gex"] },
+const INDICATOR_GROUPS: { key: string; label: string; short: string; ids: IndicatorId[] }[] = [
+  { key: "price", label: "Price & volume", short: "Price & vol", ids: ["volume", "vwap", "vpvr", "profile"] },
+  { key: "flow", label: "Order flow", short: "Order flow", ids: ["delta", "cvd", "absorption", "barstats", "bubbles"] },
+  { key: "pos", label: "Positioning", short: "Positioning", ids: ["oi", "regimes", "funding", "liqs"] },
+  { key: "vol", label: "Volatility & options", short: "Volatility", ids: ["rv", "dvol", "gex"] },
 ];
 
 function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
@@ -515,6 +515,7 @@ function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  const [cat, setCat] = useState("all");
   const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -529,7 +530,7 @@ function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
   const active = INDICATORS.filter((i) => indicators[i.id] !== "off").length;
   const byId = new Map(INDICATORS.map((i) => [i.id, i]));
   const needle = q.trim().toLowerCase();
-  const groups = INDICATOR_GROUPS.map((g) => ({
+  const groups = INDICATOR_GROUPS.filter((g) => cat === "all" || g.key === cat).map((g) => ({
     ...g,
     items: g.ids.map((id) => byId.get(id)).filter((i): i is NonNullable<typeof i> => !!i)
       .filter((i) => !needle || i.label.toLowerCase().includes(needle) || i.desc.toLowerCase().includes(needle) || g.label.toLowerCase().includes(needle)),
@@ -547,7 +548,7 @@ function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
         {active > 0 && <span className="ds-num text-[11px] text-txt-muted">{active}</span>}
       </button>
       {open && (
-        <div onWheel={(e) => e.stopPropagation()} className="absolute left-0 top-9 z-50 w-[340px] rounded-xl border border-border-strong bg-elevated shadow-2xl flex flex-col max-h-[min(600px,calc(100vh-170px))]">
+        <div onWheel={(e) => e.stopPropagation()} className="absolute left-0 top-9 z-50 w-[388px] rounded-xl border border-border-strong bg-elevated shadow-2xl flex flex-col max-h-[min(600px,calc(100vh-170px))]">
           <div className="p-2 border-b border-border">
             <div className="h-8 flex items-center gap-2 px-2.5 rounded-full bg-panel border border-border">
               <Search className="w-3.5 h-3.5 text-txt-muted shrink-0" />
@@ -560,16 +561,36 @@ function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
                 className="flex-1 min-w-0 bg-transparent outline-none text-[12.5px] text-txt-primary placeholder:text-txt-muted"
               />
             </div>
+            <div className="mt-2 flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+              {[{ key: "all", short: "All", ids: INDICATORS.map((i) => i.id) }, ...INDICATOR_GROUPS].map((g) => {
+                const onN = g.ids.filter((id) => byId.has(id) && indicators[id] !== "off").length;
+                return (
+                  <button
+                    key={g.key}
+                    onClick={() => setCat(g.key)}
+                    className={cn(
+                      "h-7 px-2.5 rounded-full text-[12px] font-medium whitespace-nowrap flex items-center gap-1 transition-colors",
+                      cat === g.key ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-white/[0.05]"
+                    )}
+                  >
+                    {g.short}
+                    {onN > 0 && <span className="ds-num text-[10.5px] text-txt-muted">{onN}</span>}
+                  </button>
+                );
+              })}
+            </div>
           </div>
           <div className="overflow-y-auto overscroll-contain py-1">
             {groups.map((g) => {
               const onN = g.items.filter((i) => indicators[i.id] !== "off").length;
               return (
                 <div key={g.label} className="pb-1">
-                  <div className="px-3 pt-2 pb-1 flex items-center justify-between text-[11px] uppercase tracking-wide text-txt-dim">
-                    <span>{g.label}</span>
-                    {onN > 0 && <span className="ds-num normal-case tracking-normal text-txt-muted">{onN} on</span>}
-                  </div>
+                  {cat === "all" && (
+                    <div className="px-3 pt-2 pb-1 flex items-center justify-between text-[11px] uppercase tracking-wide text-txt-dim">
+                      <span>{g.label}</span>
+                      {onN > 0 && <span className="ds-num normal-case tracking-normal text-txt-muted">{onN} on</span>}
+                    </div>
+                  )}
                   {g.items.map((i) => {
                     const isOn = indicators[i.id] !== "off";
                     const why = unsupportedReason(i.id, interval, coin);
@@ -595,7 +616,7 @@ function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
                 </div>
               );
             })}
-            {!groups.length && <div className="px-3 py-6 text-center text-[12.5px] text-txt-muted">No indicator matches “{q}”</div>}
+            {!groups.length && <div className="px-3 py-6 text-center text-[12.5px] text-txt-muted">No indicator matches “{q}”{cat !== "all" && " in this group"}</div>}
           </div>
         </div>
       )}
