@@ -893,10 +893,17 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     const k = this.candles;
     const last = k[k.length - 1];
     if (mode === "short") { this.pill(ctx, `${rr.toFixed(1)}R`, cx, g.yE, "rgba(20,20,24,0.92)", "#EDEDEF"); return; }
+    // Two short pills either side of the entry line (not one long one over it), so the
+    // entry and width handles on that line stay visible and grabbable.
     let mid = `${up ? "Long" : "Short"} · R:R ${rr.toFixed(2)}`;
-    if (qty != null) mid += ` · Qty ${qty >= 100 ? qty.toFixed(0) : qty >= 1 ? qty.toFixed(2) : qty.toPrecision(3)} · $${(qty * E).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
     if (last && last.t >= d.pts[0].t) mid += ` · Now ${sg(pct(last.c) * (up ? 1 : -1))}`;
-    this.pill(ctx, mid, cx, g.yE, "rgba(20,20,24,0.92)", "#EDEDEF");
+    const above = g.yT < g.yE ? -1 : 1; // the target side
+    const gap = Math.min(13, Math.abs(g.yT - g.yE) / 2, Math.abs(g.yS - g.yE) / 2);
+    this.pill(ctx, mid, cx, g.yE + above * Math.max(gap, 11), "rgba(20,20,24,0.92)", "#EDEDEF");
+    if (qty != null) {
+      const size = `Qty ${qty >= 100 ? qty.toFixed(0) : qty >= 1 ? qty.toFixed(2) : qty.toPrecision(3)} · $${(qty * E).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+      this.pill(ctx, size, cx, g.yE - above * Math.max(gap, 11), "rgba(20,20,24,0.92)", "#B8B8BE");
+    }
   }
 
   private drawFrvp(ctx: CanvasRenderingContext2D, d: Drawing, s: Scr[], W: number, sel: boolean) {
