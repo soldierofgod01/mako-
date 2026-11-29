@@ -31,7 +31,7 @@ const LINE_TOOLS: { id: DrawKind; label: string; Icon: React.ComponentType<{ siz
   { id: "hray", label: "Horizontal ray", Icon: ArrowLineRight },
 ];
 
-function FibIcon({ size = 18 }: { size?: number }) {
+function FibIcon({ size = 21 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round">
       <path d="M2.5 3.5h13M2.5 7h13M2.5 10.5h13M2.5 14.5h13" />
@@ -79,22 +79,22 @@ export function DrawToolbar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingContro
   const activeLine = LINE_TOOLS.find((t) => t.id === ui.tool) ?? line;
 
   return (
-    <div className="w-[42px] shrink-0 h-full border-r border-border flex flex-col items-center gap-0.5 py-1.5 select-none">
-      <Btn on={ui.tool === "cursor"} title="Cursor (Esc)" onClick={() => ctrl?.setTool("cursor")}><Cursor size={18} /></Btn>
+    <div className="w-[50px] shrink-0 h-full border-r border-border flex flex-col items-center gap-1 py-2 select-none">
+      <Btn on={ui.tool === "cursor"} title="Cursor (Esc)" onClick={() => ctrl?.setTool("cursor")}><Cursor size={21} /></Btn>
 
       <div ref={flyRef} className="relative">
         <div className="flex items-stretch">
-          <Btn on={lineActive} title={activeLine.label} onClick={() => pick(activeLine.id)}><activeLine.Icon size={18} /></Btn>
+          <Btn on={lineActive} title={activeLine.label} onClick={() => pick(activeLine.id)}><activeLine.Icon size={21} /></Btn>
           <button
             onClick={() => setFlyout((v) => !v)}
             title="More lines"
-            className={cn("absolute -right-[5px] top-0 h-8 w-[9px] flex items-center justify-center rounded-r-md transition-colors", flyout ? "text-txt-primary" : "text-txt-dim hover:text-txt-primary")}
+            className={cn("absolute -right-[6px] top-0 h-9 w-[10px] flex items-center justify-center rounded-r-md transition-colors", flyout ? "text-txt-primary" : "text-txt-muted hover:text-txt-primary")}
           >
-            <CaretRight size={8} weight="bold" />
+            <CaretRight size={9} weight="bold" />
           </button>
         </div>
         {flyout && (
-          <div className="absolute left-[38px] top-0 z-50 w-[188px] rounded-xl border border-border-strong bg-elevated shadow-2xl py-1.5">
+          <div className="absolute left-[44px] top-0 z-50 w-[188px] rounded-xl border border-border-strong bg-elevated shadow-2xl py-1.5">
             {LINE_TOOLS.map((t) => (
               <button
                 key={t.id}
@@ -109,30 +109,29 @@ export function DrawToolbar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingContro
         )}
       </div>
 
-      <Btn on={ui.tool === "rect"} title="Rectangle" onClick={() => pick("rect")}><Rectangle size={18} /></Btn>
+      <Btn on={ui.tool === "rect"} title="Rectangle" onClick={() => pick("rect")}><Rectangle size={21} /></Btn>
       <Btn on={ui.tool === "fib"} title="Fib retracement" onClick={() => pick("fib")}><FibIcon /></Btn>
-      <Btn on={ui.tool === "measure"} title="Measure (price, %, bars, time)" onClick={() => pick("measure")}><Ruler size={18} /></Btn>
-      <Btn on={ui.tool === "text"} title="Text" onClick={() => pick("text")}><TextT size={18} /></Btn>
+      <Btn on={ui.tool === "measure"} title="Measure (price, %, bars, time)" onClick={() => pick("measure")}><Ruler size={21} /></Btn>
+      <Btn on={ui.tool === "text"} title="Text" onClick={() => pick("text")}><TextT size={21} /></Btn>
 
-      <span className="w-5 h-px bg-border my-1" />
+      <span className="w-6 h-px bg-border my-1" />
 
-      <Btn on={ui.magnet} title={ui.magnet ? "Magnet on: snaps to candle open/high/low/close" : "Magnet off"} onClick={() => ctrl?.setMagnet(!ui.magnet)}><Magnet size={18} /></Btn>
+      <Btn on={ui.magnet} title={ui.magnet ? "Magnet on: snaps to candle open/high/low/close" : "Magnet off"} onClick={() => ctrl?.setMagnet(!ui.magnet)}><Magnet size={21} /></Btn>
       <Btn on={ui.locked} title={ui.locked ? "Drawings locked" : "Lock all drawings"} onClick={() => ctrl?.setLocked(!ui.locked)}>
-        {ui.locked ? <Lock size={18} /> : <LockOpen size={18} />}
+        {ui.locked ? <Lock size={21} /> : <LockOpen size={21} />}
       </Btn>
       <Btn on={ui.hidden} title={ui.hidden ? "Show drawings" : "Hide drawings"} onClick={() => ctrl?.setHidden(!ui.hidden)}>
-        {ui.hidden ? <EyeSlash size={18} /> : <Eye size={18} />}
+        {ui.hidden ? <EyeSlash size={21} /> : <Eye size={21} />}
       </Btn>
       <button
-        disabled={!ui.count}
-        onClick={() => { if (confirmClear) { ctrl?.removeAll(); setConfirmClear(false); } else setConfirmClear(true); }}
-        title={confirmClear ? "Click again to remove every drawing on this coin" : "Remove all drawings"}
+        onClick={() => { if (!ui.count) return; if (confirmClear) { ctrl?.removeAll(); setConfirmClear(false); } else setConfirmClear(true); }}
+        title={!ui.count ? "No drawings on this coin" : confirmClear ? "Click again to remove every drawing on this coin" : "Remove all drawings"}
         className={cn(
-          "h-8 w-8 rounded-md flex items-center justify-center transition-colors",
-          !ui.count ? "text-txt-dim opacity-40 cursor-default" : confirmClear ? "bg-negative/15 text-negative" : "text-txt-muted hover:text-txt-primary hover:bg-white/[0.05]"
+          "h-9 w-9 rounded-lg flex items-center justify-center transition-colors",
+          confirmClear ? "bg-negative/15 text-negative" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]"
         )}
       >
-        <Trash size={18} />
+        <Trash size={21} />
       </button>
     </div>
   );
@@ -143,7 +142,7 @@ function Btn({ on, title, onClick, children }: { on: boolean; title: string; onC
     <button
       onClick={onClick}
       title={title}
-      className={cn("h-8 w-8 rounded-md flex items-center justify-center transition-colors", on ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-white/[0.05]")}
+      className={cn("h-9 w-9 rounded-lg flex items-center justify-center transition-colors", on ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
     >
       {children}
     </button>
