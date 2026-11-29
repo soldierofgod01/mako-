@@ -37,6 +37,8 @@ import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLay
 import { oiRegime, REGIME_STYLE, useFundingHistory, useOiHistory } from "@/lib/flow/use-positioning";
 import { cn } from "@/lib/utils";
 import { SETTING_FIELDS, unsupportedReason, type ChartSettings } from "./chart-settings";
+import { DrawingController, type DrawUiState } from "./drawings";
+import { DrawSelectionBar, DrawTextEditor, DrawToolbar } from "./draw-toolbar";
 
 // ════════════════════════════════════════════════════════════════
 // Mako chart — TradingView-standard presentation.
@@ -182,6 +184,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const volRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const altRef = useRef<ISeriesApi<"Bar"> | ISeriesApi<"Line"> | ISeriesApi<"Area"> | null>(null);
   const countdownRef = useRef<CountdownLayer | null>(null);
+  const drawRef = useRef<DrawingController | null>(null);
+  const [drawUi, setDrawUi] = useState<DrawUiState>({ tool: "cursor", magnet: false, locked: false, hidden: false, selected: null, count: 0, editing: null });
   const intervalRef = useRef<ChartInterval>(interval);
   intervalRef.current = interval;
   const typeRef = useRef<ChartType>(chartType);
@@ -326,6 +330,13 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     });
     countdownRef.current = new CountdownLayer();
     candleRef.current.attachPrimitive(countdownRef.current);
+    // Drawings live on the candle series (price pane) and take mouse input on the chart wrapper.
+    const dc = new DrawingController();
+    dc.onState = setDrawUi;
+    dc.fmt = (p) => { const d = precisionFor(Math.abs(p) || 1); return p.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); };
+    candleRef.current.attachPrimitive(dc);
+    dc.bind(wrapRef.current);
+    drawRef.current = dc;
     volRef.current = c.addSeries(HistogramSeries, {
       priceScaleId: "vol", priceFormat: { type: "volume" }, priceLineVisible: false, lastValueVisible: false,
     });
@@ -400,6 +411,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
     return () => {
       clearInterval(ph);
+      dc.unbind();
+      drawRef.current = null;
       c.unsubscribeCrosshairMove(onMove);
       c.remove();
       chartRef.current = null;
@@ -536,6 +549,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     shownCoinRef.current = chart.coin;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart?.coin, chart?.candles.length]);
+
+  // Each coin has its own drawings.
+  useEffect(() => { drawRef.current?.setCoin(coin); }, [coin]);
 
   const displayCandles = useMemo(
     () => (!chart ? [] : chartType === "heikin" ? heikinAshi(chart.candles) : chart.candles),
@@ -949,6 +965,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       } else {
         dataKeyRef.current = key;
         cs.setData(disp.map(ohlc));
+        drawRef.current?.setData(chart.coin, k, CHART_INTERVALS[chart.interval]);
         (alt as ISeriesApi<"Line"> | null)?.setData(disp.map(altPt) as never);
         volRef.current?.setData(k.map(volBar));
       }
@@ -1256,8 +1273,12 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const remove = (id: IndicatorId) => setIndicators((s) => ({ ...s, [id]: "off" }));
 
   return (
-    <div className="relative w-full h-full">
+    <div className="w-full h-full flex">
+    <DrawToolbar ui={drawUi} ctrl={drawRef.current} />
+    <div className="relative flex-1 min-w-0 h-full">
       <div ref={wrapRef} className="absolute inset-0" />
+      <DrawSelectionBar ui={drawUi} ctrl={drawRef.current} />
+      <DrawTextEditor ui={drawUi} ctrl={drawRef.current} />
 
       {/* Legend — price pane */}
       <div className="absolute left-1.5 top-1.5 z-20 pointer-events-none select-none rounded-md bg-[#070709]/80 px-1.5 py-1">
@@ -1379,6 +1400,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
           Latest <span aria-hidden>»</span>
         </button>
       )}
+    </div>
     </div>
   );
 }
