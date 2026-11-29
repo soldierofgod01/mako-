@@ -7,6 +7,9 @@ import {
   Cursor,
   Eye,
   EyeSlash,
+  GearSix,
+  Plus,
+  X,
   LineSegment,
   Lock,
   LockOpen,
@@ -19,7 +22,7 @@ import {
   Trash,
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
-import { DRAW_COLORS, type DrawingController, type DrawKind, type DrawUiState, type Tool } from "./drawings";
+import { DRAW_COLORS, FIB_DEFAULT, type DrawingController, type DrawKind, type DrawOpts, type DrawUiState, type Extend, type FibLevel, type Tool } from "./drawings";
 
 const LINE_TOOLS: { id: DrawKind; label: string; Icon: React.ComponentType<{ size?: number }> }[] = [
   { id: "trend", label: "Trend line", Icon: LineSegment },
@@ -150,10 +153,14 @@ function Btn({ on, title, onClick, children }: { on: boolean; title: string; onC
 /** Floating bar for the selected drawing: colour, width, dashed, edit text, delete. */
 export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingController | null }) {
   const d = ui.selected;
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
   if (!d || ui.editing) return null;
   const widths = [1, 1.5, 2.5];
+  const hasSettings = d.kind !== "measure" && d.kind !== "ray";
+  const open = settingsFor === d.id;
   return (
-    <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 h-9 px-2 flex items-center gap-1 rounded-full border border-border-strong bg-elevated/95 shadow-2xl">
+    <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2">
+    <div className="h-9 px-2 flex items-center gap-1 rounded-full border border-border-strong bg-elevated/95 shadow-2xl">
       {DRAW_COLORS.map((c) => (
         <button
           key={c}
@@ -190,11 +197,142 @@ export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingC
           <PencilSimple size={15} />
         </button>
       )}
+      {hasSettings && (
+        <button
+          onClick={() => setSettingsFor(open ? null : d.id)}
+          title="Settings"
+          className={cn("h-7 w-7 rounded-full flex items-center justify-center transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
+        >
+          <GearSix size={15} />
+        </button>
+      )}
       <span className="w-px h-5 bg-border mx-1" />
       <button onClick={() => ctrl?.deleteSelected()} title="Delete (Del)" className="h-7 w-7 rounded-full flex items-center justify-center text-txt-secondary hover:text-negative hover:bg-white/[0.05]">
         <Trash size={15} />
       </button>
     </div>
+    {open && hasSettings && <DrawSettings key={d.id} d={d} ctrl={ctrl} />}
+    </div>
+  );
+}
+
+// ─── Per-drawing settings ────────────────────────────────────────
+
+function Pills<T extends string | boolean>({ label, value, options, onChange }: { label: string; value: T; options: { v: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <div>
+      <div className="text-[11.5px] text-txt-muted mb-1">{label}</div>
+      <div className="flex flex-wrap gap-1">
+        {options.map((o) => (
+          <button
+            key={String(o.v)}
+            onClick={() => onChange(o.v)}
+            className={cn("h-7 px-3 rounded-full text-[12px] font-medium transition-colors", value === o.v ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
+          >
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+const ON_OFF = [{ v: true, label: "On" }, { v: false, label: "Off" }];
+const EXTEND: { v: Extend; label: string }[] = [{ v: "none", label: "None" }, { v: "left", label: "Left" }, { v: "right", label: "Right" }, { v: "both", label: "Both" }];
+
+function DrawSettings({ d, ctrl }: { d: NonNullable<DrawUiState["selected"]>; ctrl: DrawingController | null }) {
+  const o: DrawOpts = d.opts ?? {};
+  const set = (patch: Partial<DrawOpts>) => ctrl?.optsSelected(patch);
+  return (
+    <div onMouseDown={(e) => e.stopPropagation()} className="w-[300px] max-h-[min(520px,calc(100vh-260px))] overflow-y-auto rounded-xl border border-border-strong bg-elevated shadow-2xl p-3 flex flex-col gap-3">
+      {d.kind === "fib" && <FibLevels levels={o.levels ?? FIB_DEFAULT} onChange={(levels) => set({ levels })} onDefault={(levels) => ctrl?.saveFibDefault(levels)} />}
+      {(d.kind === "trend" || d.kind === "fib") && <Pills label="Extend lines" value={o.extend ?? "none"} options={EXTEND} onChange={(v) => set({ extend: v })} />}
+      {d.kind === "fib" && (
+        <>
+          <Pills label="Prices on labels" value={o.prices !== false} options={ON_OFF} onChange={(v) => set({ prices: v })} />
+          <Pills label="Background fill" value={o.fill !== false} options={ON_OFF} onChange={(v) => set({ fill: v })} />
+          <Pills label="Direction" value={!!o.reverse} options={[{ v: false, label: "Normal" }, { v: true, label: "Reversed" }]} onChange={(v) => set({ reverse: v })} />
+        </>
+      )}
+      {d.kind === "rect" && <Pills label="Fill" value={o.fill !== false} options={ON_OFF} onChange={(v) => set({ fill: v })} />}
+      {(d.kind === "hline" || d.kind === "hray") && <Pills label="Price label on axis" value={o.axisLabel !== false} options={ON_OFF} onChange={(v) => set({ axisLabel: v })} />}
+      {d.kind === "text" && (
+        <>
+          <Pills label="Size" value={o.size ?? "m"} options={[{ v: "s", label: "Small" }, { v: "m", label: "Medium" }, { v: "l", label: "Large" }]} onChange={(v) => set({ size: v })} />
+          <Pills label="Background" value={!!o.bg} options={ON_OFF} onChange={(v) => set({ bg: v })} />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Editable fib level list: toggle, edit value, remove, add, reset, save as default. */
+function FibLevels({ levels, onChange, onDefault }: { levels: FibLevel[]; onChange: (l: FibLevel[]) => void; onDefault: (l: FibLevel[]) => void }) {
+  const [saved, setSaved] = useState(false);
+  const [adding, setAdding] = useState("");
+  const sorted = [...levels].sort((a, b) => a.v - b.v);
+  const update = (i: number, patch: Partial<FibLevel>) => onChange(sorted.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  const add = () => {
+    const v = parseFloat(adding);
+    if (!isFinite(v) || sorted.some((l) => Math.abs(l.v - v) < 1e-9)) return;
+    onChange([...sorted, { v, on: true }]);
+    setAdding("");
+  };
+  return (
+    <div>
+      <div className="flex items-center justify-between mb-1.5">
+        <span className="text-[11.5px] text-txt-muted">Levels</span>
+        <button onClick={() => onChange(FIB_DEFAULT.map((l) => ({ ...l })))} className="text-[11.5px] text-txt-muted hover:text-txt-primary">Reset</button>
+      </div>
+      <div className="grid grid-cols-2 gap-x-2 gap-y-1">
+        {sorted.map((l, i) => (
+          <div key={`${l.v}-${i}`} className="group h-7 flex items-center gap-1.5 rounded-md px-1.5 hover:bg-white/[0.04]">
+            <button
+              onClick={() => update(i, { on: !l.on })}
+              className={cn("w-3.5 h-3.5 rounded-[3px] border shrink-0 flex items-center justify-center", l.on ? "bg-accent border-accent" : "border-border-strong")}
+              title={l.on ? "Hide level" : "Show level"}
+            >
+              {l.on && <span className="w-1.5 h-1.5 rounded-[1px] bg-black" />}
+            </button>
+            <LevelInput value={l.v} onCommit={(v) => { if (!sorted.some((x, j) => j !== i && Math.abs(x.v - v) < 1e-9)) update(i, { v }); }} />
+            <button onClick={() => onChange(sorted.filter((_, j) => j !== i))} title="Remove level" className="opacity-0 group-hover:opacity-100 text-txt-muted hover:text-txt-primary">
+              <X size={12} />
+            </button>
+          </div>
+        ))}
+      </div>
+      <div className="mt-2 flex items-center gap-1.5">
+        <input
+          value={adding}
+          onChange={(e) => setAdding(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter") add(); e.stopPropagation(); }}
+          placeholder="Add level, e.g. 0.705"
+          className="flex-1 min-w-0 h-7 px-2.5 rounded-full bg-panel border border-border outline-none text-[12px] ds-num text-txt-primary placeholder:text-txt-dim"
+        />
+        <button onClick={add} className="h-7 w-7 rounded-full flex items-center justify-center text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]" title="Add level"><Plus size={14} /></button>
+      </div>
+      <button
+        onClick={() => { onDefault(sorted); setSaved(true); setTimeout(() => setSaved(false), 1500); }}
+        className="mt-2 h-7 px-3 rounded-full text-[12px] font-medium text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]"
+      >
+        {saved ? "Saved for new fibs" : "Use these levels for new fibs"}
+      </button>
+    </div>
+  );
+}
+
+function LevelInput({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
+  const [txt, setTxt] = useState(String(value));
+  const [was, setWas] = useState(value);
+  if (was !== value) { setWas(value); setTxt(String(value)); }
+  const commit = () => { const v = parseFloat(txt); if (isFinite(v)) onCommit(v); else setTxt(String(value)); };
+  return (
+    <input
+      value={txt}
+      onChange={(e) => setTxt(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); e.stopPropagation(); }}
+      className="w-full min-w-0 bg-transparent outline-none text-[12.5px] ds-num text-txt-primary"
+    />
   );
 }
 
@@ -206,6 +344,7 @@ export function DrawTextEditor({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingCon
   if ((e?.id ?? null) !== forId) { setForId(e?.id ?? null); setVal(e?.text ?? ""); }
   if (!e) return null;
   const color = ui.selected?.style.color ?? "#EDEDEF";
+  const px = { s: 11.5, m: 13, l: 16 }[ui.selected?.opts?.size ?? "m"];
   return (
     <input
       autoFocus
@@ -219,7 +358,7 @@ export function DrawTextEditor({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingCon
       onBlur={() => ctrl?.commitText(e.id, val)}
       placeholder="Type a note"
       className="absolute z-40 h-[22px] min-w-[120px] px-1 -ml-1 rounded bg-[#0B0B0D]/90 border border-border-strong outline-none text-[13px] font-medium placeholder:text-txt-dim"
-      style={{ left: e.x, top: e.y - 11, color, width: Math.max(120, val.length * 7.6 + 24) }}
+      style={{ left: e.x, top: e.y - 11, color, fontSize: px, width: Math.max(120, val.length * px * 0.6 + 24) }}
     />
   );
 }

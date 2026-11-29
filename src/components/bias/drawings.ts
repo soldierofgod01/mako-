@@ -33,7 +33,20 @@ export type DrawKind = "hline" | "hray" | "trend" | "ray" | "rect" | "fib" | "me
 export type Tool = "cursor" | DrawKind;
 export interface Pt { t: number; p: number }
 export interface DrawStyle { color: string; width: number; dash: boolean }
-export interface Drawing { id: string; kind: DrawKind; pts: Pt[]; style: DrawStyle; text?: string }
+export type Extend = "none" | "left" | "right" | "both";
+export interface FibLevel { v: number; on: boolean }
+/** Per-drawing options; which ones apply depends on the kind. */
+export interface DrawOpts {
+  extend?: Extend;        // trend, fib
+  levels?: FibLevel[];    // fib
+  prices?: boolean;       // fib: price next to each level
+  fill?: boolean;         // fib, rect
+  reverse?: boolean;      // fib: 0 and 1 swapped
+  axisLabel?: boolean;    // hline, hray
+  size?: "s" | "m" | "l"; // text
+  bg?: boolean;           // text: dark backdrop
+}
+export interface Drawing { id: string; kind: DrawKind; pts: Pt[]; style: DrawStyle; text?: string; opts?: DrawOpts }
 
 export interface DrawUiState {
   tool: Tool;
@@ -48,7 +61,27 @@ export interface DrawUiState {
 
 export const DRAW_COLORS = ["#EDEDEF", "#60A5FA", "#F5B841", "#1FB880", "#EF4444", "#A78BFA"];
 const POINTS: Record<DrawKind, 1 | 2> = { hline: 1, hray: 1, text: 1, trend: 2, ray: 2, rect: 2, fib: 2, measure: 2 };
-const FIB = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+export const FIB_DEFAULT: FibLevel[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618].map((v) => ({ v, on: v <= 1 }));
+const FIB_DEFAULT_KEY = "mako:draw:fibDefault:v1";
+function loadFibDefault(): FibLevel[] {
+  try {
+    const raw = localStorage.getItem(FIB_DEFAULT_KEY);
+    const arr = raw ? (JSON.parse(raw) as FibLevel[]) : null;
+    if (Array.isArray(arr) && arr.every((l) => typeof l.v === "number" && isFinite(l.v))) return arr;
+  } catch { /* ignore */ }
+  return FIB_DEFAULT.map((l) => ({ ...l }));
+}
+const TEXT_PX = { s: 11.5, m: 13, l: 16 } as const;
+function defaultOpts(kind: DrawKind): DrawOpts | undefined {
+  switch (kind) {
+    case "fib": return { extend: "none", levels: loadFibDefault(), prices: true, fill: true, reverse: false };
+    case "trend": return { extend: "none" };
+    case "rect": return { fill: true };
+    case "hline": case "hray": return { axisLabel: true };
+    case "text": return { size: "m", bg: false };
+    default: return undefined;
+  }
+}
 const HIT = 6;
 const KEY = (coin: string) => `mako:drawings:v1:${coin}`;
 
@@ -133,7 +166,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
 
   priceAxisViews(): readonly ISeriesPrimitiveAxisView[] {
     if (!this.visible()) return [];
-    const list = [...this.drawings, ...(this.draft ? [this.draft] : [])].filter((d) => d.kind === "hline" || d.kind === "hray");
+    const list = [...this.drawings, ...(this.draft ? [this.draft] : [])].filter((d) => (d.kind === "hline" || d.kind === "hray") && d.opts?.axisLabel !== false);
     return list.map((d) => ({
       coordinate: () => this.series?.priceToCoordinate(d.pts[0].p) ?? -1000,
       text: () => this.fmt(d.pts[0].p),
@@ -187,7 +220,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     const sel = this.drawings.find((d) => d.id === this.selectedId) ?? null;
     this.onState({
       tool: this.tool, magnet: this.magnet, locked: this.locked, hidden: this.hidden,
-      selected: sel ? { ...sel, style: { ...sel.style } } : null,
+      selected: sel ? { ...sel, style: { ...sel.style }, opts: sel.opts ? { ...sel.opts, levels: sel.opts.levels?.map((l) => ({ ...l })) } : undefined } : null,
       count: this.drawings.length,
       editing: this.editing,
     });
@@ -227,6 +260,18 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     this.save();
     this.emit();
     this.refresh();
+  }
+  optsSelected(patch: Partial<DrawOpts>) {
+    const d = this.drawings.find((x) => x.id === this.selectedId);
+    if (!d) return;
+    d.opts = { ...(d.opts ?? defaultOpts(d.kind) ?? {}), ...patch };
+    this.save();
+    this.emit();
+    this.refresh();
+  }
+  /** New fibs start with these levels. */
+  saveFibDefault(levels: FibLevel[]) {
+    try { localStorage.setItem(FIB_DEFAULT_KEY, JSON.stringify(levels)); } catch { /* ignore */ }
   }
   editSelectedText() {
     const d = this.drawings.find((x) => x.id === this.selectedId);
@@ -268,10 +313,23 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     const i = Math.floor(l);
     return k[i].t + (l - i) * (k[i + 1].t - k[i].t);
   }
+  /** x for a fractional bar index. The library returns 0 for non-integer
+   *  logicals, so interpolate between the two whole bars either side. A point
+   *  placed on 30m lands mid-bar on 4h, which is why this matters. */
+  private xAt(l: number): number | null {
+    if (!this.chart) return null;
+    const ts = this.chart.timeScale();
+    const i = Math.floor(l), f = l - i;
+    const x0 = ts.logicalToCoordinate(i as Logical);
+    if (x0 == null) return null;
+    if (f < 1e-9) return x0;
+    const x1 = ts.logicalToCoordinate((i + 1) as Logical);
+    return x1 == null ? x0 : x0 + f * (x1 - x0);
+  }
   private scr(pt: Pt): Scr | null {
     const l = this.toLogical(pt.t);
     if (l == null || !this.chart || !this.series) return null;
-    const x = this.chart.timeScale().logicalToCoordinate(l as Logical);
+    const x = this.xAt(l);
     const y = this.series.priceToCoordinate(pt.p);
     return x == null || y == null ? null : { x, y };
   }
@@ -317,7 +375,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
       switch (d.kind) {
         case "hline": on = Math.abs(y - a.y) <= HIT; break;
         case "hray": on = x >= a.x - HIT && Math.abs(y - a.y) <= HIT; break;
-        case "trend": on = distToSeg(x, y, a.x, a.y, b.x, b.y) <= HIT; break;
+        case "trend": { const [p, q] = this.extendSeg(a, b, d.opts?.extend ?? "none", w); on = distToSeg(x, y, p.x, p.y, q.x, q.y) <= HIT; break; }
         case "ray": { const f = this.farPoint(a, b, w); on = distToSeg(x, y, a.x, a.y, f.x, f.y) <= HIT; break; }
         case "rect": case "measure": {
           const x0 = Math.min(a.x, b.x) - HIT, x1 = Math.max(a.x, b.x) + HIT, y0 = Math.min(a.y, b.y) - HIT, y1 = Math.max(a.y, b.y) + HIT;
@@ -325,10 +383,10 @@ export class DrawingController implements ISeriesPrimitive<Time> {
           break;
         }
         case "fib": {
-          const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
-          if (x >= x0 - HIT && x <= x1 + HIT) {
-            for (const lv of FIB) {
-              const ly = this.series!.priceToCoordinate(d.pts[1].p + (d.pts[0].p - d.pts[1].p) * lv);
+          const g = this.fibGeom(d, a, b, w);
+          if (x >= g.x0 - HIT && x <= g.x1 + HIT) {
+            for (const lv of g.levels) {
+              const ly = this.series!.priceToCoordinate(lv.price);
               if (ly != null && Math.abs(y - ly) <= HIT) { on = true; break; }
             }
           }
@@ -336,14 +394,33 @@ export class DrawingController implements ISeriesPrimitive<Time> {
           break;
         }
         case "text": {
-          const tw = Math.max(24, (d.text?.length ?? 0) * 7.4 + 10);
-          on = x >= a.x - 4 && x <= a.x + tw && y >= a.y - 12 && y <= a.y + 8;
+          const px = TEXT_PX[d.opts?.size ?? "m"];
+          const tw = Math.max(24, (d.text?.length ?? 0) * px * 0.57 + 10);
+          on = x >= a.x - 4 && x <= a.x + tw && y >= a.y - px && y <= a.y + px * 0.7;
           break;
         }
       }
       if (on) return { id: d.id, handle: null };
     }
     return null;
+  }
+  /** Fib level prices and the x-span its lines cover (with extend). */
+  private fibGeom(d: Drawing, a: Scr, b: Scr, W: number) {
+    const o = d.opts ?? {};
+    const levels = (o.levels ?? FIB_DEFAULT).filter((l) => l.on).sort((x, y) => x.v - y.v);
+    const [p0, p1] = o.reverse ? [d.pts[1].p, d.pts[0].p] : [d.pts[0].p, d.pts[1].p];
+    let x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
+    if (x1 - x0 < 24) x1 = x0 + 24; // a fib drawn on a lower timeframe can squeeze into one bar: keep it readable
+    const ext = o.extend ?? "none";
+    if (ext === "left" || ext === "both") x0 = 0;
+    if (ext === "right" || ext === "both") x1 = W;
+    return { levels: levels.map((l) => ({ v: l.v, price: p1 + (p0 - p1) * l.v })), x0, x1 };
+  }
+  private extendSeg(a: Scr, b: Scr, ext: Extend, W: number): [Scr, Scr] {
+    let s = a, e = b;
+    if (ext === "right" || ext === "both") e = this.farPoint(a, b, W);
+    if (ext === "left" || ext === "both") s = this.farPoint(b, a, W);
+    return [s, e];
   }
   private farPoint(a: Scr, b: Scr, w: number): Scr {
     const dx = b.x - a.x, dy = b.y - a.y;
@@ -390,7 +467,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
       if (!pt) return;
       if (!this.draft) {
         const kind = this.tool as DrawKind;
-        this.draft = { id: uid(), kind, pts: POINTS[kind] === 1 ? [pt] : [pt, { ...pt }], style: defaultStyle(kind), text: "" };
+        this.draft = { id: uid(), kind, pts: POINTS[kind] === 1 ? [pt] : [pt, { ...pt }], style: defaultStyle(kind), text: "", opts: defaultOpts(kind) };
         if (POINTS[kind] === 1) { this.finishDraft(); return; }
         this.draftDown = s;
       } else {
@@ -433,7 +510,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
         const dp = cur.p - g.start.p;
         d.pts = g.orig.map((p) => {
           const lp = this.toLogical(p.t);
-          return { t: lp != null ? this.fromLogical(Math.round(lp) + dl) : p.t, p: p.p + dp };
+          return { t: lp != null ? this.fromLogical(lp + dl) : p.t, p: p.p + dp };
         });
       }
       this.refresh();
@@ -541,9 +618,11 @@ export class DrawingController implements ISeriesPrimitive<Time> {
       case "hray":
         this.line(ctx, st, a.x, a.y, W, a.y);
         break;
-      case "trend":
-        this.line(ctx, st, a.x, a.y, b.x, b.y);
+      case "trend": {
+        const [p, q] = this.extendSeg(a, b, d.opts?.extend ?? "none", W);
+        this.line(ctx, st, p.x, p.y, q.x, q.y);
         break;
+      }
       case "ray": {
         const f = this.farPoint(a, b, W);
         this.line(ctx, st, a.x, a.y, f.x, f.y);
@@ -551,8 +630,10 @@ export class DrawingController implements ISeriesPrimitive<Time> {
       }
       case "rect": {
         const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
-        ctx.fillStyle = rgba(st.color, sel ? 0.16 : 0.11);
-        ctx.fillRect(x0, y0, w, h);
+        if (d.opts?.fill !== false) {
+          ctx.fillStyle = rgba(st.color, sel ? 0.16 : 0.11);
+          ctx.fillRect(x0, y0, w, h);
+        }
         ctx.strokeStyle = rgba(st.color, 0.85);
         ctx.lineWidth = st.width;
         ctx.setLineDash(st.dash ? [6, 4] : []);
@@ -561,20 +642,27 @@ export class DrawingController implements ISeriesPrimitive<Time> {
         break;
       }
       case "fib": {
-        const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
-        const p0 = d.pts[0].p, p1 = d.pts[1].p;
+        const o = d.opts ?? {};
+        const g = this.fibGeom(d, a, b, W);
+        const labelLeft = g.x0 > 90; // room on the left: labels outside; otherwise (extended left) inside, above each line
         let prevY: number | null = null;
-        FIB.forEach((lv, i) => {
-          const price = p1 + (p0 - p1) * lv;
-          const y = this.series!.priceToCoordinate(price);
+        let lastLabelY = -1e9; // skip labels that would overlap (fib squeezed on a higher timeframe)
+        g.levels.forEach((lv, i) => {
+          const y = this.series!.priceToCoordinate(lv.price);
           if (y == null) return;
-          const key = lv === 0.5 || lv === 0.618;
-          if (prevY != null && i % 2 === 1) {
+          const key = Math.abs(lv.v - 0.5) < 1e-9 || Math.abs(lv.v - 0.618) < 1e-9;
+          if (o.fill !== false && prevY != null && i % 2 === 1) {
             ctx.fillStyle = rgba(st.color, 0.05);
-            ctx.fillRect(x0, Math.min(prevY, y), x1 - x0, Math.abs(y - prevY));
+            ctx.fillRect(g.x0, Math.min(prevY, y), g.x1 - g.x0, Math.abs(y - prevY));
           }
-          this.line(ctx, { ...st, color: key ? "#F5B841" : st.color }, x0, y, x1, y, key ? 0.9 : 0.75);
-          this.label(ctx, `${lv}  ${this.fmt(price)}`, x0 - 6, y, key ? "rgba(245,184,65,0.95)" : "rgba(200,200,206,0.85)", "right");
+          this.line(ctx, { ...st, color: key ? "#F5B841" : st.color }, g.x0, y, g.x1, y, key ? 0.9 : 0.75);
+          const txt = o.prices === false ? `${lv.v}` : `${lv.v}  ${this.fmt(lv.price)}`;
+          const col = key ? "rgba(245,184,65,0.95)" : "rgba(200,200,206,0.85)";
+          if (Math.abs(y - lastLabelY) >= 12 || key) {
+            if (labelLeft) this.label(ctx, txt, g.x0 - 6, y, col, "right");
+            else this.label(ctx, txt, g.x0 + 4, y - 7, col, "left");
+            lastLabelY = y;
+          }
           prevY = y;
         });
         this.line(ctx, { ...st, dash: true }, a.x, a.y, b.x, b.y, 0.45);
@@ -613,13 +701,21 @@ export class DrawingController implements ISeriesPrimitive<Time> {
       }
       case "text": {
         const txt = d.text || "Text";
-        ctx.font = "500 13px Inter, -apple-system, sans-serif";
+        const px = TEXT_PX[d.opts?.size ?? "m"];
+        ctx.font = `500 ${px}px Inter, -apple-system, sans-serif`;
         const tw = ctx.measureText(txt).width;
+        const bh = px + 8;
+        if (d.opts?.bg) {
+          ctx.fillStyle = "rgba(7,7,9,0.82)";
+          ctx.beginPath();
+          ctx.roundRect(a.x - 5, a.y - bh / 2, tw + 10, bh, 4);
+          ctx.fill();
+        }
         if (sel) {
           ctx.strokeStyle = rgba(st.color, 0.6);
           ctx.lineWidth = 1;
           ctx.setLineDash([3, 3]);
-          ctx.strokeRect(a.x - 4.5, a.y - 11.5, tw + 9, 21);
+          ctx.strokeRect(a.x - 5.5, a.y - bh / 2 - 0.5, tw + 11, bh + 1);
           ctx.setLineDash([]);
         }
         ctx.textAlign = "left";
