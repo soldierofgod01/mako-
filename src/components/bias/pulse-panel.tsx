@@ -1,12 +1,9 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { fmtPrice } from "@/lib/bias/format";
-import type { CohortsResponse } from "@/lib/hooks/use-orderflow";
+import { useEffect, useState } from "react";
 import type { VolState } from "@/lib/vol/use-vol";
 import { GROUPS, usdShort, type PulseMetric } from "@/lib/pulse/pulse";
 import { usePulse } from "@/lib/pulse/use-pulse";
-import { cn } from "@/lib/utils";
-import { EntryMap, Gauge } from "@/components/analytics/mini-chart";
+import { Gauge } from "@/components/analytics/mini-chart";
 import { TimeChart, type SeriesSpec } from "@/components/analytics/charts";
 
 // ════════════════════════════════════════════════════════════════
@@ -153,111 +150,5 @@ function PulseCard({ m, coin }: { m: PulseMetric; coin: string }) {
         {m.read}
       </p>
     </section>
-  );
-}
-
-// ─── Trader cost basis ──────────────────────────────────────────
-
-/** Round a price label to 3 significant figures (68,205.3 → 68,200). */
-const roundTo = (x: number) => { const m = 10 ** (Math.floor(Math.log10(Math.abs(x))) - 2); return Math.round(x / m) * m; };
-
-export function CostBasisPanel({ px, cohorts }: { px: number | null; cohorts: CohortsResponse | null | undefined }) {
-  const entries = cohorts?.data?.entries ?? null;
-  const tracked = cohorts ? cohorts.tracked.sharps + cohorts.tracked.donors : 0;
-
-  const view = useMemo(() => {
-    if (!entries?.length || !px) return null;
-    const side = (long: boolean) => {
-      const es = entries.filter(([, usd]) => (long ? usd > 0 : usd < 0));
-      const usd = es.reduce((s, [, u]) => s + Math.abs(u), 0);
-      const avg = usd > 0 ? es.reduce((s, [e, u]) => s + e * Math.abs(u), 0) / usd : null;
-      const under = es.filter(([e]) => (long ? e > px : e < px)).reduce((s, [, u]) => s + Math.abs(u), 0);
-      return { n: es.length, usd, avg, underShare: usd > 0 ? under / usd : null };
-    };
-    // Entry distribution: fit the price range to where the middle 90% of tracked notional
-    // was entered (5th–95th pct by $), always keeping current price inside, so no side is empty.
-    const byPx = entries.map(([e, u]) => ({ e, u: Math.abs(u) })).sort((a, b) => a.e - b.e);
-    const total = byPx.reduce((s, x) => s + x.u, 0);
-    let acc = 0, qLo = byPx[0].e, qHi = byPx[byPx.length - 1].e, gotLo = false;
-    for (const x of byPx) {
-      acc += x.u;
-      if (!gotLo && acc >= total * 0.05) { qLo = x.e; gotLo = true; }
-      if (acc >= total * 0.95) { qHi = x.e; break; }
-    }
-    let lo = Math.min(qLo, px * 0.97), hi = Math.max(qHi, px * 1.03);
-    const padR = (hi - lo) * 0.04; lo -= padR; hi += padR;
-    lo = Math.max(lo, px * 0.6); hi = Math.min(hi, px * 1.4);
-    const span = Math.max(px - lo, hi - px) / px;
-    const rows = 48, step = (hi - lo) / rows;
-    const bins = Array.from({ length: rows }, (_, i) => ({ lo: lo + i * step, hi: lo + (i + 1) * step, long: 0, short: 0 }));
-    let outside = 0;
-    for (const [e, u] of entries) {
-      const i = Math.floor((e - lo) / step);
-      if (i < 0 || i >= rows) { outside += Math.abs(u); continue; }
-      if (u > 0) bins[i].long += u; else bins[i].short += -u;
-    }
-    return { longs: side(true), shorts: side(false), bins: bins.reverse(), outside, span };
-  }, [entries, px]);
-
-  if (!cohorts) return <div className="m-4 h-[120px] skeleton" />;
-  if (!view || !px) return <div className="px-4 py-3 text-[13px] text-txt-secondary">No tracked wallets hold this coin right now.</div>;
-
-  const SideCard = ({ label, s, long }: { label: string; s: typeof view.longs; long: boolean }) => (
-    <div className="rounded-lg border border-border bg-[#0C0C0F] px-3 py-2.5">
-      <div className="flex items-baseline justify-between">
-        <span className={cn("text-[13px] font-medium", long ? "text-positive" : "text-negative")}>{label}</span>
-        <span className="ds-num text-[12px] text-txt-secondary">{s.n} positions · {usdShort(s.usd)}</span>
-      </div>
-      <div className="mt-1.5 grid grid-cols-2 gap-2">
-        <div>
-          <div className="text-[12px] text-txt-secondary">Break-even (avg entry)</div>
-          <div className="ds-num text-[17px] font-semibold text-txt-primary">{s.avg ? fmtPrice(s.avg) : "—"}</div>
-          {s.avg && <div className="ds-num text-[12px] text-txt-muted">{((s.avg / px - 1) * 100).toFixed(1)}% from price</div>}
-        </div>
-        <div>
-          <div className="text-[12px] text-txt-secondary">Underwater</div>
-          <div className={cn("ds-num text-[17px] font-semibold", "text-txt-primary")}>
-            {s.underShare != null ? `${Math.round(s.underShare * 100)}%` : "—"}
-          </div>
-          <div className="text-[12px] text-txt-muted">of {long ? "long" : "short"} notional</div>
-        </div>
-      </div>
-      <p className="text-[13px] text-[#C2C2C8] leading-[1.45] mt-1.5">
-        {s.underShare == null ? "" : s.underShare > 0.6
-          ? long
-            ? `Most longs are trapped above price. A move back to ${s.avg ? fmtPrice(s.avg) : "their entries"} meets break-even selling.`
-            : `Most shorts are trapped below price. Further upside forces covering (squeeze fuel); ${s.avg ? fmtPrice(s.avg) : "their entries"} is where they get out flat.`
-          : s.underShare < 0.3
-            ? `Most ${long ? "longs" : "shorts"} are in profit — less forced activity, but profit-taking can cap the move.`
-            : `Split between profit and loss — no strong trapped side.`}
-      </p>
-    </div>
-  );
-
-  return (
-    <div className="p-3 flex flex-col gap-3 h-full">
-      <div className="flex flex-col gap-2 shrink-0">
-        <div className="grid grid-cols-2 gap-3">
-          <SideCard label="Tracked longs" s={view.longs} long />
-          <SideCard label="Tracked shorts" s={view.shorts} long={false} />
-        </div>
-        <p className="text-[12px] text-txt-muted leading-[1.5]">
-          Entry prices of positions held by {tracked} tracked Hyperliquid wallets (top profitable + biggest losers), refreshed every few minutes.
-          A sample of the market, not all of it: Hyperliquid positions are public, so this is real entries, not an estimate.
-        </p>
-      </div>
-      <div className="flex-1 min-h-[300px] rounded-lg border border-border bg-[#0C0C0F] px-3 pt-2.5 pb-2 flex flex-col">
-        <div className="flex items-baseline justify-between shrink-0">
-          <span className="text-[13px] font-semibold text-txt-primary">Entry map</span>
-          <span className="text-[12px] text-txt-muted">
-            Where tracked positions were opened · middle 90% of notional
-            {view.outside > 0 && ` · ${usdShort(view.outside)} entered further away`}
-          </span>
-        </div>
-        <div className="mt-2 flex-1 min-h-0 relative">
-          <EntryMap bins={[...view.bins].reverse()} px={px} longAvg={view.longs.avg} shortAvg={view.shorts.avg} fmt={(v) => fmtPrice(roundTo(v))} />
-        </div>
-      </div>
-    </div>
   );
 }

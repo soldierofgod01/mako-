@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useAppStore } from "@/stores/app-store";
 import { CoinPicker, fmtPrice } from "@/components/bias/bias-module";
 import { BarChart, Panel, Stat, TimeChart, type SeriesSpec } from "./charts";
-import { CostBasisPanel, PulsePanel } from "@/components/bias/pulse-panel";
+import { PulsePanel } from "@/components/bias/pulse-panel";
+import { CostBasisPanel } from "./cost-basis-panel";
 import { VolPanel } from "@/components/bias/vol-panel";
 import { KeyLevelsPanel } from "./key-levels-panel";
 import { useVol } from "@/lib/vol/use-vol";
@@ -238,7 +239,7 @@ export function AnalyticsModule() {
         <div className="h-[calc(100%-57px)] min-h-[640px]">
           {view === "vol" && <VolPanel vol={vol} px={px} />}
           {view === "levels" && <KeyLevelsPanel coin={biasCoin} px={px} vol={vol} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
-          {view === "basis" && <CostBasisPanel px={px} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
+          {view === "basis" && <CostBasisPanel coin={biasCoin} px={px} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
         </div>
       )}
     </div>

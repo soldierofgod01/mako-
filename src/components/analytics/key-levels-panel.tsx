@@ -21,7 +21,7 @@ const CARD = "rounded-lg border border-border bg-[#0C0C0F]";
 
 type Candle = { t: number; h: number; l: number; c: number };
 
-function use1hCandles(coin: string) {
+export function use1hCandles(coin: string) {
   return useQuery({
     queryKey: ["hl-1h-14d", coin],
     queryFn: async (): Promise<Candle[]> => {
