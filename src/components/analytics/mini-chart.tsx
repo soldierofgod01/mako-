@@ -304,8 +304,8 @@ export function EntryMap({
 // ─── Gauge (metrics without history) ────────────────────────────
 
 /** Horizontal scale with a marker; `zones` shade the ends. For live-only readings. */
-export function Gauge({ value, min, max, center, leftLabel, rightLabel, format }: {
-  value: number; min: number; max: number; center?: number; leftLabel: string; rightLabel: string; format: (v: number) => string;
+export function Gauge({ value, min, max, center, leftLabel, rightLabel, format, color = "#EDEDEF" }: {
+  value: number; min: number; max: number; center?: number; leftLabel: string; rightLabel: string; format: (v: number) => string; color?: string;
 }) {
   const pos = Math.max(0, Math.min(1, (value - min) / (max - min)));
   const c = center != null ? (center - min) / (max - min) : null;
@@ -315,7 +315,7 @@ export function Gauge({ value, min, max, center, leftLabel, rightLabel, format }
         <div className="absolute inset-y-0 left-0 w-[20%] rounded-l-full bg-white/[0.06]" />
         <div className="absolute inset-y-0 right-0 w-[20%] rounded-r-full bg-white/[0.06]" />
         {c != null && <div className="absolute -inset-y-1 w-px bg-border-strong" style={{ left: `${c * 100}%` }} />}
-        <div className="absolute -top-[4px] w-[3px] h-4 rounded-full bg-[#7C9CD6]" style={{ left: `calc(${pos * 100}% - 1.5px)` }} />
+        <div className="absolute -top-[4px] w-[3px] h-4 rounded-full" style={{ left: `calc(${pos * 100}% - 1.5px)`, background: color }} />
       </div>
       <div className="flex justify-between mt-1.5 text-[11.5px] text-txt-muted">
         <span>{leftLabel} · {format(min)}</span>

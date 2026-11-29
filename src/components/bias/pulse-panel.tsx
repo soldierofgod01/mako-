@@ -62,8 +62,13 @@ const BAND_TONE: Record<Band, string> = {
   high: "text-txt-primary bg-white/[0.10] border border-white/[0.16]",
 };
 
-/** Same steel blue as the Key levels price line: "this is the metric". */
-const METRIC_C = "#7C9CD6";
+/** Each reading uses the colour its counterpart has in Overview / Volatility. */
+const OV = { blue: "#4C8DFF", violet: "#B26BFF", amber: "#F5B83D", cyan: "#2BD4D9", orange: "#F0643C" };
+const METRIC_C: Record<string, string> = {
+  momentum: OV.blue, volume: OV.blue, rv7: OV.blue, // Overview price/volume, Volatility RV
+  oi: OV.violet, funding: OV.amber,                  // Overview OI / funding
+  ivrv: OV.violet,                                   // Volatility IV
+};
 /** Readings whose change genuinely has a side. Everything else is neutral. */
 const DIRECTIONAL = new Set(["cvd"]);
 
@@ -146,9 +151,9 @@ function MetricCard({ m, chart }: { m: PulseMetric; chart?: boolean }) {
         )}
       </div>
       {m.band && m.window && <div className="text-[11.5px] text-txt-muted mt-0.5">{m.window}</div>}
-      {chart && m.series && m.series.length > 2 && <Sparkline fill series={m.series} range={m.range} bars={m.bars} signedBars={DIRECTIONAL.has(m.id)} color={METRIC_C} format={fmtFor(m.id)} />}
+      {chart && m.series && m.series.length > 2 && <Sparkline fill series={m.series} range={m.range} bars={m.bars} signedBars={DIRECTIONAL.has(m.id)} color={METRIC_C[m.id] ?? "#D4D4D8"} format={fmtFor(m.id)} />}
       {chart && m.id === "skew" && m.value != null && (
-        <Gauge value={m.value} min={-10} max={10} center={0} leftLabel="puts bid" rightLabel="calls bid" format={(v) => `${v > 0 ? "+" : ""}${v}`} />
+        <Gauge color={m.value < 0 ? OV.orange : OV.cyan} value={m.value} min={-10} max={10} center={0} leftLabel="puts bid" rightLabel="calls bid" format={(v) => `${v > 0 ? "+" : ""}${v}`} />
       )}
       {chart && m.id === "depth" && m.value != null && depthRatio(m) != null && (
         <Gauge value={depthRatio(m)!} min={0} max={15} leftLabel="thin" rightLabel="deep" format={(v) => `${v}% of OI`} />
