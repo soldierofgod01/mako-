@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLineRight,
+  ChartBarHorizontal,
   ArrowUpRight,
   CaretRight,
   Cursor,
@@ -20,11 +21,18 @@ import {
   Ruler,
   TextT,
   Trash,
+  TrendDown,
+  TrendUp,
 } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { DRAW_COLORS, FIB_DEFAULT, type DrawingController, type DrawKind, type DrawOpts, type DrawUiState, type Extend, type FibLevel, type Tool } from "./drawings";
 
-const LINE_TOOLS: { id: DrawKind; label: string; Icon: React.ComponentType<{ size?: number }> }[] = [
+type ToolDef = { id: DrawKind; label: string; Icon: React.ComponentType<{ size?: number }> };
+const POS_TOOLS: ToolDef[] = [
+  { id: "long", label: "Long position", Icon: TrendUp },
+  { id: "short", label: "Short position", Icon: TrendDown },
+];
+const LINE_TOOLS: ToolDef[] = [
   { id: "trend", label: "Trend line", Icon: LineSegment },
   { id: "ray", label: "Ray", Icon: ArrowUpRight },
   { id: "hline", label: "Horizontal line", Icon: Minus },
@@ -42,25 +50,7 @@ function FibIcon({ size = 21 }: { size?: number }) {
 
 /** Slim vertical drawing toolbar on the chart's left edge (TradingView-style). */
 export function DrawToolbar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingController | null }) {
-  const [lastLine, setLastLine] = useState<DrawKind>("trend");
-  const [flyout, setFlyout] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  const flyRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    try {
-      const v = localStorage.getItem("mako:draw:lastLine") as DrawKind | null;
-      // Read after mount (localStorage isn't available during server render).
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      if (v && LINE_TOOLS.some((t) => t.id === v)) setLastLine(v);
-    } catch { /* ignore */ }
-  }, []);
-  useEffect(() => {
-    if (!flyout) return;
-    const close = (e: MouseEvent) => { if (flyRef.current && !flyRef.current.contains(e.target as Node)) setFlyout(false); };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [flyout]);
   useEffect(() => {
     if (!confirmClear) return;
     const t = setTimeout(() => setConfirmClear(false), 2500);
@@ -68,51 +58,18 @@ export function DrawToolbar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingContro
   }, [confirmClear]);
 
   const pick = (t: Tool) => ctrl?.setTool(ui.tool === t && t !== "cursor" ? "cursor" : t);
-  const pickLine = (t: DrawKind) => {
-    setLastLine(t);
-    try { localStorage.setItem("mako:draw:lastLine", t); } catch { /* ignore */ }
-    setFlyout(false);
-    ctrl?.setTool(t);
-  };
-  const line = LINE_TOOLS.find((t) => t.id === lastLine)!;
-  const lineActive = LINE_TOOLS.some((t) => t.id === ui.tool);
-  const activeLine = LINE_TOOLS.find((t) => t.id === ui.tool) ?? line;
 
   return (
     <div className="w-[50px] shrink-0 h-full border-r border-border flex flex-col items-center gap-1 py-2 select-none">
       <Btn on={ui.tool === "cursor"} title="Cursor (Esc)" onClick={() => ctrl?.setTool("cursor")}><Cursor size={21} /></Btn>
 
-      <div ref={flyRef} className="relative">
-        <div className="flex items-stretch">
-          <Btn on={lineActive} title={activeLine.label} onClick={() => pick(activeLine.id)}><activeLine.Icon size={21} /></Btn>
-          <button
-            onClick={() => setFlyout((v) => !v)}
-            title="More lines"
-            className={cn("absolute -right-[6px] top-0 h-9 w-[10px] flex items-center justify-center rounded-r-md transition-colors", flyout ? "text-txt-primary" : "text-txt-muted hover:text-txt-primary")}
-          >
-            <CaretRight size={9} weight="bold" />
-          </button>
-        </div>
-        {flyout && (
-          <div className="absolute left-[44px] top-0 z-50 w-[188px] rounded-xl border border-border-strong bg-elevated shadow-2xl py-1.5">
-            {LINE_TOOLS.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => pickLine(t.id)}
-                className={cn("w-full h-8 px-3 flex items-center gap-2.5 text-left text-[12.5px] transition-colors hover:bg-white/[0.05]", ui.tool === t.id ? "text-txt-primary" : "text-txt-secondary")}
-              >
-                <t.Icon size={16} />
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
+      <ToolGroup tools={LINE_TOOLS} storeKey="mako:draw:lastLine" ui={ui} ctrl={ctrl} />
       <Btn on={ui.tool === "rect"} title="Rectangle" onClick={() => pick("rect")}><Rectangle size={21} /></Btn>
       <Btn on={ui.tool === "fib"} title="Fib retracement" onClick={() => pick("fib")}><FibIcon /></Btn>
       <Btn on={ui.tool === "measure"} title="Measure (price, %, bars, time)" onClick={() => pick("measure")}><Ruler size={21} /></Btn>
       <Btn on={ui.tool === "text"} title="Text" onClick={() => pick("text")}><TextT size={21} /></Btn>
+      <ToolGroup tools={POS_TOOLS} storeKey="mako:draw:lastPos" ui={ui} ctrl={ctrl} />
+      <Btn on={ui.tool === "frvp"} title="Fixed range volume profile" onClick={() => pick("frvp")}><ChartBarHorizontal size={21} /></Btn>
 
       <span className="w-6 h-px bg-border my-1" />
 
@@ -133,6 +90,61 @@ export function DrawToolbar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingContro
       >
         <Trash size={21} />
       </button>
+    </div>
+  );
+}
+
+/** A toolbar button for a family of tools: shows the last one used; the caret opens the rest. */
+function ToolGroup({ tools, storeKey, ui, ctrl }: { tools: ToolDef[]; storeKey: string; ui: DrawUiState; ctrl: DrawingController | null }) {
+  const [last, setLast] = useState<DrawKind>(tools[0].id);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem(storeKey) as DrawKind | null;
+      // Read after mount (localStorage isn't available during server render).
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (v && tools.some((t) => t.id === v)) setLast(v);
+    } catch { /* ignore */ }
+  }, [storeKey, tools]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", close);
+    return () => document.removeEventListener("mousedown", close);
+  }, [open]);
+  const choose = (t: DrawKind) => {
+    setLast(t);
+    try { localStorage.setItem(storeKey, t); } catch { /* ignore */ }
+    setOpen(false);
+    ctrl?.setTool(t);
+  };
+  const active = tools.find((t) => t.id === ui.tool);
+  const shown = active ?? tools.find((t) => t.id === last) ?? tools[0];
+  return (
+    <div ref={ref} className="relative">
+      <Btn on={!!active} title={shown.label} onClick={() => ctrl?.setTool(active ? "cursor" : shown.id)}><shown.Icon size={21} /></Btn>
+      <button
+        onClick={() => setOpen((v) => !v)}
+        title="More"
+        className={cn("absolute -right-[6px] top-0 h-9 w-[10px] flex items-center justify-center rounded-r-md transition-colors", open ? "text-txt-primary" : "text-txt-muted hover:text-txt-primary")}
+      >
+        <CaretRight size={9} weight="bold" />
+      </button>
+      {open && (
+        <div className="absolute left-[44px] top-0 z-50 w-[196px] rounded-xl border border-border-strong bg-elevated shadow-2xl py-1.5">
+          {tools.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => choose(t.id)}
+              className={cn("w-full h-8 px-3 flex items-center gap-2.5 text-left text-[12.5px] transition-colors hover:bg-white/[0.05]", ui.tool === t.id ? "text-txt-primary" : "text-txt-secondary")}
+            >
+              <t.Icon size={16} />
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -160,7 +172,7 @@ export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingC
   return (
     <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-30 flex flex-col-reverse items-center gap-2">
     <div className="h-9 px-2 flex items-center gap-1 rounded-full border border-border-strong bg-elevated/95 shadow-2xl">
-      {DRAW_COLORS.map((c) => (
+      {d.kind !== "measure" && d.kind !== "long" && d.kind !== "short" && DRAW_COLORS.map((c) => (
         <button
           key={c}
           onClick={() => ctrl?.styleSelected({ color: c })}
@@ -169,7 +181,7 @@ export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingC
           style={{ background: c }}
         />
       ))}
-      {d.kind !== "text" && d.kind !== "measure" && (
+      {d.kind !== "text" && d.kind !== "measure" && d.kind !== "long" && d.kind !== "short" && d.kind !== "frvp" && (
         <>
           <span className="w-px h-5 bg-border mx-1" />
           {widths.map((w) => (
@@ -217,7 +229,7 @@ export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingC
 
 // ─── Per-drawing settings ────────────────────────────────────────
 
-function Pills<T extends string | boolean>({ label, value, options, onChange }: { label: string; value: T; options: { v: T; label: string }[]; onChange: (v: T) => void }) {
+function Pills<T extends string | number | boolean>({ label, value, options, onChange }: { label: string; value: T; options: { v: T; label: string }[]; onChange: (v: T) => void }) {
   return (
     <div>
       <div className="text-[11.5px] text-txt-muted mb-1">{label}</div>
@@ -254,6 +266,17 @@ function DrawSettings({ d, ctrl }: { d: NonNullable<DrawUiState["selected"]>; ct
       )}
       {d.kind === "rect" && <Pills label="Fill" value={o.fill !== false} options={ON_OFF} onChange={(v) => set({ fill: v })} />}
       {(d.kind === "hline" || d.kind === "hray") && <Pills label="Price label on axis" value={o.axisLabel !== false} options={ON_OFF} onChange={(v) => set({ axisLabel: v })} />}
+      {(d.kind === "long" || d.kind === "short") && (
+        <PositionSettings opts={o} onChange={(patch) => { set(patch); ctrl?.savePosDefault(patch.account !== undefined ? patch.account : o.account, patch.riskPct ?? o.riskPct ?? 1); }} />
+      )}
+      {d.kind === "frvp" && (
+        <>
+          <Pills label="Rows" value={o.rows ?? 48} options={[{ v: 24, label: "24" }, { v: 48, label: "48" }, { v: 80, label: "80" }, { v: 120, label: "120" }]} onChange={(v) => set({ rows: v })} />
+          <Pills label="Width" value={o.widthPct ?? 35} options={[{ v: 20, label: "Narrow" }, { v: 35, label: "Medium" }, { v: 55, label: "Wide" }]} onChange={(v) => set({ widthPct: v })} />
+          <Pills label="Range box" value={o.box !== false} options={ON_OFF} onChange={(v) => set({ box: v })} />
+          <Pills label="Extend POC right" value={!!o.extendPoc} options={ON_OFF} onChange={(v) => set({ extendPoc: v })} />
+        </>
+      )}
       {d.kind === "text" && (
         <>
           <Pills label="Size" value={o.size ?? "m"} options={[{ v: "s", label: "Small" }, { v: "m", label: "Medium" }, { v: "l", label: "Large" }]} onChange={(v) => set({ size: v })} />
@@ -261,6 +284,46 @@ function DrawSettings({ d, ctrl }: { d: NonNullable<DrawUiState["selected"]>; ct
         </>
       )}
     </div>
+  );
+}
+
+/** Account size + risk % → position size on the long/short box. Saved as the default for new positions. */
+function PositionSettings({ opts, onChange }: { opts: DrawOpts; onChange: (p: Partial<DrawOpts>) => void }) {
+  const [acct, setAcct] = useState(opts.account ? String(opts.account) : "");
+  const commit = () => {
+    const v = parseFloat(acct.replace(/[,$\s]/g, ""));
+    onChange({ account: isFinite(v) && v > 0 ? v : undefined });
+  };
+  const risk = opts.riskPct ?? 1;
+  return (
+    <>
+      <div>
+        <div className="text-[11.5px] text-txt-muted mb-1">Account size (USD)</div>
+        <input
+          value={acct}
+          onChange={(e) => setAcct(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); e.stopPropagation(); }}
+          placeholder="e.g. 25000 (optional)"
+          className="w-full h-8 px-3 rounded-full bg-panel border border-border outline-none text-[12.5px] ds-num text-txt-primary placeholder:text-txt-dim"
+        />
+        <div className="mt-1 text-[11px] text-txt-dim">Set it to see position size and dollar P&amp;L on the box.</div>
+      </div>
+      <div>
+        <div className="text-[11.5px] text-txt-muted mb-1">Risk per trade</div>
+        <div className="flex flex-wrap gap-1">
+          {[0.25, 0.5, 1, 2, 3].map((r) => (
+            <button
+              key={r}
+              onClick={() => onChange({ riskPct: r })}
+              className={cn("h-7 px-3 rounded-full text-[12px] font-medium ds-num transition-colors", risk === r ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
+            >
+              {r}%
+            </button>
+          ))}
+        </div>
+      </div>
+    </>
   );
 }
 

@@ -552,6 +552,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
   // Each coin has its own drawings.
   useEffect(() => { drawRef.current?.setCoin(coin); }, [coin]);
+  // FRVP splits rows by recorded aggressor flow where the recorder has it.
+  useEffect(() => { if (drawRef.current) drawRef.current.flow = flowMap.size ? flowMap : undefined; }, [flowMap]);
 
   // A new timeframe or coin starts with the price axis fitting the candles again
   // (dragging the chart vertically switches auto-fit off; carrying that over leaves
