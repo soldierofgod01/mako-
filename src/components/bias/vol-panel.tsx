@@ -1,10 +1,10 @@
 "use client";
 import { fmtUsd } from "@/lib/bias/engine";
-import { fmtPrice } from "@/lib/bias/format";
 import type { VolState } from "@/lib/vol/use-vol";
 import { cn } from "@/lib/utils";
 import { Panel, TimeChart, type SeriesSpec } from "@/components/analytics/charts";
-import { XYChart } from "@/components/analytics/mini-chart";
+import { useState } from "react";
+import { useSize, XYChart } from "@/components/analytics/mini-chart";
 
 // ════════════════════════════════════════════════════════════════
 // Volatility tab — implied vs realised vol, skew, term structure and what
@@ -207,7 +207,7 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
     </Panel>,
   );
   if (s && spot) cards.push(
-    <Panel key="gex" title={`${coin} Gamma by Strike`} note="±10% of price · $ per 1% move · calls + puts">
+    <Panel key="gex" title={`${coin} Gamma by Strike`} legend={[{ label: "Calls", color: CALL_C }, { label: "Puts", color: PUT_C }]} note="±10% of price · $ per 1% move · from open interest">
       <GexBars vol={vol} spot={spot} />
     </Panel>,
   );
@@ -223,37 +223,72 @@ function CoverageLine({ vol }: { vol: VolState }) {
   return <div className="px-1 text-[12px] text-txt-muted">{txt}</div>;
 }
 
-/** Option gamma by strike near price (calls + puts, no dealer direction assumed). */
+/**
+ * Option gamma by strike near price as stacked bars — puts (orange) under calls (cyan),
+ * same axis style as Smile / Term structure. Split comes straight from open interest
+ * (abs = calls + puts, gex = calls − puts); no dealer direction is assumed.
+ */
 function GexBars({ vol, spot }: { vol: VolState; spot: number }) {
   const s = vol.surface!;
+  const [ref, w, h] = useSize<HTMLDivElement>();
+  const [hi, setHi] = useState<number | null>(null);
   const rows = s.gex
     .filter((g) => Math.abs(g.strike - spot) / spot <= 0.1 && g.abs > 0)
-    .sort((a, b) => b.abs - a.abs)
-    .slice(0, 10)
-    .sort((a, b) => b.strike - a.strike);
-  const max = Math.max(...rows.map((r) => r.abs), 1);
-  const spotIdx = rows.findIndex((r) => r.strike < spot);
+    .map((g) => ({ strike: g.strike, calls: Math.max(0, (g.abs + g.gex) / 2), puts: Math.max(0, (g.abs - g.gex) / 2), total: g.abs }))
+    .sort((a, b) => a.strike - b.strike);
   if (!rows.length) return <div className="h-full flex items-center justify-center text-[12px] text-txt-muted">No meaningful gamma near price.</div>;
+
+  const L = 8, R = 52, T = 10, B = 22;
+  const pw = Math.max(1, w - L - R), ph = Math.max(1, h - T - B);
+  const max = Math.max(...rows.map((r) => r.total)) * 1.08;
+  const band = pw / rows.length, bw = Math.max(2, band * 0.68);
+  const X = (i: number) => L + band * i + (band - bw) / 2;
+  const Y = (v: number) => T + ph - (v / max) * ph;
+  // Price line between the strikes around spot.
+  const k = rows.findIndex((r) => r.strike >= spot);
+  const pxX = k <= 0 ? L + (k === 0 ? 0 : pw)
+    : L + band * (k - 1) + band / 2 + ((spot - rows[k - 1].strike) / (rows[k].strike - rows[k - 1].strike)) * band;
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => (max / 1.08) * f);
+  const every = Math.max(1, Math.ceil(rows.length / 7));
+  const fmtK = (x: number) => (x >= 1000 ? `${(x / 1000).toFixed(x % 1000 ? 1 : 0)}k` : String(+x.toPrecision(3)));
+  const hov = hi != null ? rows[hi] : null;
+
   return (
-    <div className="h-full flex flex-col justify-center px-4">
-      {rows.map((r, i) => (
-        <div key={r.strike}>
-          {i === spotIdx && (
-            <div className="flex items-center gap-2 my-0.5">
-              <span className="flex-1 h-px bg-border-strong" />
-              <span className="ds-num text-[11px] text-txt-primary">{fmtPrice(spot)}</span>
-              <span className="flex-1 h-px bg-border-strong" />
-            </div>
-          )}
-          <div className="grid grid-cols-[64px_1fr_60px] items-center h-[19px] gap-2 ds-num text-[11.5px]">
-            <span className="text-right text-txt-secondary">{fmtStrike(r.strike)}</span>
-            <div className="relative h-2.5">
-              <div className="absolute inset-y-0 left-0 rounded-sm" style={{ width: `${(r.abs / max) * 100}%`, background: IV_C + "99" }} />
-            </div>
-            <span className="text-right text-txt-secondary">{usd(r.abs)}</span>
-          </div>
+    <div ref={ref} className="relative h-full" onMouseLeave={() => setHi(null)}
+      onMouseMove={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        const i = Math.floor((e.clientX - r.left - L) / band);
+        setHi(i >= 0 && i < rows.length ? i : null);
+      }}>
+      {w > 0 && h > 0 && (
+        <svg width={w} height={h} className="block absolute inset-0">
+          {yTicks.map((v) => (
+            <g key={v}>
+              <line x1={L} x2={L + pw} y1={Y(v)} y2={Y(v)} stroke="rgba(255,255,255,0.05)" />
+              <text x={L + pw + 6} y={Y(v) + 4} className="fill-[#8A8A91]" fontSize={11} fontFamily="var(--font-mono, ui-monospace)">{usd(v)}</text>
+            </g>
+          ))}
+          {rows.map((r, i) => (
+            <g key={r.strike} opacity={hi == null || hi === i ? 1 : 0.55}>
+              <rect x={X(i)} y={Y(r.puts)} width={bw} height={Math.max(0, T + ph - Y(r.puts))} fill={PUT_C} fillOpacity={0.8} rx={1.5} />
+              <rect x={X(i)} y={Y(r.puts + r.calls)} width={bw} height={Math.max(0, Y(r.puts) - Y(r.puts + r.calls))} fill={CALL_C} fillOpacity={0.8} rx={1.5} />
+              {i % every === 0 && (
+                <text x={X(i) + bw / 2} y={h - 6} textAnchor="middle" className="fill-[#8A8A91]" fontSize={11} fontFamily="var(--font-mono, ui-monospace)">{fmtK(r.strike)}</text>
+              )}
+            </g>
+          ))}
+          <line x1={pxX} x2={pxX} y1={T} y2={T + ph} stroke="rgba(255,255,255,0.35)" strokeDasharray="3 3" />
+          <text x={pxX + 4} y={T + 10} className="fill-[#D4D4D8]" fontSize={11}>price</text>
+        </svg>
+      )}
+      {hov && (
+        <div className="pointer-events-none absolute top-1 left-3 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
+          <div className="text-txt-secondary">Strike {fmtStrike(hov.strike)}</div>
+          <div style={{ color: CALL_C }}>Calls {usd(hov.calls)}</div>
+          <div style={{ color: PUT_C }}>Puts {usd(hov.puts)}</div>
+          <div className="text-txt-primary">Total {usd(hov.total)}</div>
         </div>
-      ))}
+      )}
     </div>
   );
 }
