@@ -136,7 +136,7 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
             {loading ? (
-              Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-[84px] skeleton rounded-lg" />)
+              Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-[64px] skeleton rounded-lg" />)
             ) : levels.length === 0 ? (
               <div className="text-[13px] text-txt-secondary text-center pt-6">No levels within 15% of price.</div>
             ) : (
@@ -165,16 +165,18 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
 
 type Strength = KeyLevel["strength"];
 
-/** Quiet rectangular tag — tone (not icons or meters) carries the strength. */
-const TAG: Record<Strength, string> = {
-  Strong: "bg-white/[0.10] border-white/[0.22] text-txt-primary",
-  Medium: "bg-white/[0.04] border-white/[0.12] text-[#C2C2C8]",
-  Weak: "bg-transparent border-white/[0.08] text-txt-muted",
+/** Mako pill (same as the view switcher / Screener presets) with a tone dot. */
+const TAG: Record<Strength, { pill: string; dot: string }> = {
+  Strong: { pill: "bg-elevated-2 border-border-strong text-txt-primary", dot: "bg-[#EDEDEF]" },
+  Medium: { pill: "bg-elevated border-border text-txt-secondary", dot: "bg-white/50" },
+  Weak: { pill: "border-transparent text-txt-muted", dot: "bg-white/20" },
 };
 
 function StrengthTag({ s }: { s: Strength }) {
+  const t = TAG[s];
   return (
-    <span className={cn("inline-flex items-center h-[22px] px-2 rounded-[6px] border text-[11.5px] font-medium tracking-[0.01em] shrink-0", TAG[s])}>
+    <span className={cn("inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full border text-[12px] font-medium shrink-0", t.pill)}>
+      <span className={cn("w-1.5 h-1.5 rounded-full", t.dot)} />
       {s}
     </span>
   );
@@ -195,26 +197,24 @@ function SummaryCard({ label, level, loading }: { label: string; level: KeyLevel
   );
 }
 
+/** One row per level: price block | sources | strength — no dead middle. */
 function LevelTile({ l }: { l: KeyLevel }) {
   const side = l.distPct > 0 ? "Resistance" : "Support";
   const weak = l.strength === "Weak";
   return (
-    <div className={cn(CARD, "px-4 py-3 shrink-0")}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[12px] text-txt-muted">{side}</span>
-        <span className="ds-num text-[12px] text-txt-muted">{pct(l.distPct)}</span>
+    <div className={cn(CARD, "px-4 py-2.5 shrink-0 flex items-start gap-4")}>
+      <div className="w-[118px] shrink-0">
+        <div className={cn("ds-num text-[16px] font-semibold leading-[1.35]", weak ? "text-txt-secondary" : "text-txt-primary")}>{fmtPrice(l.px)}</div>
+        <div className="text-[11.5px] text-txt-muted mt-0.5">{side} <span className="ds-num">{pct(l.distPct)}</span></div>
       </div>
-      <div className="flex items-center justify-between gap-2 mt-1">
-        <span className={cn("ds-num text-[17px] font-semibold", weak ? "text-txt-secondary" : "text-txt-primary")}>{fmtPrice(l.px)}</span>
-        <StrengthTag s={l.strength} />
-      </div>
-      <div className="mt-1.5 flex flex-col gap-0.5">
+      <div className="flex-1 min-w-0 flex flex-col gap-0.5 pt-[2px]">
         {pieces(l).map((p) => (
-          <span key={p.label + p.px} className={cn("text-[12.5px] leading-[1.45]", weak ? "text-txt-secondary" : "text-[#C2C2C8]")}>
+          <span key={p.label + p.px} className={cn("text-[12.5px] leading-[1.45] truncate", weak ? "text-txt-secondary" : "text-[#C2C2C8]")}>
             <span className="text-txt-muted">{SOURCE_LABEL[p.source as LevelSource]} · </span>{p.label.replace(/^Gamma strike · /, "")}
           </span>
         ))}
       </div>
+      <StrengthTag s={l.strength} />
     </div>
   );
 }
