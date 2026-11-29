@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AreaSeries, ColorType, createChart, LineStyle, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
+import { AreaSeries, ColorType, createChart, LineStyle, TickMarkType, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import type { CohortsResponse } from "@/lib/hooks/use-orderflow";
 import { fmtPrice } from "@/components/bias/bias-module";
 import { usdShort } from "@/lib/pulse/pulse";
@@ -40,14 +40,22 @@ function build(entries: [number, number, number][], px: number) {
     if (!gotLo && acc >= total * 0.05) { qLo = x.e; gotLo = true; }
     if (acc >= total * 0.95) { qHi = x.e; break; }
   }
+  // Capped at ±15% of price (same window as Key levels) so the 7d price isn't squashed;
+  // what was entered beyond is summarised at the profile's edges instead.
   let lo = Math.min(qLo, px * 0.97), hi = Math.max(qHi, px * 1.03);
-  const pad = (hi - lo) * 0.03; lo = Math.max(lo - pad, px * 0.6); hi = Math.min(hi + pad, px * 1.4);
+  const pad = (hi - lo) * 0.03; lo = Math.max(lo - pad, px * 0.85); hi = Math.min(hi + pad, px * 1.15);
   const step = (hi - lo) / ROWS;
   const bins: Bin[] = Array.from({ length: ROWS }, (_, i) => ({ lo: lo + i * step, hi: lo + (i + 1) * step, long: 0, short: 0, nLong: 0, nShort: 0, sharpLong: 0, sharpShort: 0 }));
   let outside = 0;
+  const beyond = { above: { long: 0, short: 0 }, below: { long: 0, short: 0 } };
   for (const [e, u, cohort] of entries) {
     const i = Math.floor((e - lo) / step);
-    if (i < 0 || i >= ROWS) { outside += Math.abs(u); continue; }
+    if (i < 0 || i >= ROWS) {
+      outside += Math.abs(u);
+      const b = i < 0 ? beyond.below : beyond.above;
+      if (u > 0) b.long += u; else b.short += -u;
+      continue;
+    }
     const b = bins[i];
     if (u > 0) { b.long += u; b.nLong++; if (cohort === 0) b.sharpLong += u; }
     else { b.short += -u; b.nShort++; if (cohort === 0) b.sharpShort += -u; }
@@ -69,7 +77,7 @@ function build(entries: [number, number, number][], px: number) {
       } : null,
     };
   };
-  return { bins, lo, hi, outside, longs: side(true), shorts: side(false) };
+  return { bins, lo, hi, outside, beyond, longs: side(true), shorts: side(false) };
 }
 
 function readFor(s: Side, long: boolean, px: number): string {
@@ -120,7 +128,7 @@ export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number
           <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: LONG_C }} />Long entries</span>
           <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: SHORT_C }} />Short entries</span>
           <span className="text-[11px] text-txt-muted">
-            Last 7 days, 1h · {tracked} tracked wallets, middle 90% of notional{view.outside > 0 ? ` · ${usdShort(view.outside)} entered further away` : ""} · hover a bar for wallets
+            Last 7 days, 1h · {tracked} tracked wallets, entries within ±15% of price · hover a bar for wallets
           </span>
         </div>
       </section>
@@ -157,6 +165,17 @@ const Stat = ({ label, value, sub }: { label: string; value: string; sub: string
 );
 
 type Candle = { t: number; c: number };
+
+/** Dates on day ticks, hours in between — avoids "Nov 23 · Nov 23". */
+const tickFmt = (t: number, type: TickMarkType) => {
+  const d = new Date(t * 1000);
+  return type <= TickMarkType.DayOfMonth
+    ? d.toLocaleDateString([], { day: "numeric", month: "short" })
+    : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+};
+
+const edgeText = (b: { long: number; short: number }) =>
+  [b.long > 0 && `${usdShort(b.long)} longs`, b.short > 0 && `${usdShort(b.short)} shorts`].filter(Boolean).join(" · ");
 type BarBox = { y: number; h: number; w: number; long: boolean; tip: string };
 
 /** 7d price with the entry profile drawn on the right, sharing the price axis. */
@@ -173,7 +192,7 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#8A8A91", fontFamily: FONT, fontSize: 10.5, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.04, bottom: 0.04 } },
-      timeScale: { borderVisible: false, timeVisible: false, tickMarkFormatter: (t: number) => new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short" }) },
+      timeScale: { borderVisible: false, timeVisible: false, tickMarkFormatter: tickFmt },
       localization: {
         priceFormatter: (v: number) => fmtPrice(v),
         timeFormatter: (t: number) => new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }),
@@ -229,6 +248,16 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
           <div className="absolute top-0 bottom-6 w-px bg-white/[0.10]" style={{ left: boxes.x0 }} />
           <span className="absolute top-0 text-[10.5px] text-txt-muted" style={{ left: boxes.x0 - boxes.half, width: boxes.half - 6, textAlign: "right" }}>shorts</span>
           <span className="absolute top-0 text-[10.5px] text-txt-muted" style={{ left: boxes.x0 + 6 }}>longs</span>
+          {edgeText(view.beyond.above) && (
+            <span className="absolute top-4 text-[11px] text-txt-muted whitespace-nowrap" style={{ left: boxes.x0 - boxes.half, width: boxes.half * 2, textAlign: "center" }}>
+              ▲ {edgeText(view.beyond.above)} above {fmtPrice(round3(view.hi))}
+            </span>
+          )}
+          {edgeText(view.beyond.below) && (
+            <span className="absolute bottom-7 text-[11px] text-txt-muted whitespace-nowrap" style={{ left: boxes.x0 - boxes.half, width: boxes.half * 2, textAlign: "center" }}>
+              ▼ {edgeText(view.beyond.below)} below {fmtPrice(round3(view.lo))}
+            </span>
+          )}
           {boxes.bars.map((b, i) => (
             <div
               key={i}
