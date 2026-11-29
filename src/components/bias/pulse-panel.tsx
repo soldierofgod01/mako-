@@ -53,13 +53,12 @@ function useDepth(coin: string) {
   return d;
 }
 
-// Only unusual readings get emphasis; ordinary ones stay quiet text.
 const BAND_TONE: Record<Band, string> = {
-  low: "text-txt-primary bg-white/[0.10] border border-white/[0.16]",
-  lower: "text-txt-muted border border-transparent",
-  mid: "text-txt-muted border border-transparent",
-  upper: "text-txt-muted border border-transparent",
-  high: "text-txt-primary bg-white/[0.10] border border-white/[0.16]",
+  low: "text-txt-primary bg-white/[0.10]",
+  lower: "text-txt-secondary bg-white/[0.04]",
+  mid: "text-txt-secondary bg-white/[0.04]",
+  upper: "text-txt-secondary bg-white/[0.04]",
+  high: "text-txt-primary bg-white/[0.10]",
 };
 
 /** Each reading uses the colour its counterpart has in Overview / Volatility. */
@@ -138,7 +137,7 @@ function MetricCard({ m, chart }: { m: PulseMetric; chart?: boolean }) {
       </div>
       <div className="flex items-center justify-between gap-2 mt-1">
         {m.band ? (
-          <span className={cn("text-[12px] font-medium rounded-full px-2 py-0.5", BAND_TONE[m.band], (m.band === "lower" || m.band === "mid" || m.band === "upper") && "px-0")}>
+          <span className={cn("text-[12px] font-medium rounded px-1.5 py-0.5", BAND_TONE[m.band])}>
             {BAND_LABEL[m.band]}{m.pct != null ? ` · p${Math.round(m.pct)}` : ""}
           </span>
         ) : (
