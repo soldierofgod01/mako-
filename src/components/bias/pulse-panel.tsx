@@ -53,13 +53,19 @@ function useDepth(coin: string) {
   return d;
 }
 
+// Only unusual readings get emphasis; ordinary ones stay quiet text.
 const BAND_TONE: Record<Band, string> = {
-  low: "text-txt-primary bg-white/[0.10]",
-  lower: "text-txt-secondary bg-white/[0.04]",
-  mid: "text-txt-secondary bg-white/[0.04]",
-  upper: "text-txt-secondary bg-white/[0.04]",
-  high: "text-txt-primary bg-white/[0.10]",
+  low: "text-txt-primary bg-white/[0.10] border border-white/[0.16]",
+  lower: "text-txt-muted border border-transparent",
+  mid: "text-txt-muted border border-transparent",
+  upper: "text-txt-muted border border-transparent",
+  high: "text-txt-primary bg-white/[0.10] border border-white/[0.16]",
 };
+
+/** Same steel blue as the Key levels price line: "this is the metric". */
+const METRIC_C = "#7C9CD6";
+/** Readings whose change genuinely has a side. Everything else is neutral. */
+const DIRECTIONAL = new Set(["cvd"]);
 
 export function PulsePanel({ vol, coin, oiUsd }: { vol: VolState; coin: string; oiUsd: number | null }) {
   const depth = useDepth(coin);
@@ -127,20 +133,20 @@ function MetricCard({ m, chart }: { m: PulseMetric; chart?: boolean }) {
       </div>
       <div className="flex items-center justify-between gap-2 mt-1">
         {m.band ? (
-          <span className={cn("text-[12px] font-medium rounded px-1.5 py-0.5", BAND_TONE[m.band])}>
+          <span className={cn("text-[12px] font-medium rounded-full px-2 py-0.5", BAND_TONE[m.band], (m.band === "lower" || m.band === "mid" || m.band === "upper") && "px-0")}>
             {BAND_LABEL[m.band]}{m.pct != null ? ` · p${Math.round(m.pct)}` : ""}
           </span>
         ) : (
           <span className="text-[12px] text-txt-muted">{m.window}</span>
         )}
         {m.change && (
-          <span className={cn("ds-num text-[12px] whitespace-nowrap", m.changeSign > 0 ? "text-positive" : m.changeSign < 0 ? "text-negative" : "text-txt-secondary")}>
+          <span className={cn("ds-num text-[12px] whitespace-nowrap", !DIRECTIONAL.has(m.id) ? "text-txt-secondary" : m.changeSign > 0 ? "text-positive" : m.changeSign < 0 ? "text-negative" : "text-txt-secondary")}>
             {m.change}{!m.change.includes("(") && <span className="text-txt-muted"> 7d</span>}
           </span>
         )}
       </div>
       {m.band && m.window && <div className="text-[11.5px] text-txt-muted mt-0.5">{m.window}</div>}
-      {chart && m.series && m.series.length > 2 && <Sparkline fill series={m.series} range={m.range} bars={m.bars} format={fmtFor(m.id)} />}
+      {chart && m.series && m.series.length > 2 && <Sparkline fill series={m.series} range={m.range} bars={m.bars} signedBars={DIRECTIONAL.has(m.id)} color={METRIC_C} format={fmtFor(m.id)} />}
       {chart && m.id === "skew" && m.value != null && (
         <Gauge value={m.value} min={-10} max={10} center={0} leftLabel="puts bid" rightLabel="calls bid" format={(v) => `${v > 0 ? "+" : ""}${v}`} />
       )}

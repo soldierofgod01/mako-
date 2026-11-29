@@ -36,7 +36,7 @@ const fmtDate = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "n
 // ─── Sparkline ──────────────────────────────────────────────────
 
 export function Sparkline({
-  series, range, bars, format, height, fill,
+  series, range, bars, format, height, fill, color = "#D4D4D8", signedBars,
 }: {
   series: { t: number; v: number }[];
   range?: { lo: number; hi: number };
@@ -45,6 +45,10 @@ export function Sparkline({
   height?: number;
   /** Grow to the parent's height (parent must be a flex column). */
   fill?: boolean;
+  /** Line / bar colour (hex). The normal-range band always stays grey. */
+  color?: string;
+  /** Bars carry a side (e.g. CVD): green above zero, red below. */
+  signedBars?: boolean;
 }) {
   const [ref, w, mh] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -62,8 +66,10 @@ export function Sparkline({
   const y = (v: number) => H - ((v - lo) / (hi - lo)) * H;
   const last = series[series.length - 1];
   const inBand = range ? last.v >= range.lo && last.v <= range.hi : true;
-  const lineCol = "#D4D4D8";
-  const dotCol = inBand ? "#D4D4D8" : "#FFFFFF";
+  const lineCol = color;
+  const dotCol = inBand ? color : "#FFFFFF";
+  const barCol = (v: number, isLast: boolean) =>
+    signedBars ? (v >= 0 ? "#1FB880" : "#EF4444") + (isLast ? "" : "B3") : isLast ? dotCol : color + "8C";
   const hv = hover != null ? series[hover] : null;
 
   return (
@@ -96,7 +102,7 @@ export function Sparkline({
               const y0 = y(0), y1 = y(p.v);
               return (
                 <rect key={p.t} x={i * slot + (slot - bw) / 2} width={bw} y={Math.min(y0, y1)} height={Math.max(1, Math.abs(y1 - y0))}
-                  fill={i === series.length - 1 ? dotCol : p.v >= 0 ? "rgba(212,212,216,0.45)" : "rgba(212,212,216,0.28)"} />
+                  fill={barCol(p.v, i === series.length - 1)} />
               );
             })
           ) : (
@@ -109,7 +115,7 @@ export function Sparkline({
                 </linearGradient>
               </defs>
               <path d={`${series.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join("")}L${x(series.length - 1).toFixed(1)},${H}L${x(0).toFixed(1)},${H}Z`} fill={`url(#g${gid})`} />
-              <path d={series.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join("")} fill="none" stroke={lineCol} strokeOpacity={0.75} strokeWidth={1.4} />
+              <path d={series.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join("")} fill="none" stroke={lineCol} strokeOpacity={0.9} strokeWidth={1.5} />
             </>
           )}
           {!bars && <circle cx={x(series.length - 1)} cy={y(last.v)} r={3} fill={dotCol} />}
@@ -309,7 +315,7 @@ export function Gauge({ value, min, max, center, leftLabel, rightLabel, format }
         <div className="absolute inset-y-0 left-0 w-[20%] rounded-l-full bg-white/[0.06]" />
         <div className="absolute inset-y-0 right-0 w-[20%] rounded-r-full bg-white/[0.06]" />
         {c != null && <div className="absolute -inset-y-1 w-px bg-border-strong" style={{ left: `${c * 100}%` }} />}
-        <div className="absolute -top-[4px] w-[3px] h-4 rounded-full bg-txt-primary" style={{ left: `calc(${pos * 100}% - 1.5px)` }} />
+        <div className="absolute -top-[4px] w-[3px] h-4 rounded-full bg-[#7C9CD6]" style={{ left: `calc(${pos * 100}% - 1.5px)` }} />
       </div>
       <div className="flex justify-between mt-1.5 text-[11.5px] text-txt-muted">
         <span>{leftLabel} · {format(min)}</span>
