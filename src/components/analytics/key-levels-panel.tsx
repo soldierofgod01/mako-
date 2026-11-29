@@ -14,8 +14,8 @@ import { cn } from "@/lib/utils";
 // levels drawn as price lines, and level tiles in the Market pulse style.
 // ════════════════════════════════════════════════════════════════
 
-// One grey family: price is the subject, levels are quiet context behind it.
-const PRICE_C = "#A9A9B2";
+// Price is the subject (steel blue); levels are quiet grey context behind it.
+const PRICE_C = "#7C9CD6"; // steel blue — clearly price, calm next to the white levels
 const LEVEL_LINE: Record<"Strong" | "Medium", string> = { Strong: "rgba(237,237,239,0.62)", Medium: "rgba(237,237,239,0.36)" };
 const CARD = "rounded-lg border border-border bg-[#0C0C0F]";
 
