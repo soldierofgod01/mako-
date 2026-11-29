@@ -70,13 +70,14 @@ export function PulsePanel({ vol, coin, oiUsd }: { vol: VolState; coin: string; 
   if (!p.metrics.length) return <div className="p-4 text-[13px] text-txt-secondary">Couldn&rsquo;t load history for {coin}.</div>;
   const order = GROUPS.flatMap((g) => p.metrics.filter((m) => m.group === g.id));
   const rows = Math.ceil(order.length / 3);
+  const summaryGroups = GROUPS.filter((g) => p.metrics.filter((m) => m.group === g.id).length > 1);
   return (
     <div className="p-3 h-full flex flex-col gap-3">
       {/* Group summaries */}
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 shrink-0">
-        {GROUPS.map((g) => {
+      {/* Single-reading groups (e.g. Liquidity) are skipped — the summary would just repeat the tile. */}
+      <div className={cn("grid gap-3 shrink-0", summaryCols(summaryGroups.length))}>
+        {summaryGroups.map((g) => {
           const ms = p.metrics.filter((m) => m.group === g.id);
-          if (!ms.length) return null;
           const sum = groupSummary(ms);
           return (
             <div key={g.id} className="rounded-lg border border-border bg-[#0C0C0F] px-4 py-3 flex items-center justify-between gap-3">
@@ -255,4 +256,12 @@ export function CostBasisPanel({ px, cohorts }: { px: number | null; cohorts: Co
       </div>
     </div>
   );
+}
+
+/** Even columns for however many group summaries remain, so no empty slot. */
+function summaryCols(n: number): string {
+  if (n >= 4) return "grid-cols-2 xl:grid-cols-4";
+  if (n === 3) return "grid-cols-1 sm:grid-cols-3";
+  if (n === 2) return "grid-cols-2";
+  return "grid-cols-1";
 }

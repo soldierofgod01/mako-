@@ -37,20 +37,6 @@ function volWord(pct: number) {
   return "very hot";
 }
 
-/** Compact chip for the market bar. */
-export function RegimeChip({ regime }: { regime: RegimeState }) {
-  const r = regime.h4;
-  if (!r) return null;
-  const t = TONE[r.state];
-  return (
-    <span className={cn("h-8 px-3 rounded-full flex items-center gap-2 text-[12px] font-medium", t.chip)} title="4h range regime — whether the range breaks, not which way">
-      <span className={cn("w-1.5 h-1.5 rounded-full", t.dot)} />
-      {STATE_COPY[r.state].title}
-      <span className="ds-num opacity-80">4h · {pctTxt(r.pBreak)}</span>
-    </span>
-  );
-}
-
 export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: number | null }) {
   const r = regime.h4;
   if (!r) {
