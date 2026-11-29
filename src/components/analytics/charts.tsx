@@ -62,10 +62,10 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
       rightPriceScale: { borderVisible: false },
       timeScale: {
         borderVisible: false, timeVisible: true, // needed for hour ticks; dates still on day ticks
-        // Dates on day ticks, hours in between (avoids "Nov 23 · Nov 23").
+        // Dates on day ticks only; intraday ticks blank (avoids "Nov 23 · Nov 23").
         tickMarkFormatter: (t: number, type: TickMarkType) => type <= TickMarkType.DayOfMonth
           ? new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short" })
-          : new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }),
+          : "",
       },
       localization: {
         priceFormatter: format,

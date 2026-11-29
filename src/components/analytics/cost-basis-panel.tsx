@@ -138,6 +138,14 @@ export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number
           <span className="text-[11px] text-txt-muted">
             Last 7 days, 1h · {tracked} tracked wallets · bars = $ entered per price zone · hover for wallets
           </span>
+          {(edgeText(view.beyond.above) || edgeText(view.beyond.below)) && (
+            <span className="text-[11px] text-txt-secondary">
+              Off chart:
+              {edgeText(view.beyond.above) && ` ▲ ${edgeText(view.beyond.above)} above ${fmtPrice(round3(view.hi))}`}
+              {edgeText(view.beyond.above) && edgeText(view.beyond.below) && " ·"}
+              {edgeText(view.beyond.below) && ` ▼ ${edgeText(view.beyond.below)} below ${fmtPrice(round3(view.lo))}`}
+            </span>
+          )}
         </div>
       </section>
     </div>
@@ -174,13 +182,9 @@ const Stat = ({ label, value, sub }: { label: string; value: string; sub: string
 
 type Candle = { t: number; h: number; l: number; c: number };
 
-/** Dates on day ticks, hours in between — avoids "Nov 23 · Nov 23". Needs timeVisible. */
-const tickFmt = (t: number, type: TickMarkType) => {
-  const d = new Date(t * 1000);
-  return type <= TickMarkType.DayOfMonth
-    ? d.toLocaleDateString([], { day: "numeric", month: "short" })
-    : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-};
+/** Dates on day ticks only; intraday ticks stay blank (no repeated dates, no odd local hours). Needs timeVisible. */
+const tickFmt = (t: number, type: TickMarkType) =>
+  type <= TickMarkType.DayOfMonth ? new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short" }) : "";
 
 const edgeText = (b: { long: number; short: number }) =>
   [b.long > 0 && `${usdShort(b.long)} longs`, b.short > 0 && `${usdShort(b.short)} shorts`].filter(Boolean).join(" · ");
@@ -201,7 +205,7 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
       autoSize: true,
       layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#8A8A91", fontFamily: FONT, fontSize: 10.5, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
-      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.02, bottom: 0.02 } },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.05, bottom: 0.06 } },
       timeScale: { borderVisible: false, timeVisible: true, tickMarkFormatter: tickFmt },
       localization: {
         priceFormatter: (v: number) => fmtPrice(v),
@@ -256,7 +260,6 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
     };
   }, [candles, view]);
 
-  const above = edgeText(view.beyond.above), below = edgeText(view.beyond.below);
   return (
     <div className="relative w-full h-full">
       {/* Profile first, so the (transparent) chart canvas and its price line sit on top. */}
@@ -268,8 +271,6 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
               {r.wLong > 0 && <div className={cn("h-full", r.wShort > 0 ? "" : "rounded-l-[2px]")} style={{ width: r.wLong, background: LONG_C }} />}
             </div>
           ))}
-          {above && <span className="absolute top-1 text-[11px] text-txt-muted whitespace-nowrap" style={{ right: `calc(100% - ${rows.plotW - 6}px)` }}>▲ {above} above {fmtPrice(round3(view.hi))}</span>}
-          {below && <span className="absolute bottom-8 text-[11px] text-txt-muted whitespace-nowrap" style={{ right: `calc(100% - ${rows.plotW - 6}px)` }}>▼ {below} below {fmtPrice(round3(view.lo))}</span>}
         </div>
       )}
       <div ref={el} className="absolute inset-0" />
