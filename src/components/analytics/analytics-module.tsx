@@ -234,10 +234,10 @@ export function AnalyticsModule() {
         </>
       )}
       {view === "pulse" && <PulsePanel vol={vol} coin={biasCoin} oiUsd={ctxData?.ctx.oiUsd ?? null} />}
-      {view !== "overview" && view !== "pulse" && (
+      {view === "vol" && <VolPanel vol={vol} px={px} />}
+      {view !== "overview" && view !== "pulse" && view !== "vol" && (
         // Fill the space under the header so the views have no dead area at the bottom.
         <div className="h-[calc(100%-57px)] min-h-[640px]">
-          {view === "vol" && <VolPanel vol={vol} px={px} />}
           {view === "levels" && <KeyLevelsPanel coin={biasCoin} px={px} vol={vol} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
           {view === "basis" && <CostBasisPanel coin={biasCoin} px={px} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
         </div>

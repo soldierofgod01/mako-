@@ -162,7 +162,7 @@ export function XYChart({
   const pw = Math.max(1, w - L - R), ph = height - T - B;
   const X = (v: number) => L + ((v - x0) / (x1 - x0)) * pw;
   const Y = (v: number) => T + ph - ((v - y0) / (y1 - y0)) * ph;
-  const yTicks = [0, 0.5, 1].map((f) => y0 + yp + (y1 - y0 - 2 * yp) * f);
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => y0 + yp + (y1 - y0 - 2 * yp) * f);
   const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => x0 + (x1 - x0) * f);
   const nearest = (s: XYSeries, xv: number) => s.pts.reduce((b, p) => (Math.abs(p.x - xv) < Math.abs(b.x - xv) ? p : b), s.pts[0]);
 
