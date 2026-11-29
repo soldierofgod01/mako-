@@ -369,7 +369,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
       const [a, b] = s as Scr[];
       // Handles first (selected drawing only), so its ends are easy to grab.
       if (d.id === this.selectedId) {
-        for (let j = 0; j < s.length; j++) if (Math.hypot(x - s[j]!.x, y - s[j]!.y) <= HIT + 2) return { id: d.id, handle: j };
+        for (let j = 0; j < s.length; j++) if (Math.hypot(x - s[j]!.x, y - s[j]!.y) <= HIT + 4) return { id: d.id, handle: j };
       }
       let on = false;
       switch (d.kind) {

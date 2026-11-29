@@ -553,6 +553,15 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   // Each coin has its own drawings.
   useEffect(() => { drawRef.current?.setCoin(coin); }, [coin]);
 
+  // A new timeframe or coin starts with the price axis fitting the candles again
+  // (dragging the chart vertically switches auto-fit off; carrying that over leaves
+  // a 1D chart squeezed into the 15m price range).
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    for (let i = 0; i < c.panes().length; i++) { try { c.priceScale("right", i).applyOptions({ autoScale: true }); } catch { /* ignore */ } }
+  }, [interval, coin]);
+
   const displayCandles = useMemo(
     () => (!chart ? [] : chartType === "heikin" ? heikinAshi(chart.candles) : chart.candles),
     [chart, chartType]

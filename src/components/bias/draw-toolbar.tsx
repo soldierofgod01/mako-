@@ -159,7 +159,7 @@ export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingC
   const hasSettings = d.kind !== "measure" && d.kind !== "ray";
   const open = settingsFor === d.id;
   return (
-    <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2">
+    <div className="absolute bottom-10 left-1/2 -translate-x-1/2 z-30 flex flex-col-reverse items-center gap-2">
     <div className="h-9 px-2 flex items-center gap-1 rounded-full border border-border-strong bg-elevated/95 shadow-2xl">
       {DRAW_COLORS.map((c) => (
         <button
