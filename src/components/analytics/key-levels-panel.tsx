@@ -14,7 +14,9 @@ import { cn } from "@/lib/utils";
 // levels drawn as price lines, and level tiles in the Market pulse style.
 // ════════════════════════════════════════════════════════════════
 
-const PRICE_C = "#4C8DFF"; // same blue as the Overview price chart
+// One grey family: price is the subject, levels are quiet context behind it.
+const PRICE_C = "#A9A9B2";
+const LEVEL_LINE: Record<"Strong" | "Medium", string> = { Strong: "rgba(237,237,239,0.30)", Medium: "rgba(237,237,239,0.16)" };
 const CARD = "rounded-lg border border-border bg-[#0C0C0F]";
 
 type Candle = { t: number; h: number; l: number; c: number };
@@ -71,15 +73,18 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
     return [{
       kind: "area",
       color: PRICE_C,
+      lineWidth: 2,
+      fill: ["26", "00"],
       data: candles.slice(-24 * 7).map((k) => ({ t: k.t, v: k.c })),
       priceLines: levels
         .filter((l) => l.strength !== "Weak")
         .map((l) => ({
           price: l.px,
-          color: l.strength === "Strong" ? "rgba(237,237,239,0.85)" : "rgba(237,237,239,0.35)",
-          width: l.strength === "Strong" ? 2 : 1,
+          color: LEVEL_LINE[l.strength as "Strong" | "Medium"],
+          width: 1,
           dashed: l.strength !== "Strong",
-          title: l.strength,
+          labelBg: "#1A1A1F",
+          labelText: l.strength === "Strong" ? "#D4D4D8" : "#8A8A91",
         })),
     }];
   }, [candles, levels]);
@@ -116,8 +121,8 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
             {loading ? <div className="h-full skeleton rounded" /> : <TimeChart series={series} format={fmtPrice} />}
           </div>
           <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-            <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-4 h-[2px] rounded bg-[rgba(237,237,239,0.85)]" />Strong</span>
-            <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-4 border-t border-dashed border-[rgba(237,237,239,0.5)]" />Medium</span>
+            <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-4 border-t border-[rgba(237,237,239,0.45)]" />Strong</span>
+            <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-4 border-t border-dashed border-[rgba(237,237,239,0.3)]" />Medium</span>
             <span className="text-[11px] text-txt-muted">Last 7 days, 1h · weak levels listed only</span>
           </div>
         </section>
@@ -158,69 +163,43 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
 }
 
 type Strength = KeyLevel["strength"];
-const BARS: Record<Strength, number> = { Strong: 3, Medium: 2, Weak: 1 };
 
-/** Strength pill with a 3-bar meter — readable at a glance. */
-function StrengthBadge({ s, size = "md" }: { s: Strength; size?: "md" | "lg" }) {
-  const pill =
-    s === "Strong" ? "bg-[#EDEDEF] text-black"
-    : s === "Medium" ? "bg-white/[0.14] text-txt-primary"
-    : "border border-white/[0.14] text-txt-secondary";
-  const bar = (on: boolean) =>
-    s === "Strong" ? (on ? "bg-black" : "bg-black/20") : on ? "bg-txt-primary" : "bg-white/[0.18]";
-  return (
-    <span className={cn("inline-flex items-center gap-2 rounded-full font-semibold shrink-0", size === "lg" ? "h-7 px-3 text-[13px]" : "h-6 px-2.5 text-[12.5px]", pill)}>
-      <span className="flex items-end gap-[2px]">
-        {[1, 2, 3].map((i) => (
-          <span key={i} className={cn("w-[3px] rounded-[1px]", bar(i <= BARS[s]))} style={{ height: 4 + i * 3 }} />
-        ))}
-      </span>
-      {s}
-    </span>
-  );
-}
-
-const ACCENT: Record<Strength, string> = {
-  Strong: "before:bg-[#EDEDEF]",
-  Medium: "before:bg-white/[0.35]",
-  Weak: "before:bg-white/[0.10]",
+/** Strength is carried by type alone — weaker levels simply read quieter. */
+const TIER: Record<Strength, { word: string; price: string; detail: string }> = {
+  Strong: { word: "text-txt-primary font-semibold", price: "text-txt-primary", detail: "text-[#C2C2C8]" },
+  Medium: { word: "text-txt-secondary font-medium", price: "text-txt-primary", detail: "text-txt-secondary" },
+  Weak: { word: "text-txt-muted", price: "text-txt-secondary", detail: "text-txt-muted" },
 };
 
 function SummaryCard({ label, level, loading }: { label: string; level: KeyLevel | null | undefined; loading: boolean }) {
+  const t = level ? TIER[level.strength] : null;
   return (
-    <div className={cn(CARD, "px-4 py-3 flex items-center justify-between gap-3")}>
-      <div className="min-w-0">
-        <div className="text-[12px] text-txt-muted">{label}</div>
-        <div className="text-[16px] font-semibold text-txt-primary mt-0.5 ds-num">
+    <div className={cn(CARD, "px-4 py-3")}>
+      <div className="text-[12px] text-txt-muted">{label}</div>
+      <div className="flex items-baseline justify-between gap-3 mt-0.5">
+        <span className="text-[16px] font-semibold text-txt-primary ds-num">
           {loading || !level ? "—" : fmtPrice(level.px)}
-          {!loading && level && (
-            <span className={cn("text-[13px] font-medium", level.distPct > 0 ? "text-negative" : "text-positive")}> {pct(level.distPct)}</span>
-          )}
-        </div>
+          {!loading && level && <span className="text-[12.5px] font-normal text-txt-muted"> {pct(level.distPct)}</span>}
+        </span>
+        {!loading && level && t && <span className={cn("text-[12.5px] shrink-0", t.word)}>{level.strength}</span>}
       </div>
-      {!loading && level && <StrengthBadge s={level.strength} />}
     </div>
   );
 }
 
 function LevelTile({ l }: { l: KeyLevel }) {
-  const side = l.distPct > 0 ? "Resistance" : "Support";
+  const side = l.distPct > 0 ? "resistance" : "support";
+  const t = TIER[l.strength];
   return (
-    <div className={cn(CARD, "relative overflow-hidden pl-4 pr-3.5 py-3 shrink-0 before:absolute before:left-0 before:inset-y-0 before:w-[3px]", ACCENT[l.strength])}>
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] uppercase tracking-[0.06em] text-txt-muted">{side}</span>
-        <span className={cn("ds-num text-[12px]", l.distPct > 0 ? "text-negative" : "text-positive")}>{pct(l.distPct)}</span>
+    <div className={cn(CARD, "px-4 py-3 shrink-0")}>
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="text-[12.5px]"><span className={t.word}>{l.strength}</span> <span className="text-txt-muted">{side}</span></span>
+        <span className="ds-num text-[12px] text-txt-muted">{pct(l.distPct)}</span>
       </div>
-      <div className="flex items-center justify-between gap-2 mt-1">
-        <span className="ds-num text-[17px] font-semibold text-txt-primary">{fmtPrice(l.px)}</span>
-        <span className="flex items-center gap-2">
-          <span className="text-[12px] text-txt-muted">{l.sources.length} source{l.sources.length > 1 ? "s" : ""}</span>
-          <StrengthBadge s={l.strength} />
-        </span>
-      </div>
+      <div className={cn("ds-num text-[17px] font-semibold mt-0.5", t.price)}>{fmtPrice(l.px)}</div>
       <div className="mt-1.5 flex flex-col gap-0.5">
         {pieces(l).map((p) => (
-          <span key={p.label + p.px} className="text-[12.5px] text-[#C2C2C8] leading-[1.45]">
+          <span key={p.label + p.px} className={cn("text-[12.5px] leading-[1.45]", t.detail)}>
             <span className="text-txt-muted">{SOURCE_LABEL[p.source as LevelSource]} · </span>{p.label.replace(/^Gamma strike · /, "")}
           </span>
         ))}
