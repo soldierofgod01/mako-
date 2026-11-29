@@ -124,15 +124,15 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
       {/* Compact stat strip — value + one read line, no stretched boxes. */}
       <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {tiles.map((t) => (
-          <div key={t.label} className="rounded-lg border border-border bg-[#0C0C0F] px-3.5 py-2.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <span className="text-[12px] text-txt-muted truncate">{t.label}</span>
-              <span className={cn("ds-num text-[17px] font-semibold whitespace-nowrap", t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>
+          <div key={t.label} className="rounded-lg border border-border bg-[#0C0C0F] px-4 py-3">
+            <div className="text-[12px] text-txt-muted truncate">{t.label}</div>
+            <div className="mt-0.5 flex items-baseline gap-2 min-w-0">
+              <span className={cn("ds-num text-[16px] font-semibold whitespace-nowrap", t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>
                 {t.value}
               </span>
+              {t.sub && <span className="ds-num text-[12px] text-txt-muted truncate">{t.sub}</span>}
             </div>
-            {t.sub && <div className="ds-num text-[11.5px] text-txt-muted truncate">{t.sub}</div>}
-            <p className="text-[12.5px] text-[#C2C2C8] leading-[1.45] mt-1">{t.read}</p>
+            <p className="text-[12.5px] text-[#C2C2C8] leading-[1.45] mt-1.5">{t.read}</p>
           </div>
         ))}
       </div>
@@ -214,17 +214,11 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
 }
 
 function CoverageLine({ vol }: { vol: VolState }) {
-  const txt =
-    vol.coverage === "full" ? `Deribit ${vol.coin} options · full chain`
-      : vol.coverage === "thin" ? `Deribit ${vol.coin}_USDC options · thin market, IV and gamma are noisier`
+  const txt = vol.error ? "Couldn't reach Deribit from this network"
+    : vol.coverage === "full" ? `${vol.coin} options · full chain`
+      : vol.coverage === "thin" ? `${vol.coin} options · thin market, IV and gamma are noisier`
         : `${vol.coin} has no listed options — realised vol only`;
-  return (
-    <div className="flex items-center gap-2 text-[12px] text-txt-secondary">
-      <span className={cn("w-1.5 h-1.5 rounded-full", vol.error ? "bg-negative" : vol.coverage === "full" ? "bg-positive" : vol.coverage === "thin" ? "bg-warning" : "bg-txt-muted")} />
-      {vol.error ? "Couldn't reach Deribit from this network" : txt}
-      {vol.updatedAt && <span className="text-txt-muted">· updated {new Date(vol.updatedAt).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" })}</span>}
-    </div>
-  );
+  return <div className="px-1 text-[12px] text-txt-muted">{txt}</div>;
 }
 
 /** Option gamma by strike near price (calls + puts, no dealer direction assumed). */
