@@ -539,10 +539,11 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     this.draftDown = null;
     if (!d) return;
     const def = KINDS[d.kind];
-    // Drop zero-size two-point drawings (a stray click).
-    if (def.points === 2) {
-      const a = this.scr(d.pts[0]), b = this.scr(d.pts[1]);
-      if (!a || !b || Math.hypot(a.x - b.x, a.y - b.y) < 4) { this.emit(); this.refresh(); return; }
+    // Drop zero-size multi-point drawings (stray clicks all on one spot).
+    if (typeof def.points === "number" && def.points >= 2 || def.points === "poly" || def.points === "free") {
+      const ss = d.pts.map((p) => this.scr(p)).filter(Boolean) as Scr[];
+      const span = ss.length ? Math.max(...ss.map((q) => Math.hypot(q.x - ss[0].x, q.y - ss[0].y))) : 0;
+      if (span < 4) { this.emit(); this.refresh(); return; }
     }
     if ((def.points === "poly" || def.points === "free") && d.pts.length < 2) { this.emit(); this.refresh(); return; }
     this.drawings.push(d);

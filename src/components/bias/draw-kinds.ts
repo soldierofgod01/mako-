@@ -5,7 +5,7 @@
 import { volumeProfile, type VolumeProfile } from "@/lib/bias/chart-math";
 import {
   arrowHead, distToPoly, distToSeg, dot, extendSeg, far, fillPoly, fmtSpan, GREEN, HIT, inBox, inPoly, line, pill, poly, RED,
-  rgba, signedPct, tag, text, FONT,
+  rgba, signedPct, tag, tagFit, text, FONT,
   type DrawKind, type DrawOpts, type DrawStyle, type Drawing, type FibLevel, type Kit, type Pt, type Scr,
 } from "./draw-core";
 
@@ -92,25 +92,28 @@ function approxW(txt: string, px: number) { return Math.max(30, txt.length * px 
 function fibLines(ctx: C, k: Kit, d: Drawing, levels: { v: number; price: number }[], x0: number, x1: number, labelLeft: boolean) {
   const o = d.opts ?? {};
   let prevY: number | null = null;
-  let lastLabelY = -1e9;
+  const labels: { y: number; txt: string; col: string; pri: number }[] = [];
   levels.forEach((lv, i) => {
     const y = k.y(lv.price);
     if (y == null) return;
-    const key = Math.abs(lv.v - 0.5) < 1e-9 || Math.abs(lv.v - 0.618) < 1e-9;
+    const is618 = Math.abs(lv.v - 0.618) < 1e-9, key = is618 || Math.abs(lv.v - 0.5) < 1e-9;
     if (o.fill !== false && prevY != null && i % 2 === 1) {
       ctx.fillStyle = rgba(d.style.color, 0.05);
       ctx.fillRect(x0, Math.min(prevY, y), x1 - x0, Math.abs(y - prevY));
     }
     line(ctx, { ...d.style, color: key ? AMBER : d.style.color }, x0, y, x1, y, key ? 0.9 : 0.75);
     const txt = o.prices === false ? `${lv.v}` : `${lv.v}  ${k.fmt(lv.price)}`;
-    const col = key ? "rgba(245,184,65,0.95)" : "rgba(200,200,206,0.85)";
-    if (Math.abs(y - lastLabelY) >= 12 || key) {
-      if (labelLeft) text(ctx, txt, x0 - 6, y, col, "right");
-      else text(ctx, txt, x0 + 4, y - 7, col, "left");
-      lastLabelY = y;
-    }
+    labels.push({ y, txt, col: key ? "rgba(245,184,65,0.95)" : "rgba(200,200,206,0.85)", pri: is618 ? 3 : key ? 2 : lv.v === 0 || lv.v === 1 ? 1 : 0 });
     prevY = y;
   });
+  // Labels that would overlap are skipped: 0.618 wins, then 0.5, then 0 / 1, then the rest.
+  const placed: number[] = [];
+  for (const l of [...labels].sort((a, b) => b.pri - a.pri)) {
+    if (placed.some((py) => Math.abs(py - l.y) < 14)) continue;
+    placed.push(l.y);
+    if (labelLeft) text(ctx, l.txt, x0 - 6, l.y, l.col, "right");
+    else text(ctx, l.txt, x0 + 4, l.y - 7, l.col, "left");
+  }
 }
 const onLevels = (d: Drawing, fallback: FibLevel[]) => (d.opts?.levels ?? fallback).filter((l) => l.on).sort((a, b) => a.v - b.v);
 
@@ -192,7 +195,7 @@ export const KINDS: Record<DrawKind, KindDef> = {
       const bars = la != null && lb != null ? Math.round(Math.abs(lb - la)) : 0;
       const ang = (Math.atan2(-(s[1].y - s[0].y), s[1].x - s[0].x) * 180) / Math.PI;
       const dp = b.p - a.p;
-      tag(ctx, `${dp >= 0 ? "+" : "−"}${k.fmt(Math.abs(dp))}  ${signedPct((dp / a.p) * 100)}  ·  ${bars} bars, ${fmtSpan(b.t - a.t)}  ·  ${ang.toFixed(1)}°`, s[1].x + 8, s[1].y);
+      tagFit(ctx, k.W, `${dp >= 0 ? "+" : "−"}${k.fmt(Math.abs(dp))}  ${signedPct((dp / a.p) * 100)}  ·  ${bars} bars, ${fmtSpan(b.t - a.t)}  ·  ${ang.toFixed(1)}°`, s[1].x + 8, s[1].x - 8, s[1].y);
     },
     hit: (k, d, s, x, y) => distToSeg(x, y, s[0].x, s[0].y, s[1].x, s[1].y) <= HIT,
   },
@@ -489,7 +492,7 @@ export const KINDS: Record<DrawKind, KindDef> = {
         const x0 = s[0].x - 20, x1 = (s[6] ?? s[4]).x + 40;
         const yAt = (xx: number) => p.y + ((q.y - p.y) * (xx - p.x)) / ((q.x - p.x) || 1e-9);
         line(ctx, { ...d.style, width: 1 }, x0, yAt(x0), x1, yAt(x1), 0.8);
-        if (roomy(s)) tag(ctx, "Neckline", x1 + 4, yAt(x1), "rgba(200,200,206,0.9)");
+        if (roomy(s)) tagFit(ctx, k.W, "Neckline", x1 + 4, x1 - 4, yAt(x1), "rgba(200,200,206,0.9)");
       }
       ([[1, "Left shoulder"], [3, "Head"], [5, "Right shoulder"]] as const).forEach(([i, l]) => { if (s[i]) swingLabel(ctx, s, i, l, d.style.color); });
     },
@@ -537,13 +540,14 @@ export const KINDS: Record<DrawKind, KindDef> = {
         poly(ctx, { ...d.style, width: 1, dash: true }, b, false, Math.abs(m) === 1 ? 0.45 : 0.25);
       }
       poly(ctx, d.style, pts);
-      dot(ctx, s[0], d.style.color, 3.5);
+      dot(ctx, pts[0] ?? s[0], d.style.color, 3.5); // the anchor sits where the VWAP starts, not where the click was
       const last = ser[ser.length - 1], lp = pts[pts.length - 1];
-      if (last && lp) tag(ctx, `AVWAP ${k.fmt(last.v)}`, lp.x + 8, lp.y, AMBER);
+      if (last && lp) tagFit(ctx, k.W, `AVWAP ${k.fmt(last.v)}`, lp.x + 8, lp.x - 8, lp.y - (lp.x + 90 > k.W ? 14 : 0), d.style.color);
     },
     hit: (k, d, s, x, y) => {
       const pts = avwapSeries(k, d).map((r) => scrOf(k, { t: r.t, p: r.v })).filter(Boolean) as Scr[];
-      return Math.hypot(x - s[0].x, y - s[0].y) <= HIT + 2 || distToPoly(x, y, pts) <= HIT;
+      const a = pts[0] ?? s[0];
+      return Math.hypot(x - a.x, y - a.y) <= HIT + 2 || distToPoly(x, y, pts) <= HIT;
     },
   },
   frvp: {
@@ -985,7 +989,7 @@ function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean) {
     ctx.fillStyle = `rgba(239,68,68,${a})`; ctx.fillRect(x0 + wb, top, bw - wb, h);
   }
   const yPoc = k.y(prof.poc), yVah = k.y(prof.vah), yVal = k.y(prof.val);
-  if (yPoc != null) { line(ctx, { color: d.style.color, width: 1.25, dash: false }, x0, yPoc, o.extendPoc ? k.W : x1, yPoc, 0.9); tag(ctx, `POC ${k.fmt(prof.poc)}`, x1 + 3, yPoc); }
-  if (yVah != null) { line(ctx, { color: d.style.color, width: 1, dash: true }, x0, yVah, x1, yVah, 0.5); tag(ctx, `VAH ${k.fmt(prof.vah)}`, x1 + 3, yVah, "rgba(200,200,206,0.85)"); }
-  if (yVal != null) { line(ctx, { color: d.style.color, width: 1, dash: true }, x0, yVal, x1, yVal, 0.5); tag(ctx, `VAL ${k.fmt(prof.val)}`, x1 + 3, yVal, "rgba(200,200,206,0.85)"); }
+  if (yPoc != null) { line(ctx, { color: d.style.color, width: 1.25, dash: false }, x0, yPoc, o.extendPoc ? k.W : x1, yPoc, 0.9); tagFit(ctx, k.W, `POC ${k.fmt(prof.poc)}`, x1 + 3, x1 - 3, yPoc); }
+  if (yVah != null) { line(ctx, { color: d.style.color, width: 1, dash: true }, x0, yVah, x1, yVah, 0.5); tagFit(ctx, k.W, `VAH ${k.fmt(prof.vah)}`, x1 + 3, x1 - 3, yVah, "rgba(200,200,206,0.85)"); }
+  if (yVal != null) { line(ctx, { color: d.style.color, width: 1, dash: true }, x0, yVal, x1, yVal, 0.5); tagFit(ctx, k.W, `VAL ${k.fmt(prof.val)}`, x1 + 3, x1 - 3, yVal, "rgba(200,200,206,0.85)"); }
 }

@@ -206,9 +206,19 @@ export function tag(ctx: C, s: string, x: number, y: number, color = "rgba(237,2
   ctx.fill();
   text(ctx, s, x0 + 4, y, color, "left");
 }
+/** A tag to the right of `x`; if it would run past the pane's right edge, it flips to end at `back` instead. */
+export function tagFit(ctx: C, W: number, s: string, x: number, back: number, y: number, color?: string) {
+  ctx.font = `500 11.5px ${FONT}`;
+  const w = ctx.measureText(s).width + 8;
+  if (x + w <= W - 2) tag(ctx, s, x, y, color);
+  else tag(ctx, s, Math.max(w + 2, back), y, color, "right");
+}
 export function pill(ctx: C, s: string, cx: number, cy: number, bg: string, fg = "#FFFFFF") {
   ctx.font = `600 11.5px ${FONT}`;
   const w = ctx.measureText(s).width + 14;
+  // Keep the pill inside the chart pane (it would otherwise run under the price axis).
+  const W = ctx.canvas.clientWidth;
+  if (W > w + 4) cx = Math.min(Math.max(cx, w / 2 + 2), W - w / 2 - 2);
   ctx.fillStyle = bg;
   ctx.beginPath();
   ctx.roundRect(cx - w / 2, cy - 10, w, 20, 5);
