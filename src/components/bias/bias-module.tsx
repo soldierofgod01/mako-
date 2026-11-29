@@ -128,7 +128,7 @@ export function BiasModule() {
               />
               <div className="flex-1 min-h-0 relative">
                 <OrderflowChart
-                  key={biasCoin} of={of} coin={biasCoin} interval={interval} indicators={indicators} setIndicators={setIndicators}
+                  of={of} coin={biasCoin} interval={interval} indicators={indicators} setIndicators={setIndicators}
                   liqLevels={liqLevels} vol={vol} chartType={chartType} scaleMode={scaleMode} viewCmd={viewCmd} onNeedOlder={of.loadOlder}
                   settings={settings} setSettings={setSettings}
                 />

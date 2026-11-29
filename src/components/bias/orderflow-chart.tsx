@@ -291,6 +291,10 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         horzLine: { color: "rgba(237,237,239,0.35)", width: 1, style: LineStyle.Dashed, labelBackgroundColor: "#26262B" },
       },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.15, bottom: 0.08 } }, // room for the legend
+      // Momentum after a drag (the library ships it off for mouse).
+      kineticScroll: { mouse: true, touch: true },
+      // Wheel zoom is ours (eased, see below); horizontal wheel / trackpad still pans via the library.
+      handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true, axisDoubleClickReset: true },
       timeScale: {
         borderVisible: false,
         timeVisible: true,
@@ -357,12 +361,17 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     absBoxRef.current.enabled = false;
     candleRef.current.attachPrimitive(absBoxRef.current);
 
+    // Re-render only when the hovered bar changes, not on every pixel of mouse movement:
+    // within one candle the legend values are identical.
+    let lastHoverT: number | null = -1;
     const onMove = (p: MouseEventParams<Time>) => {
       const cs = candleRef.current;
-      if (!cs || !p.time) { setHover(null); setHoverT(null); return; }
+      const tMs = cs && p.time ? (p.time as number) * 1000 : null;
+      if (tMs === lastHoverT) return;
+      lastHoverT = tMs;
+      if (!cs || tMs == null) { setHover(null); setHoverT(null); return; }
       const d = p.seriesData.get(cs) as { open: number; high: number; low: number; close: number } | undefined;
       const v = volRef.current ? (p.seriesData.get(volRef.current) as { value: number } | undefined) : undefined;
-      const tMs = (p.time as number) * 1000;
       setHoverT(tMs);
       setHover(d ? { o: d.open, h: d.high, l: d.low, c: d.close, v: v?.value, t: tMs } : null);
     };
@@ -420,6 +429,73 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     };
   }, []);
 
+  // ── Smooth wheel zoom: ease the visible range toward a target, anchored at the cursor ──
+  useEffect(() => {
+    const el = wrapRef.current;
+    const c = chartRef.current;
+    if (!el || !c) return;
+    let target: { from: number; to: number } | null = null;
+    let raf = 0;
+    const ZOOM_MS = 240; // time constant-ish: most of the move lands in the first ~120ms
+    let lastT = 0;
+    let startedAt = 0;
+    const stop = () => { target = null; lastT = 0; if (raf) cancelAnimationFrame(raf); raf = 0; };
+    const step = (t: number) => {
+      raf = 0;
+      // Hard cap: if the chart clamps the range (left edge, max zoom) the target may be unreachable.
+      if (startedAt && t - startedAt > 700) { stop(); return; }
+      const ts_ = c.timeScale();
+      const cur = ts_.getVisibleLogicalRange();
+      if (!cur || !target) { target = null; return; }
+      const dt = lastT ? Math.min(64, t - lastT) : 16;
+      lastT = t;
+      // Exponential ease-out: frame-rate independent, retargets cleanly mid-animation.
+      const k = 1 - Math.exp(-dt / (ZOOM_MS / 4));
+      const from = cur.from + (target.from - cur.from) * k;
+      const to = cur.to + (target.to - cur.to) * k;
+      const done = Math.abs(target.from - from) < 0.02 && Math.abs(target.to - to) < 0.02;
+      try { ts_.setVisibleLogicalRange(done ? target : { from, to }); } catch { /* ignore */ }
+      if (done) { target = null; lastT = 0; return; }
+      raf = requestAnimationFrame(step);
+    };
+    const onWheel = (e: WheelEvent) => {
+      // Horizontal-dominant scrolls are panning: leave them to the chart.
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (e.deltaY === 0) return;
+      e.preventDefault();
+      const ts_ = c.timeScale();
+      const base = target ?? ts_.getVisibleLogicalRange();
+      if (!base) return;
+      const rect = el.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const paneW = ts_.width();
+      // Anchor: the bar under the cursor (or the right edge when over the price axis).
+      const anchorX = Math.min(Math.max(0, x), paneW);
+      const span = base.to - base.from;
+      const frac = paneW > 0 ? anchorX / paneW : 1;
+      const anchor = base.from + frac * span;
+      const px = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      // Pinch on a trackpad arrives as ctrl+wheel with small deltas: scale it up.
+      const sens = e.ctrlKey ? 0.01 : 0.0018;
+      const factor = Math.exp(Math.max(-300, Math.min(300, px)) * sens);
+      const nextSpan = Math.max(12, Math.min(4000, span * factor));
+      target = { from: anchor - frac * nextSpan, to: anchor - frac * nextSpan + nextSpan };
+      startedAt = performance.now();
+      if (!raf) { lastT = 0; raf = requestAnimationFrame(step); }
+    };
+    // Grabbing the chart mid-zoom hands control straight back to the drag.
+    const onDown = () => stop();
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("mousedown", onDown, true);
+    el.addEventListener("touchstart", onDown, { capture: true, passive: true });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("mousedown", onDown, true);
+      el.removeEventListener("touchstart", onDown, true);
+      stop();
+    };
+  }, []);
+
   // ── Track the visible bar range (rounded) for the visible-range profile ──
   useEffect(() => {
     const c = chartRef.current;
@@ -446,6 +522,20 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       try { c.timeScale().unsubscribeVisibleLogicalRangeChange(onRange); } catch { /* ignore */ }
     };
   }, []);
+
+  // Coin switch: the chart is reused (no remount, no blank flash). The old coin stays on
+  // screen under "Loading" until the new data arrives, then the view snaps to live.
+  const shownCoinRef = useRef<string | null>(null);
+  const [hoverReset, setHoverReset] = useState(coin);
+  if (hoverReset !== coin) { setHoverReset(coin); setHover(null); setHoverT(null); setSettingsFor(null); }
+  useEffect(() => {
+    if (!chart || !chart.candles.length) return;
+    if (shownCoinRef.current !== null && shownCoinRef.current !== chart.coin) {
+      requestAnimationFrame(() => resetView());
+    }
+    shownCoinRef.current = chart.coin;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chart?.coin, chart?.candles.length]);
 
   const displayCandles = useMemo(
     () => (!chart ? [] : chartType === "heikin" ? heikinAshi(chart.candles) : chart.candles),
@@ -1068,7 +1158,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
   // ── Legend values (hover, else latest) ──
   const lastK = displayCandles[displayCandles.length - 1];
-  const leg = hover ?? (lastK ? { o: lastK.o, h: lastK.h, l: lastK.l, c: lastK.c, v: lastK.v * lastK.c, t: lastK.t } : null);
+  const liveLeg = lastK ? { o: lastK.o, h: lastK.h, l: lastK.l, c: lastK.c, v: lastK.v * lastK.c, t: lastK.t } : null;
+  const leg = hover && !(liveLeg && hover.t === liveLeg.t) ? hover : liveLeg;
   const prec = leg ? precisionFor(leg.c) : 2;
   const chg = leg ? leg.c - leg.o : 0;
   const chgPct = leg && leg.o ? (chg / leg.o) * 100 : 0;
