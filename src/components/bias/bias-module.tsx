@@ -149,7 +149,6 @@ export function BiasModule() {
           </aside>
         )}
       </div>
-      <StatusStrip of={of} />
     </div>
   );
 }
@@ -455,31 +454,6 @@ function PullBar({ v }: { v: number }) {
     </div>
   );
 }
-
-// ─── Status strip ───────────────────────────────────────────────
-
-function StatusStrip({ of }: { of: OrderflowState }) {
-  const tapeMin = of.bias ? Math.floor(of.bias.tapeMinutes) : 0;
-  const warm = of.bias ? Math.min(1, of.bias.tapeMinutes / warmupFor(of.bias)) : 0;
-  const feed = of.status === "live" ? "Feed live" : of.status === "connecting" ? "Connecting" : "Feed blocked";
-  return (
-    <div className="h-5 shrink-0 flex items-center gap-4 px-2 text-[11px] text-txt-muted">
-      <span className="flex items-center gap-1.5"><Dot ok={of.status !== "error"} />Hyperliquid mainnet</span>
-      <span className="flex items-center gap-1.5">
-        <Dot ok={of.status === "live"} warn={of.status === "connecting"} />
-        {feed}
-      </span>
-      <span className="ds-num">Tape {tapeMin} min</span>
-      {of.bias?.source === "recorder" && <span>Bias from 24/7 recorder · live read in {Math.max(1, Math.ceil(warmupFor(of.bias) - (of.bias?.tapeMinutes ?? 0)))} min</span>}
-      {of.bias?.warmingUp && <span className="ds-num">Bias warm-up {Math.floor(warm * 100)}%</span>}
-      {of.ctxError && <span className="text-negative">Market data delayed</span>}
-    </div>
-  );
-}
-
-const Dot = ({ ok, warn }: { ok: boolean; warn?: boolean }) => (
-  <span className={cn("w-1.5 h-1.5 rounded-full", warn ? "bg-warning animate-pulse" : ok ? "bg-positive" : "bg-negative")} />
-);
 
 // ─── Shared pieces ──────────────────────────────────────────────
 
