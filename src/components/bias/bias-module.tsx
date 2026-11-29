@@ -580,17 +580,10 @@ function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
               })}
             </div>
           </div>
-          <div className="overflow-y-auto overscroll-contain py-1">
+          <div className="overflow-y-auto overscroll-contain py-1.5">
             {groups.map((g) => {
-              const onN = g.items.filter((i) => indicators[i.id] !== "off").length;
               return (
-                <div key={g.label} className="pb-1">
-                  {cat === "all" && (
-                    <div className="px-3 pt-2 pb-1 flex items-center justify-between text-[11px] uppercase tracking-wide text-txt-dim">
-                      <span>{g.label}</span>
-                      {onN > 0 && <span className="ds-num normal-case tracking-normal text-txt-muted">{onN} on</span>}
-                    </div>
-                  )}
+                <div key={g.label}>
                   {g.items.map((i) => {
                     const isOn = indicators[i.id] !== "off";
                     const why = unsupportedReason(i.id, interval, coin);
