@@ -194,6 +194,44 @@ export class ProfileLayer extends Layer {
   }
 }
 
+// ─── Tracked entries profile ──────────────────────────────────────
+/**
+ * Where tracked Hyperliquid wallets entered, per price zone: longs (green) then
+ * shorts (red), anchored to the LEFT edge so it never collides with the volume
+ * profile on the right. Low alpha — context, not the subject.
+ */
+export class EntryProfileLayer extends Layer {
+  bins: { lo: number; hi: number; long: number; short: number }[] = [];
+  widthFrac = 0.18;
+  private view = new View("normal", (target) => this.drawEntries(target));
+  paneViews() { return this.enabled ? [this.view] : []; }
+
+  private drawEntries(target: Target) {
+    const s = this.series;
+    if (!s || !this.bins.length) return;
+    let maxV = 1;
+    for (const b of this.bins) if (b.long + b.short > maxV) maxV = b.long + b.short;
+    target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+      const left = 2;
+      const maxW = mediaSize.width * this.widthFrac;
+      for (const b of this.bins) {
+        const ya = s.priceToCoordinate(b.hi);
+        const yb = s.priceToCoordinate(b.lo);
+        if (ya == null || yb == null) continue;
+        const top = Math.min(ya, yb);
+        const h = Math.max(1, Math.abs(yb - ya) - (Math.abs(yb - ya) > 3 ? 1 : 0));
+        if (top > mediaSize.height || top + h < 0) continue;
+        const wl = (b.long / maxV) * maxW, ws = (b.short / maxV) * maxW;
+        if (wl + ws < 0.5) continue;
+        ctx.fillStyle = "rgba(31,184,128,0.38)";
+        ctx.fillRect(left, top, wl, h);
+        ctx.fillStyle = "rgba(239,68,68,0.38)";
+        ctx.fillRect(left + wl, top, ws, h);
+      }
+    });
+  }
+}
+
 // ─── Band fill (VWAP ±1σ) ────────────────────────────────────────
 export class BandLayer extends Layer {
   points: { t: number; lo: number; hi: number }[] = [];

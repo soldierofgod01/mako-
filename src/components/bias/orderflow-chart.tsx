@@ -33,7 +33,7 @@ import type { LiqLevel } from "@/lib/cohorts/cohorts";
 import type { VolState } from "@/lib/vol/use-vol";
 import { rollingRv } from "@/lib/vol/options";
 import { barEnd, CHART_INTERVALS, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
-import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, ProfileLayer } from "./primitives";
+import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, EntryProfileLayer, FootprintLayer, HeatmapLayer, ProfileLayer } from "./primitives";
 import { oiRegime, REGIME_STYLE, useFundingHistory, useOiHistory } from "@/lib/flow/use-positioning";
 import { cn } from "@/lib/utils";
 
@@ -78,7 +78,7 @@ function candleStyle(type: ChartType, footprint: boolean) {
   return { upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, lastValueVisible: true, priceLineVisible: true };
 }
 
-export type IndicatorId = "volume" | "vwap" | "vpvr" | "profile" | "heatmap" | "footprint" | "bubbles" | "liqs" | "delta" | "cvd" | "dvol" | "rv" | "gex" | "oi" | "regimes" | "funding" | "absorption" | "barstats";
+export type IndicatorId = "volume" | "vwap" | "vpvr" | "profile" | "entries" | "heatmap" | "footprint" | "bubbles" | "liqs" | "delta" | "cvd" | "dvol" | "rv" | "gex" | "oi" | "regimes" | "funding" | "absorption" | "barstats";
 export type IndicatorState = "off" | "on" | "hidden";
 export type Indicators = Record<IndicatorId, IndicatorState>;
 
@@ -87,6 +87,7 @@ const ALL_INDICATORS: { id: IndicatorId; label: string; desc: string }[] = [
   { id: "vwap", label: "VWAP", desc: "Daily volume-weighted average price" },
   { id: "vpvr", label: "Volume profile", desc: "Visible range · buy/sell split · POC and value area" },
   { id: "profile", label: "Session volume profile", desc: "Today (UTC) · POC and value area" },
+  { id: "entries", label: "Tracked entries", desc: "Where 240 tracked Hyperliquid wallets entered · longs green, shorts red · left edge, ±15% of price" },
   { id: "heatmap", label: "Order book heatmap", desc: "Resting liquidity over time · live session" },
   { id: "footprint", label: "Footprint", desc: "Buy × sell volume per price inside each candle" },
   { id: "bubbles", label: "Large trades", desc: "Big market orders (fills re-assembled) · since the tab opened" },
@@ -110,7 +111,7 @@ export const PARKED_INDICATORS: IndicatorId[] = ["heatmap", "footprint"];
 export const INDICATORS = ALL_INDICATORS.filter((i) => !PARKED_INDICATORS.includes(i.id));
 
 export const DEFAULT_INDICATORS: Indicators = {
-  volume: "on", vwap: "off", vpvr: "off", profile: "off", heatmap: "off", footprint: "off", bubbles: "off", liqs: "off", delta: "off", cvd: "off", dvol: "off", rv: "off", gex: "off", oi: "off", regimes: "off", funding: "off", absorption: "off", barstats: "off",
+  volume: "on", vwap: "off", vpvr: "off", profile: "off", entries: "off", heatmap: "off", footprint: "off", bubbles: "off", liqs: "off", delta: "off", cvd: "off", dvol: "off", rv: "off", gex: "off", oi: "off", regimes: "off", funding: "off", absorption: "off", barstats: "off",
 };
 
 const on = (s: IndicatorState) => s === "on";
@@ -122,6 +123,7 @@ const SWATCH: Partial<Record<IndicatorId, string>> = {
   vpvr: "linear-gradient(90deg, rgba(31,184,128,0.8) 50%, rgba(239,68,68,0.8) 50%)",
   profile: "linear-gradient(90deg, rgba(31,184,128,0.8) 50%, rgba(239,68,68,0.8) 50%)",
   liqs: "linear-gradient(90deg, #F59E0B 50%, #60A5FA 50%)",
+  entries: "linear-gradient(90deg, rgba(31,184,128,0.7) 50%, rgba(239,68,68,0.7) 50%)",
   gex: "#A78BFA",
   delta: "linear-gradient(90deg, #1FB880 50%, #EF4444 50%)",
   cvd: "#EDEDEF",
@@ -200,6 +202,7 @@ export function OrderflowChart({ of, coin, interval, indicators, setIndicators, 
   const fpRef = useRef<FootprintLayer | null>(null);
   const bubbleRef = useRef<BubbleLayer | null>(null);
   const profRef = useRef<ProfileLayer | null>(null);
+  const entriesRef = useRef<EntryProfileLayer | null>(null);
   const linesRef = useRef<IPriceLine[]>([]);
   const dataKeyRef = useRef("");
   const linesKeyRef = useRef("");
@@ -314,10 +317,11 @@ export function OrderflowChart({ of, coin, interval, indicators, setIndicators, 
     fpRef.current = new FootprintLayer();
     bubbleRef.current = new BubbleLayer();
     profRef.current = new ProfileLayer();
+    entriesRef.current = new EntryProfileLayer();
     bandRef.current = new BandLayer();
     bandRef.current.enabled = false;
     candleRef.current.attachPrimitive(bandRef.current);
-    for (const l of [heatRef.current, fpRef.current, bubbleRef.current, profRef.current]) {
+    for (const l of [heatRef.current, fpRef.current, bubbleRef.current, profRef.current, entriesRef.current]) {
       l.enabled = false;
       candleRef.current.attachPrimitive(l);
     }
@@ -992,6 +996,30 @@ export function OrderflowChart({ of, coin, interval, indicators, setIndicators, 
     }
   }, [profile, vpvr, liqLevels, of.lastPx, indicators.profile, indicators.vpvr, indicators.liqs, indicators.footprint]);
 
+  // ── Tracked entries profile (cohort wallets' entry prices, ±15% of price) ──
+  const entryBins = useMemo(() => {
+    const es = of.cohorts?.coin === coin ? of.cohorts?.data?.entries ?? [] : [];
+    const px = of.lastPx ?? 0;
+    if (!es.length || px <= 0) return null;
+    const lo = px * 0.85, hi = px * 1.15, rows = 60, step = (hi - lo) / rows;
+    const bins = Array.from({ length: rows }, (_, i) => ({ lo: lo + i * step, hi: lo + (i + 1) * step, long: 0, short: 0 }));
+    for (const [e, u] of es) {
+      const i = Math.floor((e - lo) / step);
+      if (i < 0 || i >= rows) continue;
+      if (u > 0) bins[i].long += u; else bins[i].short += -u;
+    }
+    return bins;
+    // Re-bin only when price moves ~0.5%, not every tick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [of.cohorts, coin, of.lastPx ? Math.round(Math.log(of.lastPx) / 0.005) : 0]);
+  useEffect(() => {
+    const l = entriesRef.current;
+    if (!l) return;
+    l.enabled = on(indicators.entries) && !!entryBins && !on(indicators.footprint);
+    if (entryBins) l.bins = entryBins;
+    l.refresh();
+  }, [entryBins, indicators.entries, indicators.footprint, chart]);
+
   // ── Volume is an indicator: on / hidden / off ──
   useEffect(() => {
     volRef.current?.applyOptions({ visible: on(indicators.volume) });
@@ -1021,6 +1049,11 @@ export function OrderflowChart({ of, coin, interval, indicators, setIndicators, 
       case "heatmap": return `${heatMins}m recorded`;
       case "bubbles": return `≥ ${fmtUsd(of.whaleMin).replace("+", "")}`;
       case "liqs": return `${nearLiqs} within 15%`;
+      case "entries": {
+        if (!entryBins) return "no tracked positions";
+        const L = entryBins.reduce((a, b) => a + b.long, 0), S = entryBins.reduce((a, b) => a + b.short, 0);
+        return `${fmtUsd(L).replace("+", "")} longs · ${fmtUsd(S).replace("+", "")} shorts within 15%`;
+      }
       case "delta": return deltaAt != null ? fmtUsd(deltaAt) : "—";
       case "cvd": return of.chart?.deltaSource === "live" ? "since tab opened" : "";
       case "dvol": {
