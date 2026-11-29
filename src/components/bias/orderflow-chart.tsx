@@ -185,7 +185,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const altRef = useRef<ISeriesApi<"Bar"> | ISeriesApi<"Line"> | ISeriesApi<"Area"> | null>(null);
   const countdownRef = useRef<CountdownLayer | null>(null);
   const drawRef = useRef<DrawingController | null>(null);
-  const [drawUi, setDrawUi] = useState<DrawUiState>({ tool: "cursor", magnet: false, locked: false, hidden: false, selected: null, count: 0, editing: null });
+  const [drawUi, setDrawUi] = useState<DrawUiState>({ tool: "cursor", magnet: false, locked: false, hidden: false, selected: null, count: 0, editing: null, keepDrawing: false });
   const intervalRef = useRef<ChartInterval>(interval);
   intervalRef.current = interval;
   const typeRef = useRef<ChartType>(chartType);
