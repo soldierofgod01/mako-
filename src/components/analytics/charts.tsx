@@ -77,30 +77,30 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
     for (const s of series) {
       const data = s.data.map((d) => ({ time: Math.floor(d.t / 1000) as UTCTimestamp, value: d.v, ...(d.color ? { color: d.color } : {}) }));
       const common = { priceLineVisible: false, lastValueVisible: true, priceScaleId: s.scaleId ?? "right" };
+      const lines = s.priceLines ?? [];
+      // Keep every level line in view, not just the data range.
+      const keepLines = lines.length ? {
+        autoscaleInfoProvider: (orig: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+          const r = orig();
+          if (!r) return r;
+          const ps = lines.map((l) => l.price);
+          return { ...r, priceRange: { minValue: Math.min(r.priceRange.minValue, ...ps), maxValue: Math.max(r.priceRange.maxValue, ...ps) } };
+        },
+      } : {};
+      let ser;
       if (s.kind === "area") {
-        const lines = s.priceLines ?? [];
-        const as = c.addSeries(AreaSeries, {
-          ...common, lineColor: s.color, lineWidth: s.lineWidth ?? 2, topColor: s.color + (s.fill?.[0] ?? "55"), bottomColor: s.color + (s.fill?.[1] ?? "05"),
-          // Keep every level line in view, not just the price range.
-          ...(lines.length ? {
-            autoscaleInfoProvider: (orig: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
-              const r = orig();
-              if (!r) return r;
-              const ps = lines.map((l) => l.price);
-              return { ...r, priceRange: { minValue: Math.min(r.priceRange.minValue, ...ps), maxValue: Math.max(r.priceRange.maxValue, ...ps) } };
-            },
-          } : {}),
+        ser = c.addSeries(AreaSeries, {
+          ...common, ...keepLines, lineColor: s.color, lineWidth: s.lineWidth ?? 2, topColor: s.color + (s.fill?.[0] ?? "55"), bottomColor: s.color + (s.fill?.[1] ?? "05"),
         });
-        as.setData(data);
-        for (const l of lines) {
-          as.createPriceLine({ price: l.price, color: l.color, lineWidth: l.width ?? 1, lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: true, title: l.title ?? "", ...(l.labelBg ? { axisLabelColor: l.labelBg } : {}), ...(l.labelText ? { axisLabelTextColor: l.labelText } : {}) });
-        }
       } else if (s.kind === "line") {
-        const ls = c.addSeries(LineSeries, { ...common, color: s.color, lineWidth: 2, crosshairMarkerRadius: 3 });
-        ls.setData(data);
-        if (zeroLine) ls.createPriceLine({ price: 0, color: "rgba(237,237,239,0.18)", lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: "" });
+        ser = c.addSeries(LineSeries, { ...common, ...keepLines, color: s.color, lineWidth: 2, crosshairMarkerRadius: 3 });
+        if (zeroLine) ser.createPriceLine({ price: 0, color: "rgba(237,237,239,0.18)", lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: "" });
       } else {
-        c.addSeries(HistogramSeries, { ...common, color: s.color }).setData(data);
+        ser = c.addSeries(HistogramSeries, { ...common, ...keepLines, color: s.color });
+      }
+      ser.setData(data);
+      for (const l of lines) {
+        ser.createPriceLine({ price: l.price, color: l.color, lineWidth: l.width ?? 1, lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: true, title: l.title ?? "", ...(l.labelBg ? { axisLabelColor: l.labelBg } : {}), ...(l.labelText ? { axisLabelTextColor: l.labelText } : {}) });
       }
     }
     c.timeScale().fitContent();

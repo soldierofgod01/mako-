@@ -3,10 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import { fmtPrice } from "@/lib/bias/format";
 import type { CohortsResponse } from "@/lib/hooks/use-orderflow";
 import type { VolState } from "@/lib/vol/use-vol";
-import { BAND_LABEL, GROUPS, groupSummary, usdShort, type Band, type PulseMetric } from "@/lib/pulse/pulse";
+import { GROUPS, usdShort, type PulseMetric } from "@/lib/pulse/pulse";
 import { usePulse } from "@/lib/pulse/use-pulse";
 import { cn } from "@/lib/utils";
-import { EntryMap, Gauge, Sparkline } from "@/components/analytics/mini-chart";
+import { EntryMap, Gauge } from "@/components/analytics/mini-chart";
+import { TimeChart, type SeriesSpec } from "@/components/analytics/charts";
 
 // ════════════════════════════════════════════════════════════════
 // Market Pulse tab — Glassnode Market Pulse format for one HL coin.
@@ -53,64 +54,40 @@ function useDepth(coin: string) {
   return d;
 }
 
-const BAND_TONE: Record<Band, string> = {
-  low: "text-txt-primary bg-white/[0.10]",
-  lower: "text-txt-secondary bg-white/[0.04]",
-  mid: "text-txt-secondary bg-white/[0.04]",
-  upper: "text-txt-secondary bg-white/[0.04]",
-  high: "text-txt-primary bg-white/[0.10]",
-};
-
 /** Each reading uses the colour its counterpart has in Overview / Volatility. */
-const OV = { blue: "#4C8DFF", violet: "#B26BFF", amber: "#F5B83D", cyan: "#2BD4D9", orange: "#F0643C" };
+const OV = { blue: "#4C8DFF", violet: "#B26BFF", amber: "#F5B83D", cyan: "#2BD4D9", orange: "#F0643C", pos: "#1FB880", neg: "#EF4444" };
 const METRIC_C: Record<string, string> = {
   momentum: OV.blue, volume: OV.blue, rv7: OV.blue, // Overview price/volume, Volatility RV
   oi: OV.violet, funding: OV.amber,                  // Overview OI / funding
   ivrv: OV.violet,                                   // Volatility IV
 };
-/** Readings whose change genuinely has a side. Everything else is neutral. */
-const DIRECTIONAL = new Set(["cvd", "momentum"]); // CVD side; RSI change tracks price direction
+/** Oscillators read best as lines; levels as areas; per-day totals as bars. */
+const KIND: Record<string, SeriesSpec["kind"]> = { oi: "area", volume: "histogram", cvd: "histogram" };
 
+// Market pulse — same anatomy as Overview: centred title, a real chart with axes,
+// the coin's normal range (p20–p80) as two faint dashed lines, and one quiet line
+// underneath saying where the reading sits and what it means.
 export function PulsePanel({ vol, coin, oiUsd }: { vol: VolState; coin: string; oiUsd: number | null }) {
   const depth = useDepth(coin);
   const p = usePulse(coin, vol, oiUsd, depth);
   if (p.loading && !p.metrics.length) {
-    return <div className="p-3 grid grid-cols-4 gap-2">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-[92px] skeleton" />)}</div>;
+    return (
+      <div className="p-3 grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+        {Array.from({ length: 9 }).map((_, i) => <div key={i} className="h-[300px] rounded-lg border border-border skeleton" />)}
+      </div>
+    );
   }
   if (!p.metrics.length) return <div className="p-4 text-[13px] text-txt-secondary">Couldn&rsquo;t load history for {coin}.</div>;
   const order = GROUPS.flatMap((g) => p.metrics.filter((m) => m.group === g.id));
-  const rows = Math.ceil(order.length / 3);
-  const summaryGroups = GROUPS.filter((g) => p.metrics.filter((m) => m.group === g.id).length > 1);
   return (
-    <div className="p-3 h-full flex flex-col gap-3">
-      {/* Group summaries */}
-      {/* Single-reading groups (e.g. Liquidity) are skipped — the summary would just repeat the tile. */}
-      <div className={cn("grid gap-3 shrink-0", summaryCols(summaryGroups.length))}>
-        {summaryGroups.map((g) => {
-          const ms = p.metrics.filter((m) => m.group === g.id);
-          const sum = groupSummary(ms);
-          return (
-            <div key={g.id} className="rounded-lg border border-border bg-[#0C0C0F] px-4 py-3 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[12px] text-txt-muted">{g.label}</div>
-                <div className="text-[16px] font-semibold text-txt-primary mt-0.5">
-                  {sum.level ?? "Live"}
-                  {sum.trend && <span className="text-[13px] font-medium text-txt-secondary"> · {sum.trend}</span>}
-                </div>
-              </div>
-              <span className="text-[12px] text-txt-muted shrink-0">{ms.length} reading{ms.length > 1 ? "s" : ""}</span>
-            </div>
-          );
-        })}
+    <div className="px-3 pt-3">
+      <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
+        {order.map((m) => <PulseCard key={m.id} m={m} coin={coin} />)}
       </div>
-      {/* Readings — even grid that fills the page */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3" style={{ gridTemplateRows: `repeat(${rows}, minmax(190px, 1fr))` }}>
-        {order.map((m) => <MetricCard key={m.id} m={m} chart />)}
-      </div>
-      <p className="shrink-0 text-[12px] text-txt-muted leading-[1.5]">
-        Bands compare each reading with its own history for this coin: below the 20th percentile is the low band, above the 80th the high band.
-        Changes are vs ~7 days ago. Open interest and perp CVD histories are still building, and the windows are labelled.
-        Book depth uses Hyperliquid&rsquo;s aggregated book so it really spans ±1%, refreshed every 15s. Descriptive, not a trade call.
+      <p className="px-1 pt-4 pb-6 text-[11.5px] text-txt-muted max-w-[900px] leading-[1.55]">
+        Dashed lines mark this coin&rsquo;s normal range (20th–80th percentile of its own history); p-numbers say where today sits in it.
+        Open interest and perp CVD histories are still building, and their windows are labelled. Book depth uses Hyperliquid&rsquo;s
+        aggregated book so it really spans ±1%, refreshed every 15s. Descriptive, not a trade call.
       </p>
     </div>
   );
@@ -122,43 +99,60 @@ const depthRatio = (m: PulseMetric) => { const x = /([\d.]+)% of open interest/.
 const fmtFor = (id: string) => (v: number) =>
   id === "volume" || id === "oi" || id === "cvd" ? usdShort(v)
     : id === "funding" || id === "rv7" ? `${v.toFixed(1)}%`
-    : id === "ivrv" ? `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`
+    : id === "ivrv" || id === "skew" ? `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`
     : v.toFixed(1);
 
-const GROUP_LABEL: Record<string, string> = Object.fromEntries(GROUPS.map((g) => [g.id, g.label]));
+/** Charts need strictly ascending, unique times (to the second); sparkline series didn't. */
+function clean(xs: { t: number; v: number }[]) {
+  const by = new Map<number, { t: number; v: number }>();
+  for (const x of xs) if (Number.isFinite(x.v) && Number.isFinite(x.t)) by.set(Math.floor(x.t / 1000) * 1000, { t: Math.floor(x.t / 1000) * 1000, v: x.v });
+  return [...by.values()].sort((a, b) => a.t - b.t);
+}
 
-function MetricCard({ m, chart }: { m: PulseMetric; chart?: boolean }) {
+const RANGE_LINE = { color: "rgba(237,237,239,0.28)", width: 1 as const, dashed: true, labelBg: "#1C1C21", labelText: "#8A8A91" };
+
+function PulseCard({ m, coin }: { m: PulseMetric; coin: string }) {
+  const color = METRIC_C[m.id] ?? "#D4D4D8";
+  const hasChart = !!m.series && m.series.length > 2;
+  const kind = KIND[m.id] ?? "line";
+  const series: SeriesSpec[] = hasChart ? [{
+    kind,
+    color,
+    data: clean(m.series!).map((d) => ({
+      t: d.t, v: d.v,
+      ...(m.id === "cvd" ? { color: d.v >= 0 ? OV.pos : OV.neg } : {}),
+    })),
+    ...(kind === "area" ? { fill: ["40", "05"] as [string, string] } : {}),
+    priceLines: m.range ? [
+      { price: m.range.hi, title: "p80", ...RANGE_LINE },
+      { price: m.range.lo, title: "p20", ...RANGE_LINE },
+    ] : [],
+  }] : [];
+  const gauge = m.id === "skew" && m.value != null
+    ? <Gauge color={m.value < 0 ? OV.orange : OV.cyan} value={m.value} min={-10} max={10} center={0} leftLabel="puts bid" rightLabel="calls bid" format={(v) => `${v > 0 ? "+" : ""}${v}`} />
+    : m.id === "depth" && depthRatio(m) != null
+      ? <Gauge value={depthRatio(m)!} min={0} max={15} leftLabel="thin" rightLabel="deep" format={(v) => `${v}% of OI`} />
+      : null;
+
   return (
-    <div className="rounded-lg border border-border bg-[#0C0C0F] px-3.5 py-3 flex flex-col min-h-0">
-      <div className="text-[11px] uppercase tracking-[0.06em] text-txt-muted mb-1">{GROUP_LABEL[m.group]}</div>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[12px] text-txt-secondary truncate">{m.label}</span>
-        <span className="ds-num text-[17px] font-semibold text-txt-primary whitespace-nowrap">{m.display}</span>
-      </div>
-      <div className="flex items-center justify-between gap-2 mt-1">
-        {m.band ? (
-          <span className={cn("text-[12px] font-medium rounded px-1.5 py-0.5", BAND_TONE[m.band])}>
-            {BAND_LABEL[m.band]}{m.pct != null ? ` · p${Math.round(m.pct)}` : ""}
-          </span>
+    <section className="rounded-lg border border-border bg-[#0C0C0F] flex flex-col min-w-0">
+      <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} {m.label}</h3>
+      <div className="h-[230px] px-2 pt-2">
+        {hasChart ? (
+          <TimeChart series={series} format={fmtFor(m.id)} zeroLine={m.id === "funding" || m.id === "ivrv"} />
         ) : (
-          <span className="text-[12px] text-txt-muted">{m.window}</span>
-        )}
-        {m.change && (
-          <span className={cn("ds-num text-[12px] whitespace-nowrap", !DIRECTIONAL.has(m.id) ? "text-txt-secondary" : m.changeSign > 0 ? "text-positive" : m.changeSign < 0 ? "text-negative" : "text-txt-secondary")}>
-            {m.change}{!m.change.includes("(") && <span className="text-txt-muted"> 7d</span>}
-          </span>
+          <div className="h-full flex flex-col justify-center px-6">
+            <div className="text-center ds-num text-[30px] font-semibold text-txt-primary">{m.display}</div>
+            {gauge}
+          </div>
         )}
       </div>
-      {m.band && m.window && <div className="text-[11.5px] text-txt-muted mt-0.5">{m.window}</div>}
-      {chart && m.series && m.series.length > 2 && <Sparkline fill series={m.series} range={m.range} bars={m.bars} signedBars={DIRECTIONAL.has(m.id)} color={METRIC_C[m.id] ?? "#D4D4D8"} format={fmtFor(m.id)} />}
-      {chart && m.id === "skew" && m.value != null && (
-        <Gauge color={m.value < 0 ? OV.orange : OV.cyan} value={m.value} min={-10} max={10} center={0} leftLabel="puts bid" rightLabel="calls bid" format={(v) => `${v > 0 ? "+" : ""}${v}`} />
-      )}
-      {chart && m.id === "depth" && m.value != null && depthRatio(m) != null && (
-        <Gauge value={depthRatio(m)!} min={0} max={15} leftLabel="thin" rightLabel="deep" format={(v) => `${v}% of OI`} />
-      )}
-      <p className="text-[13px] text-[#C2C2C8] leading-[1.45] mt-1">{m.read}</p>
-    </div>
+      <p className="min-h-[34px] px-4 pb-3 pt-1 text-center text-[12.5px] text-txt-secondary leading-[1.45]">
+        {m.pct != null && <span className="ds-num text-txt-primary font-medium">p{Math.round(m.pct)} </span>}
+        {m.pct != null && m.window && <span className="text-txt-muted">{m.window} · </span>}
+        {m.read}
+      </p>
+    </section>
   );
 }
 
@@ -266,12 +260,4 @@ export function CostBasisPanel({ px, cohorts }: { px: number | null; cohorts: Co
       </div>
     </div>
   );
-}
-
-/** Even columns for however many group summaries remain, so no empty slot. */
-function summaryCols(n: number): string {
-  if (n >= 4) return "grid-cols-2 xl:grid-cols-4";
-  if (n === 3) return "grid-cols-1 sm:grid-cols-3";
-  if (n === 2) return "grid-cols-2";
-  return "grid-cols-1";
 }
