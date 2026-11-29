@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 
 // One grey family: price is the subject, levels are quiet context behind it.
 const PRICE_C = "#A9A9B2";
-const LEVEL_LINE: Record<"Strong" | "Medium", string> = { Strong: "rgba(237,237,239,0.30)", Medium: "rgba(237,237,239,0.16)" };
+const LEVEL_LINE: Record<"Strong" | "Medium", string> = { Strong: "rgba(237,237,239,0.62)", Medium: "rgba(237,237,239,0.36)" };
 const CARD = "rounded-lg border border-border bg-[#0C0C0F]";
 
 type Candle = { t: number; h: number; l: number; c: number };
@@ -83,8 +83,9 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
           color: LEVEL_LINE[l.strength as "Strong" | "Medium"],
           width: 1,
           dashed: l.strength !== "Strong",
-          labelBg: "#1A1A1F",
-          labelText: l.strength === "Strong" ? "#D4D4D8" : "#8A8A91",
+          title: l.strength,
+          labelBg: l.strength === "Strong" ? "#33333A" : "#222227",
+          labelText: l.strength === "Strong" ? "#F2F2F4" : "#C8C8CE",
         })),
     }];
   }, [candles, levels]);
@@ -121,8 +122,8 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
             {loading ? <div className="h-full skeleton rounded" /> : <TimeChart series={series} format={fmtPrice} />}
           </div>
           <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-            <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-4 border-t border-[rgba(237,237,239,0.45)]" />Strong</span>
-            <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-4 border-t border-dashed border-[rgba(237,237,239,0.3)]" />Medium</span>
+            <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-4 border-t border-[rgba(237,237,239,0.62)]" />Strong</span>
+            <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-4 border-t border-dashed border-[rgba(237,237,239,0.36)]" />Medium</span>
             <span className="text-[11px] text-txt-muted">Last 7 days, 1h · weak levels listed only</span>
           </div>
         </section>
@@ -164,42 +165,52 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
 
 type Strength = KeyLevel["strength"];
 
-/** Strength is carried by type alone — weaker levels simply read quieter. */
-const TIER: Record<Strength, { word: string; price: string; detail: string }> = {
-  Strong: { word: "text-txt-primary font-semibold", price: "text-txt-primary", detail: "text-[#C2C2C8]" },
-  Medium: { word: "text-txt-secondary font-medium", price: "text-txt-primary", detail: "text-txt-secondary" },
-  Weak: { word: "text-txt-muted", price: "text-txt-secondary", detail: "text-txt-muted" },
+/** Quiet rectangular tag — tone (not icons or meters) carries the strength. */
+const TAG: Record<Strength, string> = {
+  Strong: "bg-white/[0.10] border-white/[0.22] text-txt-primary",
+  Medium: "bg-white/[0.04] border-white/[0.12] text-[#C2C2C8]",
+  Weak: "bg-transparent border-white/[0.08] text-txt-muted",
 };
 
-function SummaryCard({ label, level, loading }: { label: string; level: KeyLevel | null | undefined; loading: boolean }) {
-  const t = level ? TIER[level.strength] : null;
+function StrengthTag({ s }: { s: Strength }) {
   return (
-    <div className={cn(CARD, "px-4 py-3")}>
-      <div className="text-[12px] text-txt-muted">{label}</div>
-      <div className="flex items-baseline justify-between gap-3 mt-0.5">
-        <span className="text-[16px] font-semibold text-txt-primary ds-num">
+    <span className={cn("inline-flex items-center h-[22px] px-2 rounded-[6px] border text-[11.5px] font-medium tracking-[0.01em] shrink-0", TAG[s])}>
+      {s}
+    </span>
+  );
+}
+
+function SummaryCard({ label, level, loading }: { label: string; level: KeyLevel | null | undefined; loading: boolean }) {
+  return (
+    <div className={cn(CARD, "px-4 py-3 flex items-center justify-between gap-3")}>
+      <div className="min-w-0">
+        <div className="text-[12px] text-txt-muted">{label}</div>
+        <div className="text-[16px] font-semibold text-txt-primary mt-0.5 ds-num">
           {loading || !level ? "—" : fmtPrice(level.px)}
           {!loading && level && <span className="text-[12.5px] font-normal text-txt-muted"> {pct(level.distPct)}</span>}
-        </span>
-        {!loading && level && t && <span className={cn("text-[12.5px] shrink-0", t.word)}>{level.strength}</span>}
+        </div>
       </div>
+      {!loading && level && <StrengthTag s={level.strength} />}
     </div>
   );
 }
 
 function LevelTile({ l }: { l: KeyLevel }) {
-  const side = l.distPct > 0 ? "resistance" : "support";
-  const t = TIER[l.strength];
+  const side = l.distPct > 0 ? "Resistance" : "Support";
+  const weak = l.strength === "Weak";
   return (
     <div className={cn(CARD, "px-4 py-3 shrink-0")}>
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="text-[12.5px]"><span className={t.word}>{l.strength}</span> <span className="text-txt-muted">{side}</span></span>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[12px] text-txt-muted">{side}</span>
         <span className="ds-num text-[12px] text-txt-muted">{pct(l.distPct)}</span>
       </div>
-      <div className={cn("ds-num text-[17px] font-semibold mt-0.5", t.price)}>{fmtPrice(l.px)}</div>
+      <div className="flex items-center justify-between gap-2 mt-1">
+        <span className={cn("ds-num text-[17px] font-semibold", weak ? "text-txt-secondary" : "text-txt-primary")}>{fmtPrice(l.px)}</span>
+        <StrengthTag s={l.strength} />
+      </div>
       <div className="mt-1.5 flex flex-col gap-0.5">
         {pieces(l).map((p) => (
-          <span key={p.label + p.px} className={cn("text-[12.5px] leading-[1.45]", t.detail)}>
+          <span key={p.label + p.px} className={cn("text-[12.5px] leading-[1.45]", weak ? "text-txt-secondary" : "text-[#C2C2C8]")}>
             <span className="text-txt-muted">{SOURCE_LABEL[p.source as LevelSource]} · </span>{p.label.replace(/^Gamma strike · /, "")}
           </span>
         ))}
