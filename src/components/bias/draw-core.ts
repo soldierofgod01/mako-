@@ -26,9 +26,20 @@ export type DrawKind =
 
 export type Tool = "cursor" | DrawKind;
 export interface Pt { t: number; p: number }
-export interface DrawStyle { color: string; width: number; dash: boolean }
+export type LineStyle = "solid" | "dashed" | "dotted";
+/** color may be #RRGGBB or #RRGGBBAA (the picker's opacity). `dash` forces dashed;
+ *  `line` is the user's chosen style (dotted wins over a forced dash). */
+export interface DrawStyle { color: string; width: number; dash: boolean; line?: LineStyle }
 export type Extend = "none" | "left" | "right" | "both";
-export interface FibLevel { v: number; on: boolean }
+export interface FibLevel { v: number; on: boolean; c?: string }
+export type HAlign = "left" | "center" | "right";
+export type VAlign = "top" | "middle" | "bottom";
+export type StatKey = "change" | "pct" | "bars" | "time" | "angle" | "distance";
+export type FrvpDisplay = "total" | "delta" | "outline" | "cluster" | "deltacluster" | "ladder" | "none";
+export type FrvpValue = "volume" | "bidask" | "delta" | "pcttotal" | "pctpoc";
+export type FrvpStat = "total" | "delta" | "poc" | "vah" | "val" | "vwap" | "abovepoc" | "belowpoc" | "change" | "high" | "low" | "from" | "to";
+export interface LevelStyle { on: boolean; color: string; label: boolean; naked: boolean }
+export interface AvwapBand { on: boolean; m: number }
 
 /** Per-drawing options; which ones apply depends on the kind. */
 export interface DrawOpts {
@@ -39,7 +50,6 @@ export interface DrawOpts {
   reverse?: boolean;      // fib: 0 and 1 swapped
   axisLabel?: boolean;    // hline, hray, cross
   size?: "s" | "m" | "l"; // text kinds
-  bg?: boolean;           // text: dark backdrop
   account?: number;       // long/short: account size (USD)
   riskPct?: number;       // long/short: % of account risked
   rows?: number;          // frvp
@@ -47,10 +57,77 @@ export interface DrawOpts {
   box?: boolean;          // frvp
   extendPoc?: boolean;    // frvp
   dev?: number;           // regression: band width in standard deviations
-  bands?: boolean;        // avwap: ±1σ / ±2σ
+  bands?: boolean;        // avwap (old saves): ±1σ / ±2σ
+
+  // ── line family (trend, ray, extended, info, arrow) ──
+  arrowStart?: boolean;
+  arrowEnd?: boolean;
+  midPoint?: boolean;
+  priceLabels?: boolean;
+  stats?: StatKey[];
+  statsPos?: "auto" | HAlign;
+  statsAlways?: boolean;
+  // ── text on any drawing (d.text) ──
+  textColor?: string;
+  textPx?: number;
+  bold?: boolean;
+  italic?: boolean;
+  textH?: HAlign;
+  textV?: VAlign;
+  // ── shapes ──
+  fillColor?: string;     // #RRGGBB(AA); falls back to the line colour
+  midLine?: boolean;      // rectangle
+  // ── visibility ──
+  ivs?: number[];         // shown only on these bar sizes (ms); undefined = all
+  // ── fib ──
+  fillAlpha?: number;     // background opacity 0..1
+  colorEach?: boolean;
+  labelPos?: HAlign;
+  labelPx?: "s" | "m" | "l";
+  labels?: boolean;       // level numbers
+  fmtPct?: boolean;       // 61.8% instead of 0.618
+  logFib?: boolean;
+  // ── long / short ──
+  riskUsd?: number;       // risk in dollars (riskIn = "usd")
+  riskIn?: "pct" | "usd";
+  lot?: number;
+  qtyDp?: number;         // -1 / undefined = auto
+  posAlpha?: number;
+  posLabels?: ("target" | "stop" | "points" | "qty" | "rr")[];
+  posAlways?: boolean;
+  // ── anchored VWAP ──
+  src?: "hlc3" | "close" | "hl2" | "ohlc4";
+  avBands?: AvwapBand[];
+  bandFill?: boolean;
+  byDir?: boolean;
+  upColor?: string;
+  downColor?: string;
+  // ── FRVP ──
+  va?: number;            // value area %, e.g. 70
+  rowsMode?: "rows" | "ticks";
+  tick?: number;          // price per row when rowsMode = ticks
+  unit?: "usd" | "coin";
+  display?: FrvpDisplay;
+  orient?: "left" | "right";
+  rangeCandle?: "none" | "candle" | "hollow" | "oc";
+  showValues?: boolean;
+  valueText?: FrvpValue;
+  decimals?: number;      // -1 = auto
+  boundary?: boolean;
+  border?: { on: boolean; color: string; line: LineStyle; width: number };
+  bg?: boolean;           // (text: dark backdrop) · FRVP: background on
+  bgColor?: string;
+  buyColor?: string;
+  sellColor?: string;
+  buyOut?: string;
+  sellOut?: string;
+  poc?: LevelStyle;
+  vah?: LevelStyle;
+  val?: LevelStyle;
+  frvpStats?: FrvpStat[];
 }
 
-export interface Drawing { id: string; kind: DrawKind; pts: Pt[]; style: DrawStyle; text?: string; opts?: DrawOpts }
+export interface Drawing { id: string; kind: DrawKind; pts: Pt[]; style: DrawStyle; text?: string; opts?: DrawOpts; locked?: boolean }
 
 export interface DrawUiState {
   tool: Tool;
@@ -62,6 +139,8 @@ export interface DrawUiState {
   count: number;
   /** Text drawing being typed, positioned in chart pixels. */
   editing: { id: string; x: number; y: number; text: string } | null;
+  /** Current bar size (ms), for "Show on". */
+  iv: number;
 }
 
 export interface Scr { x: number; y: number }
@@ -96,12 +175,22 @@ export const HIT = 6;
 export const FONT = "Inter, -apple-system, sans-serif";
 
 export const uid = () => Math.random().toString(36).slice(2, 10);
+/** #RRGGBB or #RRGGBBAA → rgba(), multiplying in any alpha the colour carries. */
 export function rgba(hex: string, a: number) {
-  const n = parseInt(hex.slice(1), 16);
-  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  const n = parseInt(hex.slice(1, 7), 16);
+  const ca = hex.length >= 9 ? parseInt(hex.slice(7, 9), 16) / 255 : 1;
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${+(a * ca).toFixed(3)})`;
+}
+/** The colour's own alpha (1 for #RRGGBB). */
+export function alphaOf(hex: string) { return hex.length >= 9 ? parseInt(hex.slice(7, 9), 16) / 255 : 1; }
+export function solid(hex: string) { return hex.slice(0, 7); }
+export function dashArray(st: Pick<DrawStyle, "dash" | "line">): number[] {
+  if (st.line === "dotted") return [1.5, 3];
+  if (st.dash || st.line === "dashed") return [6, 4];
+  return [];
 }
 export function isLight(hex: string) {
-  const n = parseInt(hex.slice(1), 16);
+  const n = parseInt(hex.slice(1, 7), 16);
   return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 150;
 }
 
@@ -156,9 +245,9 @@ export function signedPct(v: number) {
 // ── canvas ────────────────────────────────────────────────────────
 type C = CanvasRenderingContext2D;
 export function line(ctx: C, st: DrawStyle, x0: number, y0: number, x1: number, y1: number, alpha = 1) {
-  ctx.strokeStyle = alpha < 1 ? rgba(st.color, alpha) : st.color;
+  ctx.strokeStyle = rgba(st.color, alpha);
   ctx.lineWidth = st.width;
-  ctx.setLineDash(st.dash ? [6, 4] : []);
+  ctx.setLineDash(dashArray(st));
   ctx.beginPath();
   ctx.moveTo(x0, y0);
   ctx.lineTo(x1, y1);
@@ -167,11 +256,11 @@ export function line(ctx: C, st: DrawStyle, x0: number, y0: number, x1: number, 
 }
 export function poly(ctx: C, st: DrawStyle, pts: Scr[], closed = false, alpha = 1) {
   if (pts.length < 2) return;
-  ctx.strokeStyle = alpha < 1 ? rgba(st.color, alpha) : st.color;
+  ctx.strokeStyle = rgba(st.color, alpha);
   ctx.lineWidth = st.width;
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
-  ctx.setLineDash(st.dash ? [6, 4] : []);
+  ctx.setLineDash(dashArray(st));
   ctx.beginPath();
   ctx.moveTo(pts[0].x, pts[0].y);
   for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
@@ -243,4 +332,20 @@ export function dot(ctx: C, p: Scr, color: string, r = 3) {
   ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
   ctx.fillStyle = color;
   ctx.fill();
+}
+
+/** Multi-line text block anchored to a box (x0..x1, y0..y1) with OpenMarket-style h/v placement. */
+export function textBlock(ctx: C, s: string, box: { x0: number; x1: number; y0: number; y1: number }, o: { color: string; px: number; bold?: boolean; italic?: boolean; h: "left" | "center" | "right"; v: "top" | "middle" | "bottom"; outside?: boolean }) {
+  const lines = s.split("\n");
+  ctx.font = `${o.italic ? "italic " : ""}${o.bold ? 700 : 500} ${o.px}px ${FONT}`;
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = o.color;
+  const lh = o.px * 1.3, th = lines.length * lh;
+  const pad = 4;
+  const x = o.h === "left" ? box.x0 + pad : o.h === "right" ? box.x1 - pad : (box.x0 + box.x1) / 2;
+  ctx.textAlign = o.h;
+  let y: number;
+  if (o.outside) y = o.v === "top" ? box.y0 - pad - th + lh / 2 : o.v === "bottom" ? box.y1 + pad + lh / 2 : (box.y0 + box.y1) / 2 - th / 2 + lh / 2;
+  else y = o.v === "top" ? box.y0 + pad + lh / 2 : o.v === "bottom" ? box.y1 - pad - th + lh / 2 : (box.y0 + box.y1) / 2 - th / 2 + lh / 2;
+  for (const l of lines) { ctx.fillText(l, x, y); y += lh; }
 }

@@ -8,12 +8,16 @@ import { TrackRecordModule } from "@/components/track/track-record-module";
 import { useAppStore } from "@/stores/app-store";
 
 export function AppShell() {
-  const { activeModule, setActiveModule } = useAppStore();
+  const { activeModule, setActiveModule, setBiasCoin } = useAppStore();
 
   // Hidden route: the track record isn't in the rail yet — open it with /?track.
+  // Shared chart links (/?chart=BTC&tf=15m) open the Terminal on that coin; the Terminal reads tf.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).has("track")) setActiveModule("track");
-  }, [setActiveModule]);
+    const q = new URLSearchParams(window.location.search);
+    if (q.has("track")) setActiveModule("track");
+    const coin = q.get("chart");
+    if (coin && /^[A-Za-z0-9]{1,20}$/.test(coin)) { setBiasCoin(coin); setActiveModule("terminal"); }
+  }, [setActiveModule, setBiasCoin]);
 
   // No splash / hub - app opens straight into the dashboard (v20).
   return (

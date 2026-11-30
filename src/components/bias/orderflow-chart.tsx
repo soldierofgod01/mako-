@@ -38,7 +38,9 @@ import { oiRegime, REGIME_STYLE, useFundingHistory, useOiHistory } from "@/lib/f
 import { cn } from "@/lib/utils";
 import { SETTING_FIELDS, unsupportedReason, type ChartSettings } from "./chart-settings";
 import { DrawingController, type DrawUiState } from "./drawings";
-import { DrawSelectionBar, DrawTextEditor, DrawToolbar } from "./draw-toolbar";
+import { DrawTextEditor, DrawToolbar } from "./draw-toolbar";
+import { DrawSelectionBar } from "./draw-settings";
+import { composeSnapshot, type SnapFn, type SnapMeta } from "./chart-snapshot";
 
 // ════════════════════════════════════════════════════════════════
 // Mako chart — TradingView-standard presentation.
@@ -164,13 +166,15 @@ interface Props {
   onNeedOlder?: () => void;
   settings: ChartSettings;
   setSettings: (f: (s: ChartSettings) => ChartSettings) => void;
+  /** Filled with a function that renders a shareable snapshot of the chart. */
+  snapRef?: React.MutableRefObject<SnapFn | null>;
 }
 
 interface Hover {
   o: number; h: number; l: number; c: number; v?: number; t: number;
 }
 
-export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, setIndicators, liqLevels, vol, chartType = "candles", scaleMode = "normal", viewCmd, onNeedOlder, settings, setSettings }: Props) {
+export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, setIndicators, liqLevels, vol, chartType = "candles", scaleMode = "normal", viewCmd, onNeedOlder, settings, setSettings, snapRef }: Props) {
   // An indicator that can't work on this coin / timeframe stays listed (with the reason)
   // but draws nothing: treat it as off for drawing.
   const indicators = useMemo(() => {
@@ -185,7 +189,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const altRef = useRef<ISeriesApi<"Bar"> | ISeriesApi<"Line"> | ISeriesApi<"Area"> | null>(null);
   const countdownRef = useRef<CountdownLayer | null>(null);
   const drawRef = useRef<DrawingController | null>(null);
-  const [drawUi, setDrawUi] = useState<DrawUiState>({ tool: "cursor", magnet: false, locked: false, hidden: false, selected: null, count: 0, editing: null, keepDrawing: false });
+  const [drawUi, setDrawUi] = useState<DrawUiState>({ tool: "cursor", magnet: false, locked: false, hidden: false, selected: null, count: 0, editing: null, keepDrawing: false, iv: 60_000 });
   const intervalRef = useRef<ChartInterval>(interval);
   intervalRef.current = interval;
   const typeRef = useRef<ChartType>(chartType);
@@ -1186,6 +1190,17 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
   // ── Legend values (hover, else latest) ──
   const lastK = displayCandles[displayCandles.length - 1];
+  const snapMeta = useRef<SnapMeta>({ coin, interval, prec: 2 });
+  snapMeta.current = { coin, interval, prec: lastK ? precisionFor(lastK.c) : 2, last: lastK ? { o: lastK.o, h: lastK.h, l: lastK.l, c: lastK.c } : undefined };
+  useEffect(() => {
+    if (!snapRef) return;
+    snapRef.current = () => {
+      const c = chartRef.current;
+      if (!c) return Promise.reject(new Error("chart not ready"));
+      return composeSnapshot(c, wrapRef.current, snapMeta.current, () => drawRef.current?.deselect());
+    };
+    return () => { snapRef.current = null; };
+  }, [snapRef]);
   const liveLeg = lastK ? { o: lastK.o, h: lastK.h, l: lastK.l, c: lastK.c, v: lastK.v * lastK.c, t: lastK.t } : null;
   const leg = hover && !(liveLeg && hover.t === liveLeg.t) ? hover : liveLeg;
   const prec = leg ? precisionFor(leg.c) : 2;
