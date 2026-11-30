@@ -49,14 +49,22 @@ function estBuyShare(c: Candle) {
 export function volumeProfile(
   candles: Candle[],
   nBins = 48,
-  flow?: Map<number, { buy: number; sell: number }>
+  flow?: Map<number, { buy: number; sell: number }>,
+  /** va = value-area share (0.7 = 70%); step = fixed row height in price (overrides nBins). */
+  opt?: { va?: number; step?: number }
 ): VolumeProfile | null {
   const cs = candles.filter((c) => c.v > 0 && c.h >= c.l && c.l > 0);
   if (cs.length < 5) return null;
   let lo = Infinity, hi = -Infinity;
   for (const c of cs) { if (c.l < lo) lo = c.l; if (c.h > hi) hi = c.h; }
   if (!(hi > lo)) return null;
-  const step = (hi - lo) / nBins;
+  let step = (hi - lo) / nBins;
+  if (opt?.step && opt.step > 0) {
+    // Fixed price per row, aligned to the step grid; capped so a tiny step can't make thousands of rows.
+    step = Math.max(opt.step, (hi - lo) / 400);
+    lo = Math.floor(lo / step) * step;
+    nBins = Math.max(1, Math.ceil((hi - lo) / step - 1e-9));
+  }
   const bins: ProfileBin[] = Array.from({ length: nBins }, (_, i) => ({ lo: lo + i * step, hi: lo + (i + 1) * step, vol: 0, buy: 0, sell: 0 }));
   let measuredVol = 0;
   for (const c of cs) {
@@ -83,7 +91,8 @@ export function volumeProfile(
   let up = pocI;
   let dn = pocI;
   let acc = bins[pocI].vol;
-  while (acc < total * 0.7 && (up < nBins - 1 || dn > 0)) {
+  const vaShare = Math.min(0.99, Math.max(0.05, opt?.va ?? 0.7));
+  while (acc < total * vaShare && (up < nBins - 1 || dn > 0)) {
     const nu = up < nBins - 1 ? bins[up + 1].vol : -1;
     const nd = dn > 0 ? bins[dn - 1].vol : -1;
     if (nu >= nd) { up++; acc += nu; } else { dn--; acc += nd; }

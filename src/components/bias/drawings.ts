@@ -32,14 +32,36 @@ import { isLight, uid, HIT, type DrawKind, type DrawOpts, type DrawStyle, type D
 import { FIB_KEYS, KINDS, POS_DEFAULT_KEY } from "./draw-kinds";
 
 export * from "./draw-core";
-export { KINDS, FIB_DEFAULT, FIBEXT_DEFAULT, TEXT_PX } from "./draw-kinds";
+export { KINDS, FIB_DEFAULT, FIBEXT_DEFAULT, TEXT_PX, FRVP_DEFAULT, AV_BANDS, avBands, levelColor, posQty, fmtQty } from "./draw-kinds";
 
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 const KEY = (coin: string) => `mako:drawings:v1:${coin}`;
 
-function styleFor(kind: DrawKind): DrawStyle {
-  return KINDS[kind].style?.() ?? { color: "#EDEDEF", width: 1.5, dash: false };
+const DEF_KEY = (kind: DrawKind) => `mako:draw:def:v1:${kind}`;
+const TPL_KEY = (kind: DrawKind) => `mako:draw:tpl:v1:${kind}`;
+export interface DrawTemplate { name: string; style: DrawStyle; opts?: DrawOpts }
+function builtinStyle(kind: DrawKind): DrawStyle { return KINDS[kind].style?.() ?? { color: "#EDEDEF", width: 1.5, dash: false }; }
+/** "Use these settings for new ones" — the saved look for new drawings of a kind, if any. */
+function savedDefault(kind: DrawKind): { style: DrawStyle; opts?: DrawOpts } | null {
+  try {
+    const v = JSON.parse(localStorage.getItem(DEF_KEY(kind)) ?? "null") as { style?: DrawStyle; opts?: DrawOpts } | null;
+    if (v && v.style && typeof v.style.color === "string") return { style: v.style, opts: v.opts };
+  } catch { /* ignore */ }
+  return null;
 }
+function styleFor(kind: DrawKind): DrawStyle { return { ...(savedDefault(kind)?.style ?? builtinStyle(kind)) }; }
+function optsFor(kind: DrawKind): DrawOpts | undefined {
+  const base = KINDS[kind].opts?.();
+  const saved = savedDefault(kind)?.opts;
+  return saved ? JSON.parse(JSON.stringify({ ...(base ?? {}), ...saved })) : base;
+}
+export function loadTemplates(kind: DrawKind): DrawTemplate[] {
+  try { const v = JSON.parse(localStorage.getItem(TPL_KEY(kind)) ?? "[]"); return Array.isArray(v) ? v.filter((t) => t && t.name && t.style) : []; } catch { return []; }
+}
+function saveTemplates(kind: DrawKind, list: DrawTemplate[]) {
+  try { if (list.length) localStorage.setItem(TPL_KEY(kind), JSON.stringify(list)); else localStorage.removeItem(TPL_KEY(kind)); } catch { /* ignore */ }
+}
+export function hasSavedDefault(kind: DrawKind) { return savedDefault(kind) != null; }
 function fixedPoints(kind: DrawKind): number | null {
   const p = KINDS[kind].points;
   return typeof p === "number" ? p : p === "one" ? 3 : null;
@@ -109,7 +131,9 @@ export class DrawingController implements ISeriesPrimitive<Time> {
   };
   paneViews() { return this.visible() ? [this.view] : []; }
 
-  private all() { return this.draft ? [...this.drawings, this.draft] : this.drawings; }
+  /** Drawings shown on this timeframe ("Show on" in settings). */
+  private shown(d: Drawing) { const ivs = d.opts?.ivs; return !ivs || ivs.includes(this.iv); }
+  private all() { const a = this.drawings.filter((d) => this.shown(d)); return this.draft ? [...a, this.draft] : a; }
 
   priceAxisViews(): readonly ISeriesPrimitiveAxisView[] {
     if (!this.visible()) return [];
@@ -155,9 +179,15 @@ export class DrawingController implements ISeriesPrimitive<Time> {
 
   // ── data from the chart ─────────────────────────────────────────
   setData(coin: string, candles: Candle[], iv: number) {
+    const ivChanged = iv !== this.iv;
     this.dataCoin = coin;
     this.candles = candles;
     this.iv = iv;
+    if (ivChanged) {
+      const sel = this.drawings.find((d) => d.id === this.selectedId);
+      if (sel && !this.shown(sel)) this.selectedId = null;
+      this.emit();
+    }
     this.refresh();
   }
 
@@ -191,9 +221,10 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     const sel = this.drawings.find((d) => d.id === this.selectedId) ?? null;
     this.onState({
       tool: this.tool, magnet: this.magnet, locked: this.locked, hidden: this.hidden, keepDrawing: this.keepDrawing,
-      selected: sel ? { ...sel, style: { ...sel.style }, opts: sel.opts ? { ...sel.opts, levels: sel.opts.levels?.map((l) => ({ ...l })) } : undefined } : null,
+      selected: sel ? (JSON.parse(JSON.stringify(sel)) as Drawing) : null,
       count: this.drawings.length,
       editing: this.editing,
+      iv: this.iv,
     });
   }
 
@@ -231,6 +262,80 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     this.cache.delete(d.id);
     this.save(); this.emit(); this.refresh();
   }
+  private sel() { return this.drawings.find((x) => x.id === this.selectedId); }
+  private changed(d: Drawing) { this.cache.delete(d.id); this.save(); this.emit(); this.refresh(); }
+  /** Edit one point (Position section in settings). */
+  setPoint(i: number, pt: Partial<Pt>) {
+    const d = this.sel();
+    if (!d || !d.pts[i]) return;
+    d.pts[i] = { t: pt.t ?? d.pts[i].t, p: pt.p ?? d.pts[i].p };
+    this.changed(d);
+  }
+  /** Replace all points at once (long/short entry / target / stop edits keep their shape rules). */
+  setPoints(pts: Pt[]) { const d = this.sel(); if (!d || pts.length !== d.pts.length) return; d.pts = pts.map((p) => ({ ...p })); this.changed(d); }
+  setTextSelected(v: string) { const d = this.sel(); if (!d) return; d.text = v || (KINDS[d.kind].textual ? "" : undefined); this.changed(d); }
+  toggleLockSelected() { const d = this.sel(); if (!d) return; d.locked = !d.locked || undefined; this.changed(d); }
+  cloneSelected() {
+    const d = this.sel();
+    if (!d) return;
+    const c = JSON.parse(JSON.stringify(d)) as Drawing;
+    c.id = uid();
+    // Nudge the copy a few bars right so it doesn't sit exactly on the original.
+    c.pts = c.pts.map((p) => ({ t: p.t + 3 * this.iv, p: p.p }));
+    delete c.locked;
+    this.drawings.push(c);
+    this.selectedId = c.id;
+    this.changed(c);
+  }
+  orderSelected(front: boolean) {
+    const d = this.sel();
+    if (!d) return;
+    this.drawings = this.drawings.filter((x) => x !== d);
+    if (front) this.drawings.push(d); else this.drawings.unshift(d);
+    this.changed(d);
+  }
+  /** Back to the tool's original look and options (points and text stay). */
+  resetSelected() {
+    const d = this.sel();
+    if (!d) return;
+    d.style = builtinStyle(d.kind);
+    d.opts = KINDS[d.kind].opts?.();
+    this.changed(d);
+  }
+  applyTemplate(t: { style: DrawStyle; opts?: DrawOpts }) {
+    const d = this.sel();
+    if (!d) return;
+    d.style = { ...t.style };
+    d.opts = t.opts ? JSON.parse(JSON.stringify({ ...(d.opts ?? {}), ...t.opts })) : d.opts;
+    this.changed(d);
+  }
+  /** Look + options without anything tied to this one drawing's place (visibility kept). */
+  private lookOf(d: Drawing): { style: DrawStyle; opts?: DrawOpts } {
+    return { style: { ...d.style }, opts: d.opts ? JSON.parse(JSON.stringify(d.opts)) : undefined };
+  }
+  saveTemplate(name: string) {
+    const d = this.sel();
+    if (!d || !name.trim()) return;
+    const list = loadTemplates(d.kind).filter((t) => t.name !== name.trim());
+    saveTemplates(d.kind, [...list, { name: name.trim(), ...this.lookOf(d) }]);
+    this.emit();
+  }
+  deleteTemplate(kind: DrawKind, name: string) { saveTemplates(kind, loadTemplates(kind).filter((t) => t.name !== name)); this.emit(); }
+  /** "Use these settings for new ones". */
+  saveAsDefault() {
+    const d = this.sel();
+    if (!d) return;
+    try { localStorage.setItem(DEF_KEY(d.kind), JSON.stringify(this.lookOf(d))); } catch { /* ignore */ }
+    this.emit();
+  }
+  /** "Reset to original settings" for new drawings of this kind. */
+  clearDefault(kind: DrawKind) {
+    try { localStorage.removeItem(DEF_KEY(kind)); for (const k of Object.values(FIB_KEYS)) if ((FIB_KEYS as Record<string, string>)[kind] === k) localStorage.removeItem(k); } catch { /* ignore */ }
+    this.emit();
+  }
+  /** Deselect (used before taking a snapshot so handles don't show). */
+  deselect() { if (this.selectedId || this.editing) { this.selectedId = null; this.editing = null; this.emit(); this.refresh(); } }
+
   /** New drawings of this fib kind start with these levels. */
   saveLevelsDefault(kind: DrawKind, levels: FibLevel[]) {
     const key = (FIB_KEYS as Record<string, string>)[kind];
@@ -348,6 +453,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     if (!k) return null;
     for (let i = this.drawings.length - 1; i >= 0; i--) {
       const d = this.drawings[i];
+      if (!this.shown(d)) continue;
       const s = d.pts.map((p) => this.scr(p));
       if (s.some((v) => v == null)) continue;
       const def = KINDS[d.kind];
@@ -403,7 +509,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     const d = this.drawings.find((x) => x.id === h.id)!;
     this.selectedId = h.id;
     const start = this.ptAt(s.x, s.y, false);
-    if (start) this.drag = { id: h.id, handle: h.handle, start, orig: d.pts.map((p) => ({ ...p })), sx: s.x, sy: s.y, moved: false };
+    if (start && !d.locked) this.drag = { id: h.id, handle: h.handle, start, orig: d.pts.map((p) => ({ ...p })), sx: s.x, sy: s.y, moved: false };
     this.emit();
     this.refresh();
   };
@@ -411,7 +517,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
   private placeClick(s: Scr, clicks: number) {
     const kind = this.tool as DrawKind;
     const def = KINDS[kind];
-    const newDraft = (pts: Pt[]): Drawing => ({ id: uid(), kind, pts, style: styleFor(kind), text: def.textual ? "" : undefined, opts: def.opts?.() });
+    const newDraft = (pts: Pt[]): Drawing => ({ id: uid(), kind, pts, style: styleFor(kind), text: def.textual ? "" : undefined, opts: optsFor(kind) });
     if (def.points === "free") {
       const pt = this.ptAt(s.x, s.y, false, false);
       if (!pt) return;

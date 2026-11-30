@@ -3,10 +3,11 @@
 // Grouping / order in the toolbar follows OpenMarket (see draw-toolbar.tsx).
 
 import { volumeProfile, type VolumeProfile } from "@/lib/bias/chart-math";
+import type { Candle } from "@/lib/bias/engine";
 import {
-  arrowHead, distToPoly, distToSeg, dot, extendSeg, far, fillPoly, fmtSpan, GREEN, HIT, inBox, inPoly, line, pill, poly, RED,
-  rgba, signedPct, tag, tagFit, text, FONT,
-  type DrawKind, type DrawOpts, type DrawStyle, type Drawing, type FibLevel, type Kit, type Pt, type Scr,
+  arrowHead, dashArray, distToPoly, distToSeg, dot, extendSeg, far, fillPoly, fmtSpan, GREEN, HIT, inBox, inPoly, line, pill, poly, RED,
+  rgba, signedPct, solid, tag, tagFit, text, textBlock, FONT,
+  type AvwapBand, type DrawKind, type DrawOpts, type DrawStyle, type Drawing, type FibLevel, type FrvpStat, type Kit, type LevelStyle, type Pt, type Scr,
 } from "./draw-core";
 
 type C = CanvasRenderingContext2D;
@@ -36,7 +37,14 @@ const WHITE = "#EDEDEF", BLUE = "#60A5FA", AMBER = "#F5B841", GREY = "#9B9BA3";
 const st = (color = WHITE, width = 1.5): DrawStyle => ({ color, width, dash: false });
 export const TEXT_PX = { s: 11.5, m: 13, l: 16 } as const;
 
-export const FIB_DEFAULT: FibLevel[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618].map((v) => ({ v, on: v <= 1 }));
+// OpenMarket's level list; the 0–1 retracements are on by default.
+export const FIB_DEFAULT: FibLevel[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.414, 1.618, 2, 2.272, 2.414, 2.618, 3, 3.272, 3.414, 3.618, 4, 4.236, 4.272, 4.414, 4.618, 4.764].map((v) => ({ v, on: v <= 1 }));
+/** Per-level colours when "Colour each level" is on (TradingView / OpenMarket palette). */
+export function levelColor(v: number): string {
+  const m: [number, string][] = [[0, "#9B9BA3"], [0.236, "#F23645"], [0.382, "#FF9800"], [0.5, "#4CAF50"], [0.618, "#089981"], [0.786, "#00BCD4"], [1, "#9B9BA3"], [1.272, "#2962FF"], [1.414, "#7E57C2"], [1.618, "#2962FF"], [2, "#9C27B0"], [2.618, "#F23645"], [3.618, "#9C27B0"], [4.236, "#E91E63"]];
+  let best = m[0]; for (const e of m) if (Math.abs(e[0] - v) < Math.abs(best[0] - v)) best = e;
+  return Math.abs(best[0] - v) < 1e-6 ? best[1] : ["#2962FF", "#7E57C2", "#9C27B0", "#E91E63", "#F23645"][Math.floor(v) % 5];
+}
 export const FIBEXT_DEFAULT: FibLevel[] = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618].map((v) => ({ v, on: [0, 0.618, 1, 1.272, 1.618, 2.618].includes(v) }));
 export const FIB_KEYS = { fib: "mako:draw:fibDefault:v1", fibext: "mako:draw:fibextDefault:v1", fibchannel: "mako:draw:fibDefault:v1" } as const;
 function loadLevels(key: string, fallback: FibLevel[]): FibLevel[] {
@@ -88,34 +96,50 @@ function textBox(ctx: C, txt: string, px: number) {
 }
 function approxW(txt: string, px: number) { return Math.max(30, txt.length * px * 0.58); }
 
-/** Shared fib-family level painter. */
-function fibLines(ctx: C, k: Kit, d: Drawing, levels: { v: number; price: number }[], x0: number, x1: number, labelLeft: boolean) {
+/** Shared fib-family level painter: OpenMarket options (colour each level, opacity, label size / position / format). */
+function fibLines(ctx: C, k: Kit, d: Drawing, levels: { v: number; price: number; c?: string }[], x0: number, x1: number, labelLeft: boolean) {
   const o = d.opts ?? {};
-  let prevY: number | null = null;
+  const each = !!o.colorEach;
+  const fa = o.fillAlpha ?? 0.05;
+  const px = TEXT_PX[o.labelPx ?? "s"];
+  const colOf = (lv: { v: number; c?: string }) => (each ? lv.c ?? levelColor(lv.v) : null);
+  let prev: { y: number; c: string | null } | null = null;
   const labels: { y: number; txt: string; col: string; pri: number }[] = [];
   levels.forEach((lv, i) => {
     const y = k.y(lv.price);
     if (y == null) return;
-    const is618 = Math.abs(lv.v - 0.618) < 1e-9, key = is618 || Math.abs(lv.v - 0.5) < 1e-9;
-    if (o.fill !== false && prevY != null && i % 2 === 1) {
-      ctx.fillStyle = rgba(d.style.color, 0.05);
-      ctx.fillRect(x0, Math.min(prevY, y), x1 - x0, Math.abs(y - prevY));
+    const is618 = Math.abs(lv.v - 0.618) < 1e-9, key = !each && (is618 || Math.abs(lv.v - 0.5) < 1e-9);
+    const c = colOf(lv);
+    if (o.fill !== false && prev != null && (each || i % 2 === 1)) {
+      ctx.fillStyle = rgba(c ?? d.style.color, each ? fa * 1.6 : fa);
+      ctx.fillRect(x0, Math.min(prev.y, y), x1 - x0, Math.abs(y - prev.y));
     }
-    line(ctx, { ...d.style, color: key ? AMBER : d.style.color }, x0, y, x1, y, key ? 0.9 : 0.75);
-    const txt = o.prices === false ? `${lv.v}` : `${lv.v}  ${k.fmt(lv.price)}`;
-    labels.push({ y, txt, col: key ? "rgba(245,184,65,0.95)" : "rgba(200,200,206,0.85)", pri: is618 ? 3 : key ? 2 : lv.v === 0 || lv.v === 1 ? 1 : 0 });
-    prevY = y;
+    line(ctx, { ...d.style, color: c ?? (key ? AMBER : d.style.color) }, x0, y, x1, y, key || c ? 0.9 : 0.75);
+    const num = o.fmtPct ? `${+(lv.v * 100).toFixed(1)}%` : `${lv.v}`;
+    const txt = o.labels === false ? (o.prices === false ? "" : k.fmt(lv.price)) : o.prices === false ? num : `${num}  ${k.fmt(lv.price)}`;
+    if (txt) labels.push({ y, txt, col: c ? rgba(c, 0.95) : key ? "rgba(245,184,65,0.95)" : "rgba(200,200,206,0.85)", pri: is618 ? 3 : Math.abs(lv.v - 0.5) < 1e-9 ? 2 : lv.v === 0 || lv.v === 1 ? 1 : 0 });
+    prev = { y, c };
   });
   // Labels that would overlap are skipped: 0.618 wins, then 0.5, then 0 / 1, then the rest.
   const placed: number[] = [];
+  const pos = o.labelPos ?? "left";
   for (const l of [...labels].sort((a, b) => b.pri - a.pri)) {
-    if (placed.some((py) => Math.abs(py - l.y) < 14)) continue;
+    if (placed.some((py) => Math.abs(py - l.y) < px + 2)) continue;
     placed.push(l.y);
-    if (labelLeft) text(ctx, l.txt, x0 - 6, l.y, l.col, "right");
-    else text(ctx, l.txt, x0 + 4, l.y - 7, l.col, "left");
+    if (o.labelPos == null && labelLeft) text(ctx, l.txt, x0 - 6, l.y, l.col, "right", px, o.bold ? 700 : 500);
+    else if (pos === "left") text(ctx, l.txt, x0 + 4, l.y - px * 0.6, l.col, "left", px, o.bold ? 700 : 500);
+    else if (pos === "right") text(ctx, l.txt, x1 - 4, l.y - px * 0.6, l.col, "right", px, o.bold ? 700 : 500);
+    else text(ctx, l.txt, (x0 + x1) / 2, l.y - px * 0.6, l.col, "center", px, o.bold ? 700 : 500);
   }
 }
 const onLevels = (d: Drawing, fallback: FibLevel[]) => (d.opts?.levels ?? fallback).filter((l) => l.on).sort((a, b) => a.v - b.v);
+
+export const AV_BANDS = (): AvwapBand[] => [{ on: false, m: 1 }, { on: false, m: 2 }, { on: false, m: 3 }];
+/** Bands, reading the old on/off "±1σ / ±2σ" saves too. */
+export function avBands(o: DrawOpts): AvwapBand[] {
+  if (o.avBands?.length) return o.avBands;
+  return o.bands ? [{ on: true, m: 1 }, { on: true, m: 2 }, { on: false, m: 3 }] : AV_BANDS();
+}
 
 // ── computations (cached per drawing) ─────────────────────────────
 function cached<T>(k: Kit, id: string, key: string, make: () => T): T {
@@ -135,9 +159,12 @@ export function frvpProfile(k: Kit, d: Drawing): VolumeProfile | null {
   const r = barRange(k, d.pts[0].t, d.pts[1].t);
   if (!r || r.i1 - r.i0 < 1) return null;
   const c = k.candles;
-  const rows = d.opts?.rows ?? 48;
-  const key = `${c[r.i0].t}|${c[r.i1].t}|${r.i1 - r.i0}|${c[r.i1].c}|${c[r.i1].v}|${rows}|${k.flow?.size ?? 0}`;
-  return cached(k, d.id, key, () => volumeProfile(c.slice(r.i0, r.i1 + 1), rows, k.flow));
+  const o = d.opts ?? {};
+  const rows = o.rows ?? 48;
+  const step = o.rowsMode === "ticks" && o.tick && o.tick > 0 ? o.tick : undefined;
+  const va = (o.va ?? 70) / 100;
+  const key = `${c[r.i0].t}|${c[r.i1].t}|${r.i1 - r.i0}|${c[r.i1].c}|${c[r.i1].v}|${rows}|${step}|${va}|${k.flow?.size ?? 0}`;
+  return cached(k, d.id, key, () => volumeProfile(c.slice(r.i0, r.i1 + 1), rows, k.flow, { va, step }));
 }
 function regression(k: Kit, d: Drawing) {
   const r = barRange(k, d.pts[0].t, d.pts[1].t);
@@ -161,12 +188,14 @@ function avwapSeries(k: Kit, d: Drawing) {
   if (l == null || !c.length) return [];
   const i0 = Math.max(0, Math.round(l));
   const last = c[c.length - 1];
-  const key = `${c[i0]?.t}|${c.length}|${last.c}|${last.v}`;
+  const src = d.opts?.src ?? "hlc3";
+  const key = `${c[i0]?.t}|${c.length}|${last.c}|${last.v}|${src}`;
+  const price = (x: Candle) => (src === "close" ? x.c : src === "hl2" ? (x.h + x.l) / 2 : src === "ohlc4" ? (x.o + x.h + x.l + x.c) / 4 : (x.h + x.l + x.c) / 3);
   return cached(k, d.id, key, () => {
     const out: { t: number; v: number; sd: number }[] = [];
     let pv = 0, pv2 = 0, vol = 0;
     for (let i = i0; i < c.length; i++) {
-      const tp = (c[i].h + c[i].l + c[i].c) / 3;
+      const tp = price(c[i]);
       pv += tp * c[i].v; pv2 += tp * tp * c[i].v; vol += c[i].v;
       if (vol > 0) { const v = pv / vol; out.push({ t: c[i].t, v, sd: Math.sqrt(Math.max(0, pv2 / vol - v * v)) }); }
     }
@@ -175,30 +204,13 @@ function avwapSeries(k: Kit, d: Drawing) {
 }
 
 // ── tools ─────────────────────────────────────────────────────────
-const twoLine = (ext: (d: Drawing) => "none" | "left" | "right" | "both"): Pick<KindDef, "draw" | "hit"> => ({
-  draw: (ctx, k, d, s) => { if (s.length < 2) return; const [p, q] = extendSeg(s[0], s[1], ext(d), k.W); line(ctx, d.style, p.x, p.y, q.x, q.y); },
-  hit: (k, d, s, x, y) => { const [p, q] = extendSeg(s[0], s[1], ext(d), k.W); return distToSeg(x, y, p.x, p.y, q.x, q.y) <= HIT; },
-});
 
 export const KINDS: Record<DrawKind, KindDef> = {
   // ── LINES ──
-  trend: { label: "Trend line", points: 2, colors: true, widths: true, opts: () => ({ extend: "none" }), ...twoLine((d) => d.opts?.extend ?? "none") },
-  ray: { label: "Ray", points: 2, colors: true, widths: true, ...twoLine(() => "right") },
-  extended: { label: "Extended line", points: 2, colors: true, widths: true, ...twoLine(() => "both") },
-  info: {
-    label: "Info line", points: 2, colors: true, widths: true,
-    draw: (ctx, k, d, s) => {
-      if (s.length < 2) return;
-      line(ctx, d.style, s[0].x, s[0].y, s[1].x, s[1].y);
-      const [a, b] = d.pts;
-      const la = k.logical(a.t), lb = k.logical(b.t);
-      const bars = la != null && lb != null ? Math.round(Math.abs(lb - la)) : 0;
-      const ang = (Math.atan2(-(s[1].y - s[0].y), s[1].x - s[0].x) * 180) / Math.PI;
-      const dp = b.p - a.p;
-      tagFit(ctx, k.W, `${dp >= 0 ? "+" : "−"}${k.fmt(Math.abs(dp))}  ${signedPct((dp / a.p) * 100)}  ·  ${bars} bars, ${fmtSpan(b.t - a.t)}  ·  ${ang.toFixed(1)}°`, s[1].x + 8, s[1].x - 8, s[1].y);
-    },
-    hit: (k, d, s, x, y) => distToSeg(x, y, s[0].x, s[0].y, s[1].x, s[1].y) <= HIT,
-  },
+  trend: lineKind("Trend line", "none"),
+  ray: lineKind("Ray", "right"),
+  extended: lineKind("Extended line", "both"),
+  info: lineKind("Info line", "none", ["change", "pct", "bars", "time", "angle"]),
   angle: {
     label: "Trend angle", points: 2, colors: true, widths: true,
     draw: (ctx, k, d, s) => {
@@ -219,13 +231,13 @@ export const KINDS: Record<DrawKind, KindDef> = {
   hline: {
     label: "Horizontal line", points: 1, colors: true, widths: true, opts: () => ({ axisLabel: true }),
     axis: (d) => (d.opts?.axisLabel === false ? [] : [d.pts[0].p]),
-    draw: (ctx, k, d, s) => line(ctx, d.style, 0, s[0].y, k.W, s[0].y),
+    draw: (ctx, k, d, s) => { line(ctx, d.style, 0, s[0].y, k.W, s[0].y); hText(ctx, k, d, 0, k.W, s[0].y); },
     hit: (k, d, s, x, y) => Math.abs(y - s[0].y) <= HIT,
   },
   hray: {
     label: "Horizontal ray", points: 1, colors: true, widths: true, opts: () => ({ axisLabel: true }),
     axis: (d) => (d.opts?.axisLabel === false ? [] : [d.pts[0].p]),
-    draw: (ctx, k, d, s) => line(ctx, d.style, s[0].x, s[0].y, k.W, s[0].y),
+    draw: (ctx, k, d, s) => { line(ctx, d.style, s[0].x, s[0].y, k.W, s[0].y); hText(ctx, k, d, s[0].x, k.W, s[0].y); },
     hit: (k, d, s, x, y) => x >= s[0].x - HIT && Math.abs(y - s[0].y) <= HIT,
   },
   vline: {
@@ -254,7 +266,7 @@ export const KINDS: Record<DrawKind, KindDef> = {
       if (!a2 || !b2 || !am || !bm) return;
       const ext = d.opts?.extend ?? "none";
       const [p1, q1] = extendSeg(s[0], s[1], ext, k.W), [p2, q2] = extendSeg(a2, b2, ext, k.W), [pm, qm] = extendSeg(am, bm, ext, k.W);
-      if (d.opts?.fill !== false) fillPoly(ctx, d.style.color, [p1, q1, q2, p2], sel ? 0.1 : 0.07);
+      if (d.opts?.fill !== false) fillShape(ctx, d, [p1, q1, q2, p2], sel ? 0.1 : 0.07);
       line(ctx, d.style, p1.x, p1.y, q1.x, q1.y);
       line(ctx, d.style, p2.x, p2.y, q2.x, q2.y);
       line(ctx, { ...d.style, dash: true, width: 1 }, pm.x, pm.y, qm.x, qm.y, 0.6);
@@ -283,7 +295,7 @@ export const KINDS: Record<DrawKind, KindDef> = {
       const P = (t: number, p: number) => scrOf(k, { t, p });
       const c0 = P(r.t0, r.p0), c1 = P(r.t1, r.p1), u0 = P(r.t0, r.p0 + dev), u1 = P(r.t1, r.p1 + dev), l0 = P(r.t0, r.p0 - dev), l1 = P(r.t1, r.p1 - dev);
       if (!c0 || !c1 || !u0 || !u1 || !l0 || !l1) return;
-      if (d.opts?.fill !== false) fillPoly(ctx, d.style.color, [u0, u1, l1, l0], sel ? 0.1 : 0.06);
+      if (d.opts?.fill !== false) fillShape(ctx, d, [u0, u1, l1, l0], sel ? 0.1 : 0.06);
       line(ctx, d.style, c0.x, c0.y, c1.x, c1.y);
       line(ctx, { ...d.style, width: 1 }, u0.x, u0.y, u1.x, u1.y, 0.7);
       line(ctx, { ...d.style, width: 1 }, l0.x, l0.y, l1.x, l1.y, 0.7);
@@ -307,7 +319,7 @@ export const KINDS: Record<DrawKind, KindDef> = {
     draw: (ctx, k, d, s, sel) => {
       if (s.length < 3) { if (s.length === 2) line(ctx, d.style, s[0].x, s[0].y, s[1].x, s[1].y); return; }
       const yc = s[2].y;
-      if (d.opts?.fill !== false) fillPoly(ctx, d.style.color, [s[0], s[1], { x: s[1].x, y: yc }, { x: s[0].x, y: yc }], sel ? 0.1 : 0.07);
+      if (d.opts?.fill !== false) fillShape(ctx, d, [s[0], s[1], { x: s[1].x, y: yc }, { x: s[0].x, y: yc }], sel ? 0.1 : 0.07);
       line(ctx, d.style, s[0].x, s[0].y, s[1].x, s[1].y);
       line(ctx, d.style, s[0].x, yc, s[1].x, yc);
     },
@@ -320,7 +332,7 @@ export const KINDS: Record<DrawKind, KindDef> = {
     draw: (ctx, k, d, s, sel) => {
       if (s.length >= 2) line(ctx, d.style, s[0].x, s[0].y, s[1].x, s[1].y);
       if (s.length >= 4) {
-        if (d.opts?.fill !== false) fillPoly(ctx, d.style.color, [s[0], s[1], s[3], s[2]], sel ? 0.1 : 0.07);
+        if (d.opts?.fill !== false) fillShape(ctx, d, [s[0], s[1], s[3], s[2]], sel ? 0.1 : 0.07);
         line(ctx, d.style, s[2].x, s[2].y, s[3].x, s[3].y);
       } else if (s.length === 3) dot(ctx, s[2], d.style.color);
     },
@@ -334,7 +346,7 @@ export const KINDS: Record<DrawKind, KindDef> = {
       const m = { x: (b.x + c.x) / 2, y: (b.y + c.y) / 2 };
       const dir = { x: m.x - a.x, y: m.y - a.y };
       const fb = far(b, { x: b.x + dir.x, y: b.y + dir.y }, k.W), fc = far(c, { x: c.x + dir.x, y: c.y + dir.y }, k.W), fm = far(a, m, k.W);
-      if (d.opts?.fill !== false) fillPoly(ctx, d.style.color, [b, fb, fc, c], sel ? 0.08 : 0.05);
+      if (d.opts?.fill !== false) fillShape(ctx, d, [b, fb, fc, c], sel ? 0.08 : 0.05);
       line(ctx, d.style, a.x, a.y, fm.x, fm.y);
       line(ctx, d.style, b.x, b.y, fb.x, fb.y);
       line(ctx, d.style, c.x, c.y, fc.x, fc.y);
@@ -373,7 +385,7 @@ export const KINDS: Record<DrawKind, KindDef> = {
       if (s.length < 3) return;
       const [a, b, c] = d.pts;
       const x0 = s[2].x, x1 = s[2].x + Math.max(80, Math.abs(s[1].x - s[0].x));
-      fibLines(ctx, k, d, onLevels(d, FIBEXT_DEFAULT).map((l) => ({ v: l.v, price: c.p + (b.p - a.p) * l.v })), x0, x1, false);
+      fibLines(ctx, k, d, onLevels(d, FIBEXT_DEFAULT).map((l) => ({ v: l.v, c: l.c, price: c.p + (b.p - a.p) * l.v })), x0, x1, false);
     },
     hit: (k, d, s, x, y) => {
       if (distToPoly(x, y, s) <= HIT) return true;
@@ -531,18 +543,31 @@ export const KINDS: Record<DrawKind, KindDef> = {
   long: posKind(true),
   short: posKind(false),
   avwap: {
-    label: "Anchored VWAP", points: 1, colors: true, widths: true, style: () => st(AMBER, 1.5), opts: () => ({ bands: false }),
+    label: "Anchored VWAP", points: 1, colors: true, widths: true, style: () => st(AMBER, 1.5), opts: () => ({ src: "hlc3", avBands: AV_BANDS(), bandFill: true }),
     draw: (ctx, k, d, s) => {
+      const o = d.opts ?? {};
       const ser = avwapSeries(k, d);
       const pts = ser.map((r) => scrOf(k, { t: r.t, p: r.v })).filter(Boolean) as Scr[];
-      if (d.opts?.bands) for (const m of [1, -1, 2, -2]) {
-        const b = ser.map((r) => scrOf(k, { t: r.t, p: r.v + m * r.sd })).filter(Boolean) as Scr[];
-        poly(ctx, { ...d.style, width: 1, dash: true }, b, false, Math.abs(m) === 1 ? 0.45 : 0.25);
-      }
-      poly(ctx, d.style, pts);
+      const bands = avBands(o);
+      bands.forEach((b, bi) => {
+        if (!b.on) return;
+        const up = ser.map((r) => scrOf(k, { t: r.t, p: r.v + b.m * r.sd })).filter(Boolean) as Scr[];
+        const dn = ser.map((r) => scrOf(k, { t: r.t, p: r.v - b.m * r.sd })).filter(Boolean) as Scr[];
+        if (o.bandFill && bi === bands.findIndex((x) => x.on) && up.length > 1) fillPoly(ctx, d.style.color, [...up, ...[...dn].reverse()], o.fillAlpha ?? 0.06);
+        const a = bi === 0 ? 0.5 : bi === 1 ? 0.32 : 0.22;
+        poly(ctx, { ...d.style, width: 1, dash: true }, up, false, a);
+        poly(ctx, { ...d.style, width: 1, dash: true }, dn, false, a);
+      });
+      if (o.byDir && pts.length > 1) {
+        // Rising / falling colours, segment by segment.
+        for (let i = 1; i < pts.length; i++) {
+          const rising = ser[i].v >= ser[i - 1].v;
+          line(ctx, { ...d.style, color: rising ? o.upColor ?? GREEN : o.downColor ?? RED }, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y);
+        }
+      } else poly(ctx, d.style, pts);
       dot(ctx, pts[0] ?? s[0], d.style.color, 3.5); // the anchor sits where the VWAP starts, not where the click was
       const last = ser[ser.length - 1], lp = pts[pts.length - 1];
-      if (last && lp) tagFit(ctx, k.W, `AVWAP ${k.fmt(last.v)}`, lp.x + 8, lp.x - 8, lp.y - (lp.x + 90 > k.W ? 14 : 0), d.style.color);
+      if (last && lp) tagFit(ctx, k.W, `AVWAP ${k.fmt(last.v)}`, lp.x + 8, lp.x - 8, lp.y - (lp.x + 90 > k.W ? 14 : 0), solid(d.style.color));
     },
     hit: (k, d, s, x, y) => {
       const pts = avwapSeries(k, d).map((r) => scrOf(k, { t: r.t, p: r.v })).filter(Boolean) as Scr[];
@@ -551,7 +576,7 @@ export const KINDS: Record<DrawKind, KindDef> = {
     },
   },
   frvp: {
-    label: "Fixed range volume profile", points: 2, colors: true, opts: () => ({ rows: 48, widthPct: 35, box: true, extendPoc: false }),
+    label: "Fixed range volume profile", points: 2, colors: true, opts: FRVP_DEFAULT,
     draw: (ctx, k, d, s, sel) => drawFrvp(ctx, k, d, s, sel),
     hit: (k, d, s, x, y) => {
       const prof = frvpProfile(k, d);
@@ -650,16 +675,23 @@ export const KINDS: Record<DrawKind, KindDef> = {
     label: "Rectangle", points: 2, colors: true, widths: true, style: () => st(BLUE, 1), opts: () => ({ fill: true }),
     draw: (ctx, k, d, s, sel) => {
       if (s.length < 2) return;
-      const [a, b] = s;
-      const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
-      if (d.opts?.fill !== false) { ctx.fillStyle = rgba(d.style.color, sel ? 0.16 : 0.11); ctx.fillRect(x0, y0, w, h); }
-      ctx.strokeStyle = rgba(d.style.color, 0.85);
-      ctx.lineWidth = d.style.width;
-      ctx.setLineDash(d.style.dash ? [6, 4] : []);
-      ctx.strokeRect(x0 + 0.5, y0 + 0.5, w, h);
-      ctx.setLineDash([]);
+      const o = d.opts ?? {};
+      let x0 = Math.min(s[0].x, s[1].x), x1 = Math.max(s[0].x, s[1].x);
+      const y0 = Math.min(s[0].y, s[1].y), y1 = Math.max(s[0].y, s[1].y);
+      if (o.extend === "left" || o.extend === "both") x0 = 0;
+      if (o.extend === "right" || o.extend === "both") x1 = k.W;
+      if (o.fill !== false) { ctx.fillStyle = shapeFill(d, sel); ctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
+      stroke(ctx, d, () => ctx.strokeRect(x0 + 0.5, y0 + 0.5, x1 - x0, y1 - y0));
+      if (o.midLine) line(ctx, { ...d.style, dash: true, width: 1 }, x0, (y0 + y1) / 2, x1, (y0 + y1) / 2, 0.6);
+      boxText(ctx, d, { x0, x1, y0, y1 });
     },
-    hit: (k, d, s, x, y) => (d.opts?.fill !== false ? inBox(x, y, s[0], s[1]) : distToPoly(x, y, [s[0], { x: s[1].x, y: s[0].y }, s[1], { x: s[0].x, y: s[1].y }], true) <= HIT),
+    hit: (k, d, s, x, y) => {
+      const o = d.opts ?? {};
+      const a = { ...s[0] }, b = { ...s[1] };
+      if (o.extend === "left" || o.extend === "both") { if (a.x < b.x) a.x = 0; else b.x = 0; }
+      if (o.extend === "right" || o.extend === "both") { if (a.x > b.x) a.x = k.W; else b.x = k.W; }
+      return o.fill !== false ? inBox(x, y, a, b) : distToPoly(x, y, [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }], true) <= HIT;
+    },
   },
   ellipse: {
     label: "Ellipse", points: 2, colors: true, widths: true, style: () => st(BLUE, 1), opts: () => ({ fill: true }),
@@ -668,12 +700,9 @@ export const KINDS: Record<DrawKind, KindDef> = {
       const cx = (s[0].x + s[1].x) / 2, cy = (s[0].y + s[1].y) / 2, rx = Math.abs(s[1].x - s[0].x) / 2, ry = Math.abs(s[1].y - s[0].y) / 2;
       ctx.beginPath();
       ctx.ellipse(cx, cy, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI * 2);
-      if (d.opts?.fill !== false) { ctx.fillStyle = rgba(d.style.color, sel ? 0.16 : 0.11); ctx.fill(); }
-      ctx.strokeStyle = rgba(d.style.color, 0.85);
-      ctx.lineWidth = d.style.width;
-      ctx.setLineDash(d.style.dash ? [6, 4] : []);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      if (d.opts?.fill !== false) { ctx.fillStyle = shapeFill(d, sel); ctx.fill(); }
+      stroke(ctx, d, () => ctx.stroke());
+      boxText(ctx, d, { x0: cx - rx, x1: cx + rx, y0: cy - ry, y1: cy + ry });
     },
     hit: (k, d, s, x, y) => {
       const cx = (s[0].x + s[1].x) / 2, cy = (s[0].y + s[1].y) / 2, rx = Math.max(1, Math.abs(s[1].x - s[0].x) / 2), ry = Math.max(1, Math.abs(s[1].y - s[0].y) / 2);
@@ -688,12 +717,9 @@ export const KINDS: Record<DrawKind, KindDef> = {
       const r = Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y);
       ctx.beginPath();
       ctx.arc(s[0].x, s[0].y, Math.max(1, r), 0, Math.PI * 2);
-      if (d.opts?.fill !== false) { ctx.fillStyle = rgba(d.style.color, sel ? 0.16 : 0.11); ctx.fill(); }
-      ctx.strokeStyle = rgba(d.style.color, 0.85);
-      ctx.lineWidth = d.style.width;
-      ctx.setLineDash(d.style.dash ? [6, 4] : []);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      if (d.opts?.fill !== false) { ctx.fillStyle = shapeFill(d, sel); ctx.fill(); }
+      stroke(ctx, d, () => ctx.stroke());
+      boxText(ctx, d, { x0: s[0].x - r, x1: s[0].x + r, y0: s[0].y - r, y1: s[0].y + r });
     },
     hit: (k, d, s, x, y) => {
       const r = Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y), dd = Math.hypot(x - s[0].x, y - s[0].y);
@@ -703,8 +729,9 @@ export const KINDS: Record<DrawKind, KindDef> = {
   triangle: {
     label: "Triangle", points: 3, colors: true, widths: true, style: () => st(BLUE, 1), opts: () => ({ fill: true }),
     draw: (ctx, k, d, s, sel) => {
-      if (s.length === 3 && d.opts?.fill !== false) fillPoly(ctx, d.style.color, s, sel ? 0.16 : 0.11);
+      if (s.length === 3 && d.opts?.fill !== false) { ctx.fillStyle = shapeFill(d, sel); ctx.beginPath(); ctx.moveTo(s[0].x, s[0].y); ctx.lineTo(s[1].x, s[1].y); ctx.lineTo(s[2].x, s[2].y); ctx.closePath(); ctx.fill(); }
       poly(ctx, d.style, s, s.length === 3, 0.85);
+      if (s.length === 3) { const xs = s.map((q) => q.x), ys = s.map((q) => q.y); boxText(ctx, d, { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }); }
     },
     hit: (k, d, s, x, y) => distToPoly(x, y, s, true) <= HIT || (d.opts?.fill !== false && inPoly(x, y, s)),
   },
@@ -720,11 +747,7 @@ export const KINDS: Record<DrawKind, KindDef> = {
     draw: (ctx, k, d, s) => { if (s.length === 2) fillPoly(ctx, d.style.color, fatArrow(s[0], s[1]), 0.9); },
     hit: (k, d, s, x, y) => inPoly(x, y, fatArrow(s[0], s[1])),
   },
-  arrow: {
-    label: "Arrow", points: 2, colors: true, widths: true,
-    draw: (ctx, k, d, s) => { if (s.length < 2) return; line(ctx, d.style, s[0].x, s[0].y, s[1].x, s[1].y); arrowHead(ctx, s[0], s[1], d.style.color, 8 + d.style.width * 2.5); },
-    hit: (k, d, s, x, y) => distToSeg(x, y, s[0].x, s[0].y, s[1].x, s[1].y) <= HIT,
-  },
+  arrow: lineKind("Arrow", "none", undefined, true),
   markleft: markKind("Arrow mark left", "left", WHITE),
   markright: markKind("Arrow mark right", "right", WHITE),
   markup: markKind("Arrow mark up", "up", GREEN),
@@ -821,6 +844,111 @@ export const KINDS: Record<DrawKind, KindDef> = {
   },
 };
 
+// ── generic style helpers (fill colour, stroke, text on drawings) ──
+/** Fill: the custom fill colour (with its own opacity) or a faint wash of the line colour. */
+function shapeFill(d: Drawing, sel: boolean) {
+  const f = d.opts?.fillColor;
+  return f ? rgba(f, sel ? 1.15 : 1) : rgba(d.style.color, sel ? 0.16 : 0.11);
+}
+function fillShape(ctx: C, d: Drawing, pts: Scr[], a: number) {
+  const f = d.opts?.fillColor;
+  if (f) { ctx.fillStyle = rgba(f, 1); ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y); ctx.closePath(); ctx.fill(); }
+  else fillPoly(ctx, d.style.color, pts, a);
+}
+function stroke(ctx: C, d: Drawing, path: () => void) {
+  ctx.strokeStyle = rgba(d.style.color, 0.85);
+  ctx.lineWidth = d.style.width;
+  ctx.setLineDash(dashArray(d.style));
+  path();
+  ctx.setLineDash([]);
+}
+function textOpts(d: Drawing) {
+  const o = d.opts ?? {};
+  return { color: o.textColor ?? solid(d.style.color === "#EDEDEF" ? "#EDEDEF" : d.style.color), px: o.textPx ?? 13, bold: o.bold, italic: o.italic };
+}
+/** Text inside a box (rectangle, ellipse, circle, triangle). */
+function boxText(ctx: C, d: Drawing, box: { x0: number; x1: number; y0: number; y1: number }) {
+  if (!d.text) return;
+  const o = d.opts ?? {};
+  textBlock(ctx, d.text, box, { ...textOpts(d), h: o.textH ?? "center", v: o.textV ?? "middle" });
+}
+/** Text along a horizontal line: left / centre / right, above / on / below. */
+function hText(ctx: C, k: Kit, d: Drawing, x0: number, x1: number, y: number) {
+  if (!d.text) return;
+  const o = d.opts ?? {};
+  const v = o.textV ?? "top";
+  const t = textOpts(d);
+  const lh = t.px * 1.3 * d.text.split("\n").length;
+  const yy = v === "top" ? y - 4 - lh : v === "bottom" ? y + 4 : y - lh / 2;
+  textBlock(ctx, d.text, { x0: x0 + 4, x1: x1 - 4, y0: yy, y1: yy + lh }, { ...t, h: o.textH ?? "right", v: "middle" });
+}
+const STAT_ORDER = ["change", "pct", "bars", "time", "angle"] as const;
+function lineStats(k: Kit, d: Drawing, s: Scr[], keys: readonly string[]): string {
+  if (!keys.length) return "";
+  const [a, b] = d.pts;
+  const dp = b.p - a.p;
+  const la = k.logical(a.t), lb = k.logical(b.t);
+  const parts: string[] = [];
+  for (const key of STAT_ORDER) {
+    if (!keys.includes(key)) continue;
+    if (key === "change") parts.push(`${dp >= 0 ? "+" : "−"}${k.fmt(Math.abs(dp))}`);
+    if (key === "pct") parts.push(signedPct((dp / a.p) * 100));
+    if (key === "bars") parts.push(`${la != null && lb != null ? Math.round(Math.abs(lb - la)) : 0} bars`);
+    if (key === "time") parts.push(fmtSpan(b.t - a.t));
+    if (key === "angle") parts.push(`${((Math.atan2(-(s[1].y - s[0].y), s[1].x - s[0].x) * 180) / Math.PI).toFixed(1)}°`);
+  }
+  return parts.join("  ·  ");
+}
+/** Trend line family: extend, arrows, middle point, price labels, stats and text, like OpenMarket's trend line. */
+function lineKind(label: string, ext: "none" | "right" | "both", stats?: string[], arrowEnd = false): KindDef {
+  const defaults = (): DrawOpts => ({ extend: ext, ...(stats ? { stats: stats as DrawOpts["stats"], statsAlways: true } : {}), ...(arrowEnd ? { arrowEnd: true } : {}) });
+  const seg = (k: Kit, d: Drawing, s: Scr[]) => extendSeg(s[0], s[1], d.opts?.extend ?? ext, k.W);
+  return {
+    label, points: 2, colors: true, widths: true,
+    opts: defaults,
+    draw: (ctx, k, d, s, sel) => {
+      if (s.length < 2) return;
+      const o: DrawOpts = { ...defaults(), ...(d.opts ?? {}) }; // drawings saved before these options existed
+      const [p, q] = seg(k, d, s);
+      line(ctx, d.style, p.x, p.y, q.x, q.y);
+      const head = 8 + d.style.width * 2.5;
+      if (o.arrowEnd) arrowHead(ctx, s[0], s[1], d.style.color, head);
+      if (o.arrowStart) arrowHead(ctx, s[1], s[0], d.style.color, head);
+      if (o.midPoint) dot(ctx, { x: (s[0].x + s[1].x) / 2, y: (s[0].y + s[1].y) / 2 }, d.style.color, 3.5);
+      if (o.priceLabels) {
+        const [l, r] = s[0].x <= s[1].x ? [0, 1] : [1, 0];
+        tag(ctx, k.fmt(d.pts[l].p), s[l].x - 8, s[l].y, d.style.color === "#EDEDEF" ? undefined : solid(d.style.color), "right");
+        tagFit(ctx, k.W, k.fmt(d.pts[r].p), s[r].x + 8, s[r].x - 8, s[r].y, d.style.color === "#EDEDEF" ? undefined : solid(d.style.color));
+      }
+      const st_ = lineStats(k, d, s, o.stats ?? []);
+      if (st_ && (sel || o.statsAlways)) {
+        const pos = o.statsPos ?? "auto";
+        const at = pos === "left" ? s[0] : pos === "center" ? { x: (s[0].x + s[1].x) / 2, y: (s[0].y + s[1].y) / 2 } : s[1];
+        if (pos === "center") tag(ctx, st_, at.x, at.y - 16, "rgba(237,237,239,0.95)", "center");
+        else if (pos === "left") tag(ctx, st_, at.x - 8, at.y, "rgba(237,237,239,0.95)", "right");
+        else tagFit(ctx, k.W, st_, at.x + 8, at.x - 8, at.y + (o.priceLabels ? -20 : 0));
+      }
+      if (d.text) {
+        const t = textOpts(d);
+        const h = o.textH ?? "center", v = o.textV ?? "top";
+        const at = h === "left" ? s[0] : h === "right" ? s[1] : { x: (s[0].x + s[1].x) / 2, y: (s[0].y + s[1].y) / 2 };
+        let ang = Math.atan2(s[1].y - s[0].y, s[1].x - s[0].x);
+        if (ang > Math.PI / 2 || ang < -Math.PI / 2) ang += Math.PI; // keep text upright
+        ctx.save();
+        ctx.translate(at.x, at.y);
+        ctx.rotate(ang);
+        ctx.font = `${t.italic ? "italic " : ""}${t.bold ? 700 : 500} ${t.px}px ${FONT}`;
+        ctx.textAlign = h === "left" ? (s[1].x >= s[0].x ? "left" : "right") : h === "right" ? (s[1].x >= s[0].x ? "right" : "left") : "center";
+        ctx.textBaseline = v === "top" ? "bottom" : v === "bottom" ? "top" : "middle";
+        ctx.fillStyle = t.color;
+        ctx.fillText(d.text.replace(/\n/g, " "), 0, v === "top" ? -4 : v === "bottom" ? 4 : 0);
+        ctx.restore();
+      }
+    },
+    hit: (k, d, s, x, y) => { const [p, q] = seg(k, d, s); return distToSeg(x, y, p.x, p.y, q.x, q.y) <= HIT; },
+  };
+}
+
 // ── tool builders / painters used above ──────────────────────────
 function fibGeom(k: Kit, d: Drawing, s: Scr[]) {
   const o = d.opts ?? {};
@@ -830,7 +958,8 @@ function fibGeom(k: Kit, d: Drawing, s: Scr[]) {
   const ext = o.extend ?? "none";
   if (ext === "left" || ext === "both") x0 = 0;
   if (ext === "right" || ext === "both") x1 = k.W;
-  return { levels: onLevels(d, FIB_DEFAULT).map((l) => ({ v: l.v, price: p1 + (p0 - p1) * l.v })), x0, x1 };
+  const at = (v: number) => (o.logFib && p0 > 0 && p1 > 0 ? Math.exp(Math.log(p1) + (Math.log(p0) - Math.log(p1)) * v) : p1 + (p0 - p1) * v);
+  return { levels: onLevels(d, FIB_DEFAULT).map((l) => ({ v: l.v, c: l.c, price: at(l.v) })), x0, x1 };
 }
 function fibTimeXs(k: Kit, d: Drawing) {
   const la = k.logical(d.pts[0].t), lb = k.logical(d.pts[1].t);
@@ -920,76 +1049,206 @@ function posKind(up: boolean): KindDef {
     draw: (ctx, k, d, s, sel) => {
       const g = geom(s);
       const [E, T, S] = [d.pts[0].p, d.pts[1].p, d.pts[2].p];
+      const o = d.opts ?? {};
       const w = g.x1 - g.x0;
-      ctx.fillStyle = rgba(GREEN, sel ? 0.22 : 0.16);
+      const fa = o.posAlpha ?? 0.16;
+      ctx.fillStyle = rgba(GREEN, sel ? fa + 0.06 : fa);
       ctx.fillRect(g.x0, Math.min(g.yE, g.yT), w, Math.abs(g.yT - g.yE));
-      ctx.fillStyle = rgba(RED, sel ? 0.22 : 0.16);
+      ctx.fillStyle = rgba(RED, sel ? fa + 0.06 : fa);
       ctx.fillRect(g.x0, Math.min(g.yE, g.yS), w, Math.abs(g.yS - g.yE));
-      line(ctx, st(GREEN, 1), g.x0, g.yT, g.x1, g.yT, 0.7);
-      line(ctx, st(RED, 1), g.x0, g.yS, g.x1, g.yS, 0.7);
-      line(ctx, st(WHITE, 1.25), g.x0, g.yE, g.x1, g.yE, 0.9);
+      line(ctx, { ...st(GREEN, 1), line: d.style.line }, g.x0, g.yT, g.x1, g.yT, 0.7);
+      line(ctx, { ...st(RED, 1), line: d.style.line }, g.x0, g.yS, g.x1, g.yS, 0.7);
+      line(ctx, { ...st(WHITE, d.style.width || 1.25), line: d.style.line }, g.x0, g.yE, g.x1, g.yE, 0.9);
       const risk = Math.abs(E - S), reward = Math.abs(T - E), rr = risk > 0 ? reward / risk : 0;
       const pct = (p: number) => ((p - E) / E) * 100;
       const usd = (v: number) => `${v >= 0 ? "+" : "−"}$${Math.abs(v) >= 1000 ? Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 }) : Math.abs(v).toFixed(2)}`;
-      const o = d.opts ?? {};
-      const riskUsd = o.account && o.riskPct ? (o.account * o.riskPct) / 100 : null;
-      const qty = riskUsd != null && risk > 0 ? riskUsd / risk : null;
+      const qty = posQty(o, risk);
+      const show = new Set(o.posLabels ?? ["target", "stop", "qty", "rr"]);
       const cx = g.x0 + w / 2;
-      const mode = sel || w >= 150 ? "full" : w >= 34 ? "short" : "none";
+      const mode = sel || o.posAlways || w >= 150 ? "full" : w >= 34 ? "short" : "none";
       if (mode === "none") return;
-      const tL = mode === "short" ? signedPct(pct(T)) : `Target ${k.fmt(T)}  ${signedPct(pct(T))}${qty != null ? `  ${usd(qty * reward)}` : ""}`;
-      const sL = mode === "short" ? signedPct(pct(S)) : `Stop ${k.fmt(S)}  ${signedPct(pct(S))}${qty != null ? `  ${usd(-qty * risk)}` : ""}`;
-      pill(ctx, tL, cx, up ? g.yT - 14 : g.yT + 14, rgba(GREEN, 0.92));
-      pill(ctx, sL, cx, up ? g.yS + 14 : g.yS - 14, rgba(RED, 0.92));
-      if (mode === "short") { pill(ctx, `${rr.toFixed(1)}R`, cx, g.yE, "rgba(20,20,24,0.92)", WHITE); return; }
+      const pts = (p: number) => (show.has("points") ? `  ${k.fmt(Math.abs(p - E))}` : "");
+      const tL = mode === "short" ? signedPct(pct(T)) : `Target ${k.fmt(T)}  ${signedPct(pct(T))}${pts(T)}${qty != null ? `  ${usd(qty * reward)}` : ""}`;
+      const sL = mode === "short" ? signedPct(pct(S)) : `Stop ${k.fmt(S)}  ${signedPct(pct(S))}${pts(S)}${qty != null ? `  ${usd(-qty * risk)}` : ""}`;
+      if (show.has("target")) pill(ctx, tL, cx, up ? g.yT - 14 : g.yT + 14, rgba(GREEN, 0.92));
+      if (show.has("stop")) pill(ctx, sL, cx, up ? g.yS + 14 : g.yS - 14, rgba(RED, 0.92));
+      if (mode === "short") { if (show.has("rr")) pill(ctx, `${rr.toFixed(1)}R`, cx, g.yE, "rgba(20,20,24,0.92)", WHITE); return; }
       const last = k.candles[k.candles.length - 1];
-      let mid = `${up ? "Long" : "Short"} · R:R ${rr.toFixed(2)}`;
+      let mid = `${up ? "Long" : "Short"}${show.has("rr") ? ` · R:R ${rr.toFixed(2)}` : ""}`;
       if (last && last.t >= d.pts[0].t) mid += ` · Now ${signedPct(pct(last.c) * (up ? 1 : -1))}`;
       const above = g.yT < g.yE ? -1 : 1;
       const gap = Math.max(11, Math.min(13, Math.abs(g.yT - g.yE) / 2, Math.abs(g.yS - g.yE) / 2));
       pill(ctx, mid, cx, g.yE + above * gap, "rgba(20,20,24,0.92)", WHITE);
-      if (qty != null) {
-        const size = `Qty ${qty >= 100 ? qty.toFixed(0) : qty >= 1 ? qty.toFixed(2) : qty.toPrecision(3)} · $${(qty * E).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+      if (qty != null && show.has("qty")) {
+        const size = `Qty ${fmtQty(qty, o.qtyDp)} · $${(qty * E).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
         pill(ctx, size, cx, g.yE - above * gap, "rgba(20,20,24,0.92)", "#B8B8BE");
       }
     },
   };
 }
 
+/** Position size from the risk setting (% of account or fixed dollars), rounded down to the lot size. */
+export function posQty(o: DrawOpts, risk: number): number | null {
+  const riskUsd = o.riskIn === "usd" ? o.riskUsd ?? null : o.account && o.riskPct ? (o.account * o.riskPct) / 100 : null;
+  if (riskUsd == null || !(risk > 0)) return null;
+  let q = riskUsd / risk;
+  if (o.lot && o.lot > 0) q = Math.floor(q / o.lot + 1e-9) * o.lot;
+  return q;
+}
+export function fmtQty(q: number, dp?: number) {
+  if (dp != null && dp >= 0) return q.toFixed(dp);
+  return q >= 100 ? q.toFixed(0) : q >= 1 ? q.toFixed(2) : q.toPrecision(3);
+}
+
+export function FRVP_DEFAULT(): DrawOpts {
+  return {
+  rows: 48, rowsMode: "rows", va: 70, unit: "usd", display: "total", orient: "left", widthPct: 35, rangeCandle: "none",
+  showValues: false, valueText: "volume", decimals: -1, boundary: false, box: true, bg: true,
+  poc: { on: true, color: "#EDEDEF", label: true, naked: false },
+  vah: { on: true, color: "#9B9BA3", label: true, naked: false },
+  val: { on: true, color: "#9B9BA3", label: true, naked: false },
+  frvpStats: [],
+  };
+}
+function compact(v: number, dp: number) {
+  const a = Math.abs(v), sgn = v < 0 ? "−" : "";
+  const f = (x: number, suf: string) => `${sgn}${dp >= 0 ? x.toFixed(dp) : x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2)}${suf}`;
+  if (a >= 1e9) return f(a / 1e9, "B");
+  if (a >= 1e6) return f(a / 1e6, "M");
+  if (a >= 1e3) return f(a / 1e3, "K");
+  return f(a, "");
+}
+/** x where a level drawn from the range's end is first traded through again (naked = untouched until then). */
+function nakedEnd(k: Kit, iFrom: number, price: number) {
+  const c = k.candles;
+  for (let i = iFrom + 1; i < c.length; i++) if (c[i].l <= price && c[i].h >= price) return k.x(c[i].t) ?? k.W;
+  return k.W;
+}
+
 function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean) {
   if (s.length < 2) return;
-  const o = d.opts ?? {};
+  const o: DrawOpts = { ...FRVP_DEFAULT(), ...(d.opts ?? {}) };
   const prof = frvpProfile(k, d);
   const x0 = Math.min(s[0].x, s[1].x), x1 = Math.max(s[0].x, s[1].x);
   if (!prof) { line(ctx, { ...d.style, dash: true }, x0, s[0].y, x1, s[0].y, 0.6); return; }
   const yHi = k.y(prof.bins[prof.bins.length - 1].hi), yLo = k.y(prof.bins[0].lo);
   if (yHi == null || yLo == null) return;
-  if (o.box !== false || sel) {
-    ctx.fillStyle = rgba(d.style.color, 0.03);
-    ctx.fillRect(x0, yHi, x1 - x0, yLo - yHi);
-    ctx.strokeStyle = rgba(d.style.color, sel ? 0.5 : 0.22);
-    ctx.lineWidth = 1;
-    ctx.setLineDash([4, 4]);
+  const r = barRange(k, d.pts[0].t, d.pts[1].t);
+
+  // Range: boundary lines, background, border.
+  if (o.boundary) { line(ctx, { color: d.style.color, width: 1, dash: true }, x0, 0, x0, k.H, 0.35); line(ctx, { color: d.style.color, width: 1, dash: true }, x1, 0, x1, k.H, 0.35); }
+  if (o.bg !== false) { ctx.fillStyle = o.bgColor ? rgba(o.bgColor, 1) : rgba(d.style.color, 0.03); ctx.fillRect(x0, yHi, x1 - x0, yLo - yHi); }
+  const border = o.border ?? { on: o.box !== false, color: d.style.color, line: "dashed" as const, width: 1 };
+  if (border.on || sel) {
+    ctx.strokeStyle = o.border ? rgba(border.color, sel ? 1 : 0.9) : rgba(d.style.color, sel ? 0.5 : 0.22);
+    ctx.lineWidth = border.width;
+    ctx.setLineDash(dashArray({ dash: false, line: border.line }));
     ctx.strokeRect(x0 + 0.5, yHi + 0.5, x1 - x0, yLo - yHi);
     ctx.setLineDash([]);
   }
-  let maxV = 1;
-  for (const b of prof.bins) if (b.vol > maxV) maxV = b.vol;
+
+  // Rows.
+  const buyC = o.buyColor ?? GREEN, sellC = o.sellColor ?? RED;
   const maxW = Math.max(30, ((x1 - x0) * (o.widthPct ?? 35)) / 100);
-  for (const b of prof.bins) {
+  const right = o.orient === "right";
+  const base = right ? x1 : x0, dir = right ? -1 : 1;
+  const rect = (from: number, w: number, top: number, h: number) => ctx.fillRect(dir > 0 ? base + from : base - from - w, top, w, h);
+  let maxV = 1, maxD = 1, maxSide = 1;
+  for (const b of prof.bins) { maxV = Math.max(maxV, b.vol); maxD = Math.max(maxD, Math.abs(b.buy - b.sell)); maxSide = Math.max(maxSide, b.buy, b.sell); }
+  const pocBin = prof.bins.findIndex((b) => prof.poc >= b.lo && prof.poc <= b.hi);
+  const outline: Scr[] = [];
+  const disp = o.display ?? "total";
+  prof.bins.forEach((b, bi) => {
     const ya = k.y(b.hi), yb = k.y(b.lo);
-    if (ya == null || yb == null) continue;
-    const top = Math.min(ya, yb), h = Math.max(1, Math.abs(yb - ya) - (Math.abs(yb - ya) > 3 ? 1 : 0));
-    const bw = (b.vol / maxV) * maxW;
-    if (bw < 0.5) continue;
+    if (ya == null || yb == null) return;
+    const top = Math.min(ya, yb), rh = Math.abs(yb - ya), h = Math.max(1, rh - (rh > 3 ? 1 : 0));
     const midP = (b.lo + b.hi) / 2;
-    const a = prof.poc >= b.lo && prof.poc <= b.hi ? 0.62 : midP >= prof.val && midP <= prof.vah ? 0.36 : 0.15;
-    const wb = b.vol > 0 ? bw * (b.buy / b.vol) : 0;
-    ctx.fillStyle = `rgba(31,184,128,${a})`; ctx.fillRect(x0, top, wb, h);
-    ctx.fillStyle = `rgba(239,68,68,${a})`; ctx.fillRect(x0 + wb, top, bw - wb, h);
+    const inVa = midP >= prof.val && midP <= prof.vah;
+    const a = bi === pocBin ? 0.62 : inVa ? 0.36 : 0.15;
+    // Custom outside-VA colours replace the faded default.
+    const bc = !inVa && o.buyOut ? rgba(o.buyOut, 1) : rgba(buyC, a), sc = !inVa && o.sellOut ? rgba(o.sellOut, 1) : rgba(sellC, a);
+    const delta = b.buy - b.sell;
+    if (disp === "total") {
+      const bw = (b.vol / maxV) * maxW, wb = b.vol > 0 ? bw * (b.buy / b.vol) : 0;
+      if (bw >= 0.5) { ctx.fillStyle = bc; rect(0, wb, top, h); ctx.fillStyle = sc; rect(wb, bw - wb, top, h); }
+    } else if (disp === "delta") {
+      const bw = (Math.abs(delta) / maxD) * maxW;
+      ctx.fillStyle = delta >= 0 ? bc : sc; rect(0, bw, top, h);
+    } else if (disp === "outline") {
+      const bw = (b.vol / maxV) * maxW;
+      outline.push({ x: base + dir * bw, y: top }, { x: base + dir * bw, y: top + rh });
+    } else if (disp === "cluster") {
+      ctx.fillStyle = rgba(d.style.color, 0.05 + 0.55 * (b.vol / maxV)); rect(0, maxW, top, h);
+    } else if (disp === "deltacluster") {
+      ctx.fillStyle = rgba(delta >= 0 ? buyC : sellC, 0.05 + 0.6 * (Math.abs(delta) / maxD)); rect(0, maxW, top, h);
+    } else if (disp === "ladder") {
+      const half = maxW / 2;
+      ctx.fillStyle = sc; rect(half - (b.sell / maxSide) * half, (b.sell / maxSide) * half, top, h);
+      ctx.fillStyle = bc; rect(half, (b.buy / maxSide) * half, top, h);
+    }
+    if (o.showValues && rh >= 9 && disp !== "none") {
+      const usdK = o.unit === "coin" ? 1 : midP;
+      const dp = o.decimals ?? -1;
+      const vt = o.valueText ?? "volume";
+      const lbl = vt === "bidask" ? `${compact(b.sell * usdK, dp)} x ${compact(b.buy * usdK, dp)}`
+        : vt === "delta" ? `${delta >= 0 ? "+" : ""}${compact(delta * usdK, dp)}`
+        : vt === "pcttotal" ? `${((b.vol / Math.max(1e-12, prof.total)) * 100).toFixed(dp >= 0 ? dp : 1)}%`
+        : vt === "pctpoc" ? `${((b.vol / maxV) * 100).toFixed(dp >= 0 ? dp : 0)}%`
+        : compact(b.vol * usdK, dp);
+      const px = Math.min(11, Math.max(8, rh - 2));
+      const end = disp === "total" || disp === "outline" ? (b.vol / maxV) * maxW : disp === "delta" ? (Math.abs(delta) / maxD) * maxW : maxW;
+      text(ctx, lbl, base + dir * (end + 3), top + rh / 2, "rgba(220,220,226,0.85)", right ? "right" : "left", px, 500);
+    }
+  });
+  if (outline.length > 1) poly(ctx, { color: d.style.color, width: 1.25, dash: false }, outline, false, 0.9);
+
+  // Range candle (open / high / low / close of the whole range).
+  if (o.rangeCandle && o.rangeCandle !== "none" && r) {
+    const c = k.candles.slice(r.i0, r.i1 + 1);
+    const O = c[0].o, Cl = c[c.length - 1].c, Hh = Math.max(...c.map((q) => q.h)), Ll = Math.min(...c.map((q) => q.l));
+    const yo = k.y(O), yc = k.y(Cl), yh = k.y(Hh), yl = k.y(Ll);
+    if (yo != null && yc != null && yh != null && yl != null) {
+      const cx = right ? x0 + 10 : x1 - 10, col = Cl >= O ? buyC : sellC;
+      if (o.rangeCandle !== "oc") line(ctx, { color: col, width: 1, dash: false }, cx, yh, cx, yl);
+      ctx.fillStyle = rgba(col, 0.9); ctx.strokeStyle = rgba(col, 1); ctx.lineWidth = 1;
+      const bt = Math.min(yo, yc), bh = Math.max(1, Math.abs(yc - yo));
+      if (o.rangeCandle === "hollow") { ctx.fillStyle = "#0B0B0D"; ctx.fillRect(cx - 4, bt, 8, bh); ctx.strokeRect(cx - 4 + 0.5, bt + 0.5, 7, bh); }
+      else ctx.fillRect(cx - 4, bt, 8, bh);
+    }
   }
-  const yPoc = k.y(prof.poc), yVah = k.y(prof.vah), yVal = k.y(prof.val);
-  if (yPoc != null) { line(ctx, { color: d.style.color, width: 1.25, dash: false }, x0, yPoc, o.extendPoc ? k.W : x1, yPoc, 0.9); tagFit(ctx, k.W, `POC ${k.fmt(prof.poc)}`, x1 + 3, x1 - 3, yPoc); }
-  if (yVah != null) { line(ctx, { color: d.style.color, width: 1, dash: true }, x0, yVah, x1, yVah, 0.5); tagFit(ctx, k.W, `VAH ${k.fmt(prof.vah)}`, x1 + 3, x1 - 3, yVah, "rgba(200,200,206,0.85)"); }
-  if (yVal != null) { line(ctx, { color: d.style.color, width: 1, dash: true }, x0, yVal, x1, yVal, 0.5); tagFit(ctx, k.W, `VAL ${k.fmt(prof.val)}`, x1 + 3, x1 - 3, yVal, "rgba(200,200,206,0.85)"); }
+
+  // POC / VAH / VAL.
+  const lvl = (ls: LevelStyle | undefined, price: number, name: string, dash: boolean, fallback: { color: string }) => {
+    const L = ls ?? { on: true, color: fallback.color, label: true, naked: false };
+    if (!L.on) return;
+    const y = k.y(price);
+    if (y == null) return;
+    const xe = L.naked || (name === "POC" && o.extendPoc) ? (r ? nakedEnd(k, r.i1, price) : k.W) : x1;
+    line(ctx, { color: L.color, width: name === "POC" ? 1.25 : 1, dash }, x0, y, xe, y, name === "POC" ? 0.9 : 0.6);
+    if (L.label) tagFit(ctx, k.W, `${name} ${k.fmt(price)}`, x1 + 3, x1 - 3, y, name === "POC" ? undefined : "rgba(200,200,206,0.85)");
+  };
+  lvl(o.poc, prof.poc, "POC", false, { color: d.style.color });
+  lvl(o.vah, prof.vah, "VAH", true, { color: d.style.color });
+  lvl(o.val, prof.val, "VAL", true, { color: d.style.color });
+
+  // Profile stats under the range.
+  const want = o.frvpStats ?? [];
+  if (want.length && r) {
+    const c = k.candles.slice(r.i0, r.i1 + 1);
+    const buy = prof.bins.reduce((a, b) => a + b.buy, 0), sell = prof.bins.reduce((a, b) => a + b.sell, 0);
+    const usdK = o.unit === "coin" ? 1 : (prof.poc || 1);
+    const abovePoc = prof.bins.filter((b) => b.lo >= prof.poc).reduce((a, b) => a + b.vol, 0), belowPoc = prof.bins.filter((b) => b.hi <= prof.poc).reduce((a, b) => a + b.vol, 0);
+    let pv = 0, vv = 0; for (const q of c) { pv += ((q.h + q.l + q.c) / 3) * q.v; vv += q.v; }
+    const hi = Math.max(...c.map((q) => q.h)), lo = Math.min(...c.map((q) => q.l)), chg = ((c[c.length - 1].c - c[0].o) / c[0].o) * 100;
+    const date = (t: number) => new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+    const all: Record<FrvpStat, string> = {
+      total: `Total ${compact(prof.total * usdK, -1)}`, delta: `Delta ${buy - sell >= 0 ? "+" : ""}${compact((buy - sell) * usdK, -1)}`,
+      poc: `POC ${k.fmt(prof.poc)}`, vah: `VAH ${k.fmt(prof.vah)}`, val: `VAL ${k.fmt(prof.val)}`, vwap: `VWAP ${vv > 0 ? k.fmt(pv / vv) : "—"}`,
+      abovepoc: `Above POC ${Math.round((abovePoc / Math.max(1e-12, prof.total)) * 100)}%`, belowpoc: `Below POC ${Math.round((belowPoc / Math.max(1e-12, prof.total)) * 100)}%`,
+      change: `Change ${signedPct(chg)}`, high: `High ${k.fmt(hi)}`, low: `Low ${k.fmt(lo)}`, from: `From ${date(c[0].t)}`, to: `To ${date(c[c.length - 1].t)}`,
+    };
+    const order: FrvpStat[] = ["total", "delta", "poc", "vah", "val", "vwap", "abovepoc", "belowpoc", "change", "high", "low", "from", "to"];
+    let yy = yLo + 14;
+    for (const key of order) if (want.includes(key)) { tag(ctx, all[key], x0, yy); yy += 19; }
+  }
 }
