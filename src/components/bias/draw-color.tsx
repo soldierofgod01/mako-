@@ -40,11 +40,11 @@ export function joinColor(hex: string, a: number) {
 }
 
 /** Square swatch that opens the picker. Checkerboard shows through transparent colours. */
-export function ColorSwatch({ value, onChange, size = 22, title = "Colour", alpha = true }: { value: string; onChange: (c: string) => void; size?: number; title?: string; alpha?: boolean }) {
+export function ColorSwatch({ value, onChange, size = 22, title = "Colour", alpha = true, withHex = false }: { value: string; onChange: (c: string) => void; size?: number; title?: string; alpha?: boolean; withHex?: boolean }) {
   const [open, setOpen] = useState<{ x: number; y: number } | null>(null);
   const ref = useRef<HTMLButtonElement>(null);
   return (
-    <>
+    <span className="inline-flex items-center gap-2">
       <button
         ref={ref}
         title={title}
@@ -58,8 +58,14 @@ export function ColorSwatch({ value, onChange, size = 22, title = "Colour", alph
       >
         <span className="absolute inset-0" style={{ background: value }} />
       </button>
+      {withHex && (
+        <button onClick={() => ref.current?.click()} className="flex items-center gap-1.5 text-[12.5px] ds-num">
+          <span className="font-semibold text-white">{splitColor(value).hex.slice(1)}</span>
+          <span className="text-[#8E8E96]">{Math.round(splitColor(value).a * 100)}%</span>
+        </button>
+      )}
       {open && createPortal(<ColorPicker value={value} onChange={onChange} at={open} onClose={() => setOpen(null)} alpha={alpha} anchor={ref} />, document.body)}
-    </>
+    </span>
   );
 }
 
@@ -96,7 +102,7 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
     <div
       ref={root}
       onMouseDown={(e) => e.stopPropagation()}
-      className="fixed z-[80] w-[240px] rounded-xl border border-border-strong bg-elevated shadow-2xl p-2.5 select-none"
+      className="fixed z-[80] w-[240px] rounded-xl border border-white/[0.1] bg-[#1A1A1E] shadow-2xl p-2.5 select-none"
       style={{ left: at.x, top: at.y }}
     >
       <div
@@ -124,8 +130,8 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
         </div>
       )}
       <div className="mt-2.5 flex items-center gap-1.5">
-        <div className="flex-1 h-7 px-2 flex items-center gap-1 rounded-md bg-panel border border-border">
-          <span className="text-[11.5px] text-txt-dim">#</span>
+        <div className="flex-1 h-7 px-2 flex items-center gap-1 rounded-md bg-white/[0.04] border border-white/[0.1]">
+          <span className="text-[11.5px] text-[#8E8E96]">#</span>
           <input
             value={hexTxt}
             onChange={(e) => {
@@ -138,18 +144,18 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
           />
         </div>
         {alpha && (
-          <div className="w-[62px] h-7 px-2 flex items-center gap-1 rounded-md bg-panel border border-border">
+          <div className="w-[62px] h-7 px-2 flex items-center gap-1 rounded-md bg-white/[0.04] border border-white/[0.1]">
             <input
               value={Math.round(a * 100)}
               onChange={(e) => { const v = Math.min(100, Math.max(0, parseInt(e.target.value || "0", 10))) / 100; setA(v); emit(hsv, v); }}
               onKeyDown={(e) => e.stopPropagation()}
               className="w-full bg-transparent outline-none text-[12px] ds-num text-txt-primary text-right"
             />
-            <span className="text-[11.5px] text-txt-dim">%</span>
+            <span className="text-[11.5px] text-[#8E8E96]">%</span>
           </div>
         )}
       </div>
-      <div className="mt-2.5 text-[10.5px] font-semibold uppercase tracking-wide text-txt-dim">Presets</div>
+      <div className="mt-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8E8E96]">Presets</div>
       <div className="mt-1 grid grid-cols-10 gap-[3px]">
         {PRESETS.map((p) => (
           <button
