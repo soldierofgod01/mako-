@@ -126,7 +126,9 @@ function fibLines(ctx: C, k: Kit, d: Drawing, levels: { v: number; price: number
   for (const l of [...labels].sort((a, b) => b.pri - a.pri)) {
     if (placed.some((py) => Math.abs(py - l.y) < px + 2)) continue;
     placed.push(l.y);
-    if (o.labelPos == null && labelLeft) text(ctx, l.txt, x0 - 6, l.y, l.col, "right", px, o.bold ? 700 : 500);
+    ctx.font = `${o.bold ? 700 : 500} ${px}px ${FONT}`;
+    const fitsLeft = x0 - 8 - ctx.measureText(l.txt).width >= 0;
+    if (o.labelPos == null && labelLeft && fitsLeft) text(ctx, l.txt, x0 - 6, l.y, l.col, "right", px, o.bold ? 700 : 500);
     else if (pos === "left") text(ctx, l.txt, x0 + 4, l.y - px * 0.6, l.col, "left", px, o.bold ? 700 : 500);
     else if (pos === "right") text(ctx, l.txt, x1 - 4, l.y - px * 0.6, l.col, "right", px, o.bold ? 700 : 500);
     else text(ctx, l.txt, (x0 + x1) / 2, l.y - px * 0.6, l.col, "center", px, o.bold ? 700 : 500);

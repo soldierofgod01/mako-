@@ -15,6 +15,12 @@ import {
 import { ColorSwatch, joinColor, splitColor } from "./draw-color";
 
 type Sel = NonNullable<DrawUiState["selected"]>;
+/** Price rounded to the chart axis precision (same rule as the price scale). */
+function rp(p: number) {
+  const a = Math.abs(p);
+  const dp = a > 0 ? Math.min(8, Math.max(0, 5 - (Math.floor(Math.log10(a)) + 1))) : 2;
+  return Number(p.toFixed(Math.max(dp, a >= 1000 ? 1 : dp)));
+}
 const LINE_FAMILY = new Set<DrawKind>(["trend", "ray", "extended", "info", "arrow"]);
 const SHAPES = new Set<DrawKind>(["rect", "ellipse", "circle", "triangle"]);
 const CHANNELS = new Set<DrawKind>(["channel", "regression", "flattop", "disjoint", "pitchfork"]);
@@ -214,6 +220,7 @@ function Num({ value, onChange, suffix, prefix, width = 76, step, min, max, plac
   const [was, setWas] = useState(value);
   if (was !== value) { setWas(value); setTxt(value == null ? "" : String(value)); }
   const commit = () => {
+    if (txt === (value == null ? "" : String(value))) return; // focus + blur without an edit changes nothing
     const v = parseFloat(txt.replace(/[,$\s]/g, ""));
     if (!isFinite(v)) { if (txt.trim() === "" && placeholder) onChange(undefined); else setTxt(value == null ? "" : String(value)); return; }
     let c = v; if (min != null) c = Math.max(min, c); if (max != null) c = Math.min(max, c);
@@ -599,14 +606,14 @@ function Position({ d, o, set, ctrl, style }: P) {
             ? <Num value={o.riskUsd} onChange={(v) => set({ riskUsd: v })} prefix="$" width={86} placeholder="amount" />
             : <Num value={o.riskPct ?? 1} onChange={(v) => v != null && saveDef({ riskPct: v })} suffix="%" width={70} min={0.01} max={100} />}
         </Row>
-        <Row label="Entry"><Num value={+E.toPrecision(8)} width={110} onChange={(v) => v != null && valid(v, T, S) && ctrl?.setPoints(pts(0, v))} /></Row>
+        <Row label="Entry"><Num value={rp(E)} width={110} onChange={(v) => v != null && valid(v, T, S) && ctrl?.setPoints(pts(0, v))} /></Row>
         <Row label="Take profit">
           <span className="text-[11.5px] ds-num text-positive">{pct(T) >= 0 ? "+" : ""}{pct(T).toFixed(2)}%</span>
-          <Num value={+T.toPrecision(8)} width={110} onChange={(v) => v != null && valid(E, v, S) && ctrl?.setPoints(pts(1, v))} />
+          <Num value={rp(T)} width={110} onChange={(v) => v != null && valid(E, v, S) && ctrl?.setPoints(pts(1, v))} />
         </Row>
         <Row label="Stop loss">
           <span className="text-[11.5px] ds-num text-negative">{pct(S) >= 0 ? "+" : ""}{pct(S).toFixed(2)}%</span>
-          <Num value={+S.toPrecision(8)} width={110} onChange={(v) => v != null && valid(E, T, v) && ctrl?.setPoints(pts(2, v))} />
+          <Num value={rp(S)} width={110} onChange={(v) => v != null && valid(E, T, v) && ctrl?.setPoints(pts(2, v))} />
         </Row>
         <Row label="Risk / reward"><Num value={+rr.toFixed(2)} width={110} min={0.05} onChange={(v) => v != null && risk > 0 && ctrl?.setPoints(pts(1, up ? E + v * risk : E - v * risk))} /></Row>
       </Section>
@@ -782,7 +789,7 @@ function Coords({ d, ctrl }: P) {
     <Section title="Position">
       {d.pts.map((pt, i) => (
         <Row key={i} label={priceOnly ? "Price" : names[i] || (timeOnly ? "Time" : "Point")}>
-          {!timeOnly && <Num value={+pt.p.toPrecision(8)} width={106} onChange={(v) => v != null && ctrl?.setPoint(i, { p: v })} />}
+          {!timeOnly && <Num value={rp(pt.p)} width={106} onChange={(v) => v != null && ctrl?.setPoint(i, { p: v })} />}
           {!priceOnly && (
             <input
               type="datetime-local"
