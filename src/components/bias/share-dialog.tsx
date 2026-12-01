@@ -136,10 +136,10 @@ function ScreenshotDialog({ snapRef, biasRef, coin, interval, label, onClose }: 
         </div>
 
         <div className="flex-1 min-h-0 px-5">
-          <div className="h-[min(480px,calc(100vh-300px))] rounded-xl bg-black/40 border border-white/[0.05] flex items-center justify-center overflow-hidden">
+          <div className="h-[min(480px,calc(100vh-300px))] flex items-center justify-center">
             {err ? <span className="text-[13px] text-[#B4B4BA]">{err}</span>
               // eslint-disable-next-line @next/next/no-img-element -- a local data: URL preview
-              : url ? <img src={url} alt="Screenshot preview" className="max-w-full max-h-full object-contain" />
+              : url ? <img src={url} alt="Screenshot preview" className="max-w-full max-h-full object-contain rounded-lg shadow-[0_8px_32px_rgba(0,0,0,0.5)]" />
               : <span className="text-[13px] text-[#8E8E96] animate-pulse">Capturing the chart…</span>}
           </div>
         </div>

@@ -76,9 +76,10 @@ export async function capture(api: SnapApi): Promise<Captures> {
   await frames(2);
   const chartEl = api.chart();
   if (!chartEl) throw new Error("Chart isn't ready yet");
-  const ratio = RATIO();
   const bg = bgOf(chartEl);
   const shot = api.shot();
+  // Use the chart's own pixel density when we have its screenshot (no blurry upscaling).
+  const ratio = shot ? Math.max(1, shot.width / Math.max(1, chartEl.clientWidth)) : RATIO();
   let chart: HTMLCanvasElement;
   if (shot) {
     // Chart canvas from the library + the legend (DOM) drawn over it.
@@ -95,10 +96,27 @@ export async function capture(api: SnapApi): Promise<Captures> {
   } else chart = await grab(chartEl, ratio);
   return { chart, bias: null, ratio, bg };
 }
-/** …then the Bias panel in the background, for "Chart + Bias". */
+/** …then the Bias panel in the background, for "Chart + Bias". Only whole Evidence rows that fit
+ *  within the chart's height are kept (no row cut in half); if none fit, the Evidence panel is left out. */
 export async function captureBias(api: SnapApi, ratio: number): Promise<HTMLCanvasElement | null> {
   const el = api.bias();
-  return el ? grab(el, ratio, true).catch(() => null) : null;
+  const chartEl = api.chart();
+  if (!el || !chartEl) return null;
+  const limit = chartEl.clientHeight;
+  const top = el.getBoundingClientRect().top;
+  const hidden: HTMLElement[] = [];
+  const hide = (n: HTMLElement) => { n.style.setProperty("display", "none"); hidden.push(n); };
+  try {
+    const rows = [...el.querySelectorAll<HTMLElement>("[data-snap-row]")];
+    const cut = rows.findIndex((r) => r.getBoundingClientRect().bottom - top > limit);
+    if (cut >= 0) rows.slice(cut).forEach(hide);
+    if (el.scrollHeight > limit + 1) el.querySelectorAll<HTMLElement>("[data-snap-group]").forEach(hide);
+    return await grab(el, ratio, true);
+  } catch {
+    return null;
+  } finally {
+    for (const n of hidden) n.style.removeProperty("display");
+  }
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -118,7 +136,7 @@ export async function compose(cap: Captures, st: SnapStyle): Promise<HTMLCanvasE
   const gap = Math.round(8 * k);
   const bias = st.area === "chart+bias" ? cap.bias : null;
   const cw = cap.chart.width, ch = cap.chart.height;
-  // The Bias column is cropped to the chart's height (never makes the image taller).
+  // The Bias column never makes the image taller than the chart (it's captured to fit).
   const bw = bias ? bias.width : 0, bh = bias ? Math.min(bias.height, ch) : 0;
   const innerW = cw + (bias ? gap + bw : 0);
   const innerH = ch;
@@ -147,14 +165,6 @@ export async function compose(cap: Captures, st: SnapStyle): Promise<HTMLCanvasE
     const bx = b + cw + gap;
     ctx.save(); roundRect(ctx, bx, b, bw, bh, r * 0.6); ctx.clip();
     ctx.drawImage(bias, 0, 0, bw, bh, bx, b, bw, bh);
-    if (bias.height > ch) {
-      // Fade out where the panel is cut off.
-      const fh = Math.round(90 * k), fade = ctx.createLinearGradient(0, b + bh - fh, 0, b + bh);
-      fade.addColorStop(0, "rgba(5,5,7,0)");
-      fade.addColorStop(1, "rgba(5,5,7,1)");
-      ctx.fillStyle = fade;
-      ctx.fillRect(bx, b + bh - fh, bw, fh);
-    }
     ctx.restore();
   } else ctx.drawImage(cap.chart, b, b);
 

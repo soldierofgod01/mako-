@@ -420,7 +420,7 @@ function EvidenceList({ bias }: { bias: BiasResult | null }) {
   const [openId, setOpenId] = useState<string | null>(null);
   if (!bias) return null;
   return (
-    <div className="ds-panel">
+    <div data-snap-group className="ds-panel">
       <div className="h-10 px-4 flex items-center justify-between border-b border-border">
         <span className="text-[13px] font-semibold text-txt-primary">Evidence</span>
         <span className="text-[11px] text-txt-muted">weight · pull</span>
@@ -428,7 +428,7 @@ function EvidenceList({ bias }: { bias: BiasResult | null }) {
       {bias.signals.map((s) => (
         <EvidenceRow key={s.id} s={s} open={openId === s.id} onToggle={() => setOpenId((v) => (v === s.id ? null : s.id))} />
       ))}
-      <div className="px-4 py-2.5 border-t border-border flex items-center gap-1.5 text-[11px] text-txt-muted"
+      <div data-snap-row className="px-4 py-2.5 border-t border-border flex items-center gap-1.5 text-[11px] text-txt-muted"
         title="Order flow is read live from Hyperliquid from the moment this tab opens. HL has no public historical tape, so delta, prints and OI change build up over the session. Cohorts come from Hyperliquid's public leaderboard; past PnL doesn't guarantee future skill.">
         <Info size={13} />
         A read on who is in control, not a trade call.
@@ -441,7 +441,7 @@ function EvidenceRow({ s, open, onToggle }: { s: Signal; open: boolean; onToggle
   const pull = s.available ? s.score : 0;
   const tone = pull >= 0.15 ? "text-positive" : pull <= -0.15 ? "text-negative" : "text-txt-secondary";
   return (
-    <div className={cn("border-t border-border first-of-type:border-t-0", !s.available && "opacity-55")}>
+    <div data-snap-row className={cn("border-t border-border first-of-type:border-t-0", !s.available && "opacity-55")}>
       <button onClick={onToggle} className="w-full px-4 py-2 flex items-center gap-2 text-left ds-row-hover">
         <CaretRight size={11} className={cn("text-txt-muted shrink-0 transition-transform", open && "rotate-90")} />
         <span className="flex-1 min-w-0">
