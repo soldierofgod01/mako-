@@ -40,7 +40,7 @@ function GoogleMark() {
 const GOOGLE_ON = process.env.NEXT_PUBLIC_AUTH_GOOGLE === "1";
 
 const pill =
-  "h-10 w-full rounded-full text-[13px] font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+  "h-11 w-full rounded-full text-[14px] font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 
 export function AuthCard() {
   const router = useRouter();
@@ -162,16 +162,16 @@ export function AuthCard() {
   }
 
   return (
-    <div className="ds-card-panel w-full max-w-[380px] px-7 pt-8 pb-7">
+    <div className="ds-card-panel w-full max-w-[440px] px-9 pt-10 pb-9">
       {/* eslint-disable-next-line @next/next/no-img-element -- tiny static logo */}
-      <img src="/mako-star.png" alt="Mako" width={32} height={32} className="w-8 h-8 mx-auto mb-5 object-contain" />
+      <img src="/mako-star.png" alt="Mako" width={52} height={52} className="w-[52px] h-[52px] mx-auto mb-6 object-contain" />
 
       {busy === "ticket" ? (
-        <p className="text-center text-[13px] text-txt-secondary py-6">Accepting your invite…</p>
+        <p className="text-center text-[14px] text-txt-secondary py-6">Accepting your invite…</p>
       ) : step === "email" ? (
         <>
-          <h1 className="text-center text-[17px] font-semibold text-txt-primary tracking-[-0.01em]">Sign in to Mako</h1>
-          <p className="text-center text-[13px] text-txt-secondary mt-1.5 mb-6">
+          <h1 className="text-center text-[20px] font-semibold text-txt-primary tracking-[-0.01em]">Sign in to Mako</h1>
+          <p className="text-center text-[14px] text-txt-secondary mt-2 mb-7">
             {GOOGLE_ON ? "Use Google or get a code by email." : "We\u2019ll email you a 6-digit code."}
           </p>
 
@@ -190,7 +190,7 @@ export function AuthCard() {
             </>
           )}
 
-          <form onSubmit={sendCode} className="flex flex-col gap-2.5">
+          <form onSubmit={sendCode} className="flex flex-col gap-3">
             <input
               type="email"
               required
@@ -198,7 +198,7 @@ export function AuthCard() {
               placeholder="you@email.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="h-10 w-full rounded-full bg-white/[0.04] ring-1 ring-inset ring-white/[0.08] px-4 text-[13px] text-txt-primary placeholder:text-txt-muted outline-none focus:ring-white/[0.22] transition-shadow"
+              className="h-11 w-full rounded-full bg-white/[0.04] ring-1 ring-inset ring-white/[0.08] px-5 text-[14px] text-txt-primary placeholder:text-txt-muted outline-none focus:ring-white/[0.22] transition-shadow"
             />
             <button type="submit" disabled={!ready || !!busy || !email.trim()} className={`${pill} ${GOOGLE_ON ? "bg-white/[0.07] ring-1 ring-inset ring-white/[0.08] text-txt-primary hover:bg-white/[0.1]" : "bg-white text-black hover:bg-white/90"}`}>
               {busy === "email" ? "Sending code…" : "Continue with email"}
@@ -207,11 +207,11 @@ export function AuthCard() {
         </>
       ) : (
         <>
-          <h1 className="text-center text-[17px] font-semibold text-txt-primary tracking-[-0.01em]">Check your email</h1>
-          <p className="text-center text-[13px] text-txt-secondary mt-1.5 mb-6">
+          <h1 className="text-center text-[20px] font-semibold text-txt-primary tracking-[-0.01em]">Check your email</h1>
+          <p className="text-center text-[14px] text-txt-secondary mt-2 mb-7">
             We sent a 6-digit code to <span className="text-txt-primary">{email}</span>
           </p>
-          <form onSubmit={verify} className="flex flex-col gap-2.5">
+          <form onSubmit={verify} className="flex flex-col gap-3">
             <input
               ref={codeRef}
               inputMode="numeric"
@@ -223,7 +223,7 @@ export function AuthCard() {
                 const v = e.target.value.replace(/\D/g, "").slice(0, 6);
                 setCode(v);
               }}
-              className="h-12 w-full rounded-full bg-white/[0.04] ring-1 ring-inset ring-white/[0.08] px-4 text-center text-[20px] tracking-[0.5em] ds-mono text-txt-primary placeholder:text-txt-dim outline-none focus:ring-white/[0.22] transition-shadow"
+              className="h-[52px] w-full rounded-full bg-white/[0.04] ring-1 ring-inset ring-white/[0.08] px-4 text-center text-[20px] tracking-[0.5em] ds-mono text-txt-primary placeholder:text-txt-dim outline-none focus:ring-white/[0.22] transition-shadow"
             />
             <button type="submit" disabled={!!busy || code.length < 6} className={`${pill} bg-white text-black hover:bg-white/90`}>
               {busy === "code" ? "Verifying…" : "Continue"}
