@@ -29,9 +29,9 @@ export function ShareButton({ snapRef, biasRef, panelOpen, setSnapWide, coin, in
       <button
         onClick={() => setOpen(true)}
         title="Screenshot: download, copy or share this chart"
-        className={cn("h-7 w-7 rounded-md flex items-center justify-center transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-panel")}
+        className={cn("h-8 w-8 rounded-lg flex items-center justify-center transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
       >
-        <Camera size={16} />
+        <Camera size={18} />
       </button>
       {open && createPortal(<ScreenshotDialog snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide} coin={coin} interval={interval} label={label} onClose={() => setOpen(false)} />, document.body)}
     </>

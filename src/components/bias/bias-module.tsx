@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BarChart3, Check, ChevronDown, Search } from "lucide-react";
-import { ArrowCounterClockwise, CaretRight, Info, SidebarSimple } from "@phosphor-icons/react";
+import { Check, Search } from "lucide-react";
+import { ArrowCounterClockwise, CaretDown, CaretRight, ChartBar, Info, SidebarSimple } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { useOrderflow, CHART_INTERVALS, INTERVAL_LABEL, horizonForInterval, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
 import { CHART_TYPES, DEFAULT_INDICATORS, INDICATORS, OrderflowChart, PARKED_INDICATORS, type ChartType, type IndicatorId, type Indicators, type ScaleMode, type ViewCmd } from "./orderflow-chart";
@@ -278,8 +278,8 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, c
             key={i}
             onClick={() => onInterval(i)}
             className={cn(
-              "h-7 px-2.5 rounded-full text-[12px] font-medium ds-num transition-colors",
-              interval === i ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary"
+              "h-8 px-2.5 rounded-full text-[12.5px] font-medium ds-num transition-colors",
+              interval === i ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary"
             )}
           >
             {INTERVAL_LABEL[i]}
@@ -288,8 +288,8 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, c
         <Dropdown
           title="All timeframes"
           trigger={(open) => (
-            <span className={cn("h-7 w-6 rounded-full flex items-center justify-center transition-colors", open ? "bg-elevated text-txt-primary" : "text-txt-muted hover:text-txt-primary")}>
-              <ChevronDown className="w-3.5 h-3.5" />
+            <span className={cn("h-8 w-7 rounded-lg flex items-center justify-center transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}>
+              <CaretDown size={14} />
             </span>
           )}
         >
@@ -319,8 +319,8 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, c
       <Dropdown
         title="Chart type"
         trigger={(open) => (
-          <span className={cn("h-7 w-8 rounded-md flex items-center justify-center transition-colors", open ? "bg-elevated text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-panel")}>
-            <ChartTypeIcon t={chartType} />
+          <span className={cn("h-8 w-8 rounded-lg flex items-center justify-center transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}>
+            <ChartTypeIcon t={chartType} size={20} />
           </span>
         )}
       >
@@ -351,9 +351,9 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, c
         <button
           onClick={() => onView("reset")}
           title="Reset chart view"
-          className="h-7 w-7 rounded-md flex items-center justify-center text-txt-muted hover:text-txt-primary hover:bg-panel transition-colors"
+          className="h-8 w-8 rounded-lg flex items-center justify-center text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05] transition-colors"
         >
-          <ArrowCounterClockwise size={15} />
+          <ArrowCounterClockwise size={18} />
         </button>
         <span className="w-px h-5 bg-border mx-1" />
         <ShareButton snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide} coin={coin} interval={interval} label={INTERVAL_LABEL[interval] ?? interval} />
@@ -368,7 +368,7 @@ function ScaleBtn({ on, onClick, title, children }: { on: boolean; onClick: () =
     <button
       onClick={onClick}
       title={title}
-      className={cn("h-7 px-2 rounded-md text-[12px] font-medium ds-num transition-colors", on ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-panel")}
+      className={cn("h-8 px-2.5 rounded-lg text-[12.5px] font-medium ds-num transition-colors", on ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
     >
       {children}
     </button>
@@ -400,8 +400,9 @@ function Dropdown({ trigger, title, children }: { trigger: (open: boolean) => Re
 }
 
 /** 16px glyphs for each chart type (TradingView-like). */
-function ChartTypeIcon({ t }: { t: ChartType }) {
-  const c = { width: 16, height: 16, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 1.3, strokeLinecap: "round" as const };
+function ChartTypeIcon({ t, size = 16 }: { t: ChartType; size?: number }) {
+  // Stroke matches Phosphor's regular weight at the size drawn, like the drawing toolbar's icons.
+  const c = { width: size, height: size, viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", strokeWidth: 16 / size * 1.4, strokeLinecap: "round" as const };
   switch (t) {
     case "candles":
       return <svg {...c}><path d="M5 2v2.5M5 11v3M11 1.5v3.5M11 10v4" /><rect x="3.3" y="4.5" width="3.4" height="6.5" rx="0.6" fill="currentColor" /><rect x="9.3" y="5" width="3.4" height="5" rx="0.6" fill="currentColor" /></svg>;
@@ -531,9 +532,9 @@ function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
     <div ref={ref} className="relative">
       <button
         onClick={() => { setQ(""); setOpen((v) => !v); }}
-        className={cn("h-7 px-2.5 rounded-md text-[12.5px] font-medium flex items-center gap-1.5 transition-colors", open ? "bg-elevated text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-panel")}
+        className={cn("h-8 px-2.5 rounded-lg text-[12.5px] font-medium flex items-center gap-2 transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
       >
-        <BarChart3 className="w-3.5 h-3.5" />
+        <ChartBar size={18} />
         Indicators
         {active > 0 && <span className="ds-num text-[11px] text-txt-muted">{active}</span>}
       </button>
@@ -654,7 +655,7 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
         <TokenIcon symbol={coin} size={22} />
         <span className="text-[15px] font-semibold text-txt-primary">{coin}</span>
         <span className="text-[11px] text-txt-muted">-PERP</span>
-        <ChevronDown className="w-3.5 h-3.5 text-txt-muted" />
+        <CaretDown size={14} className="text-txt-muted" />
       </button>
       {open && (
         <div className="absolute left-0 top-11 z-50 w-[300px] ds-panel shadow-2xl overflow-hidden">
