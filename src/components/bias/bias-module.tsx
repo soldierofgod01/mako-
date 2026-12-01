@@ -63,7 +63,7 @@ export function BiasModule() {
   const [chartType, setChartTypeState] = useState<ChartType>("candles");
   const [scaleMode, setScaleModeState] = useState<ScaleMode>("normal");
   const [viewCmd, setViewCmd] = useState<ViewCmd>({ n: 0, kind: "fit" });
-  const snapRef = useRef<Pick<SnapApi, "chart" | "prepare"> | null>(null);
+  const snapRef = useRef<Pick<SnapApi, "chart" | "shot" | "prepare"> | null>(null);
   const biasRef = useRef<HTMLDivElement>(null);
   const [settings, setSettingsState] = useState<ChartSettings>(DEFAULT_SETTINGS);
   useEffect(() => {
@@ -257,7 +257,7 @@ const INTERVAL_GROUPS: { label: string; items: ChartInterval[] }[] = [
 ];
 
 function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, chartType, onChartType, scaleMode, onScaleMode, onView, snapRef, biasRef }: {
-  snapRef: React.MutableRefObject<Pick<SnapApi, "chart" | "prepare"> | null>;
+  snapRef: React.MutableRefObject<Pick<SnapApi, "chart" | "shot" | "prepare"> | null>;
   biasRef: React.RefObject<HTMLDivElement | null>;
   interval: ChartInterval; onInterval: (i: ChartInterval) => void; coin: string;
   indicators: Indicators; setIndicators: (f: (i: Indicators) => Indicators) => void;

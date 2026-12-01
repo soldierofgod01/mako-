@@ -12,7 +12,7 @@ import {
   type Captures, type SnapApi, type SnapStyle,
 } from "./chart-snapshot";
 
-type ChartSnap = Pick<SnapApi, "chart" | "prepare">;
+type ChartSnap = Pick<SnapApi, "chart" | "shot" | "prepare">;
 
 export function ShareButton({ snapRef, biasRef, coin, interval, label }: {
   snapRef: React.MutableRefObject<ChartSnap | null>;

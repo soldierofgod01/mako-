@@ -7,6 +7,8 @@ import { toCanvas } from "html-to-image";
 /** What the chart hands the share dialog. */
 export interface SnapApi {
   chart: () => HTMLElement | null;
+  /** The chart library's own screenshot (all panes, axes, drawings): fast, no DOM work. */
+  shot: () => HTMLCanvasElement | null;
   bias: () => HTMLElement | null;
   /** Deselect drawings and clear the crosshair so the capture is clean. */
   prepare: () => void;
@@ -50,12 +52,14 @@ function bgOf(el: HTMLElement) {
   return "#0B0B0E";
 }
 const keep = (n: HTMLElement) => !(n instanceof HTMLElement && n.dataset?.snapSkip != null);
+/** Overlay pass: everything except the chart canvases (they come from shot()). */
+const keepOverlay = (n: HTMLElement) => keep(n) && !(n instanceof HTMLElement && n.dataset?.snapCanvas != null);
 
-async function grab(el: HTMLElement, ratio: number, full = false): Promise<HTMLCanvasElement> {
+async function grab(el: HTMLElement, ratio: number, full = false, overlay = false): Promise<HTMLCanvasElement> {
   return toCanvas(el, {
     pixelRatio: ratio,
-    backgroundColor: bgOf(el),
-    filter: keep,
+    ...(overlay ? {} : { backgroundColor: bgOf(el) }),
+    filter: overlay ? keepOverlay : keep,
     // No font embedding: the capture uses the same fonts the page is drawn with, so text
     // measures exactly as on screen (and capture is fast).
     skipFonts: true,
@@ -73,8 +77,23 @@ export async function capture(api: SnapApi): Promise<Captures> {
   const chartEl = api.chart();
   if (!chartEl) throw new Error("Chart isn't ready yet");
   const ratio = RATIO();
-  const chart = await grab(chartEl, ratio);
-  return { chart, bias: null, ratio, bg: bgOf(chartEl) };
+  const bg = bgOf(chartEl);
+  const shot = api.shot();
+  let chart: HTMLCanvasElement;
+  if (shot) {
+    // Chart canvas from the library + the legend (DOM) drawn over it.
+    const overlay = await grab(chartEl, ratio, false, true);
+    chart = document.createElement("canvas");
+    chart.width = Math.round(chartEl.clientWidth * ratio);
+    chart.height = Math.round(chartEl.clientHeight * ratio);
+    const ctx = chart.getContext("2d")!;
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, chart.width, chart.height);
+    const k = chart.width / Math.max(1, shot.width) || 1;
+    ctx.drawImage(shot, 0, 0, shot.width * k, shot.height * k);
+    ctx.drawImage(overlay, 0, 0, chart.width, chart.height);
+  } else chart = await grab(chartEl, ratio);
+  return { chart, bias: null, ratio, bg };
 }
 /** …then the Bias panel in the background, for "Chart + Bias". */
 export async function captureBias(api: SnapApi, ratio: number): Promise<HTMLCanvasElement | null> {

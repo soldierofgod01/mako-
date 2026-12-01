@@ -167,7 +167,7 @@ interface Props {
   settings: ChartSettings;
   setSettings: (f: (s: ChartSettings) => ChartSettings) => void;
   /** Filled with a function that renders a shareable snapshot of the chart. */
-  snapRef?: React.MutableRefObject<Pick<SnapApi, "chart" | "prepare"> | null>;
+  snapRef?: React.MutableRefObject<Pick<SnapApi, "chart" | "shot" | "prepare"> | null>;
 }
 
 interface Hover {
@@ -1195,6 +1195,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     if (!snapRef) return;
     snapRef.current = {
       chart: () => boxRef.current,
+      shot: () => { try { return chartRef.current?.takeScreenshot(true, false) ?? null; } catch { return null; } },
       prepare: () => { drawRef.current?.deselect(); chartRef.current?.clearCrosshairPosition(); setSettingsFor(null); },
     };
     return () => { snapRef.current = null; };
@@ -1300,7 +1301,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     <div className="w-full h-full flex">
     <DrawToolbar ui={drawUi} ctrl={drawRef.current} />
     <div ref={boxRef} className="relative flex-1 min-w-0 h-full">
-      <div ref={wrapRef} className="absolute inset-0" />
+      <div ref={wrapRef} data-snap-canvas className="absolute inset-0" />
       <DrawSelectionBar ui={drawUi} ctrl={drawRef.current} />
       <DrawTextEditor ui={drawUi} ctrl={drawRef.current} />
 
