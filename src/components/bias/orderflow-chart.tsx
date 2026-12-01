@@ -1307,14 +1307,14 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
       {/* Legend — price pane */}
       <div className="absolute left-1.5 top-1.5 z-20 pointer-events-none select-none rounded-md bg-[#070709]/80 px-1.5 py-1">
-        <div className="flex items-center gap-2 text-[13.5px]">
+        <div className="flex items-center gap-2 text-[13.5px] whitespace-nowrap">
           <span className="font-semibold text-txt-primary">{coin}-PERP</span>
           <span className="text-txt-muted">Hyperliquid</span>
           <span className="text-txt-muted">·</span>
           <span className="text-txt-secondary">{interval}</span>
         </div>
         {leg && (
-          <div className="mt-1 flex items-center gap-2.5 ds-num text-[12.5px]">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 ds-num text-[12.5px] whitespace-nowrap">
             <span className="text-txt-muted">O <span className={tone}>{leg.o.toFixed(prec)}</span></span>
             <span className="text-txt-muted">H <span className={tone}>{leg.h.toFixed(prec)}</span></span>
             <span className="text-txt-muted">L <span className={tone}>{leg.l.toFixed(prec)}</span></span>
@@ -1402,7 +1402,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
                         key={String(o.v)}
                         onClick={() => setSettings((s) => ({ ...s, [id]: { ...s[id], [f.key]: o.v } }))}
                         className={cn(
-                          "h-7 px-3 rounded-full text-[12px] font-medium transition-colors",
+                          "h-7 px-3 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors",
                           cur === o.v ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]"
                         )}
                       >

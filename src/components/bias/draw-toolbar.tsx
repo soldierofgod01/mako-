@@ -187,7 +187,7 @@ function ToolGroup({ group, ui, ctrl }: { group: Group; ui: DrawUiState; ctrl: D
       {menu && (
         <div
           ref={menuRef}
-          className="fixed z-[60] w-[248px] max-h-[calc(100vh-16px)] overflow-y-auto rounded-xl border border-border-strong bg-elevated shadow-2xl py-1.5"
+          className="fixed z-[60] w-[264px] max-h-[calc(100vh-16px)] overflow-y-auto rounded-xl border border-border-strong bg-elevated shadow-2xl py-1.5"
           style={{ top: menu.top, left: menu.left }}
         >
           {group.sections.map((s, si) => (
