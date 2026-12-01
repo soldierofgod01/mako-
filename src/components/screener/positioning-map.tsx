@@ -67,15 +67,11 @@ interface Dot {
   r: ScreenerRow; chg: number; x: number; y: number; rad: number; packed: boolean;
   clamped: -1 | 0 | 1; noWallets: boolean; start: { x: number; y: number } | null; shift: number | null;
 }
-interface Note { coin: string; kind: "against" | "trapped" | "shift"; head: string; detail: string; score: number }
+interface Note { coin: string; kind: "against" | "trapped" | "shift"; head: string; move: number; chips: string[]; detail: string; score: number }
 
-const KIND = {
-  against: { label: "Against shorts", cls: "text-[#0ECB81] border-[#0ECB81]/25" },
-  trapped: { label: "Longs under water", cls: "text-[#F6465D] border-[#F6465D]/25" },
-  shift: { label: "Positioning shift", cls: "text-txt-primary border-border-strong" },
-} as const;
+const KIND_CLS = { against: "text-[#0ECB81]", trapped: "text-[#F6465D]", shift: "text-txt-primary" } as const;
 
-function detailFor(r: ScreenerRow, w: Win) {
+function detailFor(r: ScreenerRow) {
   const bits: string[] = [];
   if (r.sharpsNet != null && r.sharpsN >= 3) {
     const p = Math.round(r.sharpsNet * 100);
@@ -83,19 +79,21 @@ function detailFor(r: ScreenerRow, w: Win) {
   }
   if (r.funding8h < -0.01) bits.push("shorts paying funding");
   else if (r.funding8h > 0.03) bits.push("longs paying hot funding");
-  const oi = oiChgFor(r, w);
-  if (oi != null && Math.abs(oi) >= 3) bits.push(`OI ${pctTxt(oi)} in ${w}`);
   return bits.join(" · ");
 }
 
 export function PositioningMap({
-  rows, favs, fund, loading, error, emptyText, onOpen,
+  rows, favs, fund, loading, error, emptyText, onOpen, sharpsShortShare,
 }: {
   rows: ScreenerRow[]; favs: string[]; fund: FundUnit; loading: boolean; error: boolean; emptyText: string; onOpen: (coin: string) => void;
+  sharpsShortShare: number | null;
 }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
   const [hover, setHover] = useState<string | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelectedRaw] = useState<string | null>(null);
+  // Below 1280px the side panel is a drawer over the map (it used to vanish).
+  const [panelOpen, setPanelOpen] = useState(false);
+  const setSelected = (c: string | null) => { setSelectedRaw(c); if (c) setPanelOpen(true); };
   // The map only mounts client-side (after the Screener restores its layout),
   // so reading localStorage in the initialisers is safe.
   const [win, setWin] = useState<Win>(() => {
@@ -166,19 +164,20 @@ export function PositioningMap({
     for (const { r, chg } of base) {
       if (r.sharpsN + r.donorsN === 0) continue;
       const ex = chg - mkt;
-      const vsMkt = Math.abs(mkt) >= 0.3 ? ` (market ${pctTxt(mkt)})` : "";
-      const det = detailFor(r, win);
+      const det = detailFor(r);
+      const oi = oiChgFor(r, win);
+      const base = [`mkt ${pctTxt(mkt)}`, `pos ${posTxt(r.positioning)}`, ...(oi != null && Math.abs(oi) >= 3 ? [`OI ${pctTxt(oi)}`] : [])];
       if (chg > 0 && ex > xmN * 0.15 && r.positioning <= -20) {
-        out.push({ coin: r.coin, kind: "against", head: `Up ${pctTxt(chg)} in ${win}${vsMkt} while positioning is ${posTxt(r.positioning)}`, detail: det, score: (-r.positioning / 100) * Math.min(ex / xmN, 1.5) });
+        out.push({ coin: r.coin, kind: "against", head: "Rising into a short crowd", move: chg, chips: base, detail: det, score: (-r.positioning / 100) * Math.min(ex / xmN, 1.5) });
       } else if (chg < 0 && ex < -xmN * 0.15 && r.positioning >= 20) {
-        out.push({ coin: r.coin, kind: "trapped", head: `Down ${pctTxt(chg)} in ${win}${vsMkt} with positioning ${posTxt(r.positioning)}`, detail: det, score: (r.positioning / 100) * Math.min(-ex / xmN, 1.5) });
+        out.push({ coin: r.coin, kind: "trapped", head: "Falling on a long crowd", move: chg, chips: base, detail: det, score: (r.positioning / 100) * Math.min(-ex / xmN, 1.5) });
       }
       // Shifts only where enough wallets back the read; thin cohorts flip on one position.
       const tr = trails?.[r.coin];
       if (tr && tr.length >= 2 && r.sharpsN >= 5) {
         const shift = r.positioning - tr[0].pos;
         if (Math.abs(shift) >= 20) {
-          out.push({ coin: r.coin, kind: "shift", head: `Positioning ${posTxt(shift)} in ${win} (${posTxt(tr[0].pos)} → ${posTxt(r.positioning)})`, detail: det, score: (Math.abs(shift) / 40) * 0.9 });
+          out.push({ coin: r.coin, kind: "shift", head: shift > 0 ? "Wallets swung long" : "Wallets swung short", move: chg, chips: [`pos ${posTxt(tr[0].pos)} → ${posTxt(r.positioning)}`, `${posTxt(shift)} in ${win}`], detail: det, score: (Math.abs(shift) / 40) * 0.9 });
         }
       }
     }
@@ -224,6 +223,17 @@ export function PositioningMap({
         shift: first ? r.positioning - first.pos : null,
       };
     });
+    // Off-scale coins share a narrow gutter: stack them so none overlap.
+    for (const side of [1, -1] as const) {
+      const g = dots.filter((d) => d.clamped === side).sort((a, b) => a.y - b.y);
+      for (let i = 1; i < g.length; i++) {
+        const min = g[i - 1].y + g[i - 1].rad + g[i].rad + 3;
+        if (g[i].y < min) g[i].y = min;
+      }
+      const last = g[g.length - 1];
+      const over = last ? last.y + last.rad - (M.t + ph) : 0;
+      if (over > 0) for (const d of g) d.y -= over;
+    }
     dots.sort((a, b) => b.rad - a.rad);
     return { dots, xm, xOf: xIn, yOf };
   }, [live, trails, pw, ph, win, favs, noteCoins]);
@@ -241,14 +251,16 @@ export function PositioningMap({
     const hit = (b: { x: number; y: number; w: number; h: number }, self: Dot) =>
       b.x < M.l - GUT || b.x + b.w > M.l + pw + GUT || b.y < M.t || b.y + b.h > M.t + ph ||
       boxes.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y) || onDot(b, self);
-    const out: { coin: string; x: number; y: number; fav: boolean; anchor: "start" | "middle" | "end" }[] = [];
+    const out: { coin: string; text: string; x: number; y: number; fav: boolean; anchor: "start" | "middle" | "end" }[] = [];
     for (const d of cands) {
       const fav = favs.includes(d.r.coin);
-      const lw = labelW(d.r.coin, fav), lh = FONT + 3;
+      // Off-scale coins carry their real move, since their x no longer shows it.
+      const text = d.clamped ? `${d.r.coin} ${pctTxt(d.chg)}` : d.r.coin;
+      const lw = labelW(text, fav), lh = FONT + 3;
       const slots = d.clamped === 1
-        ? [{ x: d.x - d.rad - 4 - lw, y: d.y - lh / 2, a: "end" as const }]
+        ? [{ x: d.x - d.rad - 4 - lw, y: d.y - lh / 2, a: "end" as const }, { x: d.x - d.rad - 4 - lw, y: d.y - lh - 2, a: "end" as const }, { x: d.x - d.rad - 4 - lw, y: d.y + 2, a: "end" as const }]
         : d.clamped === -1
-          ? [{ x: d.x + d.rad + 4, y: d.y - lh / 2, a: "start" as const }]
+          ? [{ x: d.x + d.rad + 4, y: d.y - lh / 2, a: "start" as const }, { x: d.x + d.rad + 4, y: d.y - lh - 2, a: "start" as const }, { x: d.x + d.rad + 4, y: d.y + 2, a: "start" as const }]
           : [
             { x: d.x - lw / 2, y: d.y - d.rad - lh - 2, a: "middle" as const },
             { x: d.x - lw / 2, y: d.y + d.rad + 2, a: "middle" as const },
@@ -259,7 +271,7 @@ export function PositioningMap({
         const b = { x: s.x, y: s.y, w: lw, h: lh };
         if (hit(b, d)) continue;
         boxes.push(b);
-        out.push({ coin: d.r.coin, fav, anchor: s.a, x: s.a === "middle" ? s.x + lw / 2 : s.a === "start" ? s.x : s.x + lw, y: s.y + lh - 4 });
+        out.push({ coin: d.r.coin, text, fav, anchor: s.a, x: s.a === "middle" ? s.x + lw / 2 : s.a === "start" ? s.x : s.x + lw, y: s.y + lh - 4 });
         break;
       }
     }
@@ -297,7 +309,7 @@ export function PositioningMap({
   const total = base.length || 1;
 
   return (
-    <div className="flex-1 min-h-[540px] flex gap-2 overflow-hidden">
+    <div className="relative flex-1 min-h-[540px] flex gap-2 overflow-hidden">
       <div className="flex-1 min-w-0 flex flex-col ds-card-panel overflow-hidden">
         {/* Controls */}
         <div className="h-12 shrink-0 flex items-center gap-2 px-4 border-b border-border overflow-x-auto whitespace-nowrap">
@@ -326,9 +338,15 @@ export function PositioningMap({
             );
           })}
           <button
+            onClick={() => setPanelOpen((o) => !o)}
+            className={cn("xl:hidden ml-auto h-8 px-3 rounded-full border text-[12.5px] font-medium shrink-0", panelOpen ? "bg-elevated-2 border-border-strong text-txt-primary" : "border-border-strong text-txt-secondary hover:text-txt-primary")}
+          >
+            Notable · {notes.length}
+          </button>
+          <button
             onClick={toggleAll}
             title="Coins with no tracked wallets read on funding alone"
-            className={cn("ml-auto h-8 px-3 rounded-full border text-[12.5px] font-medium shrink-0", showAll ? "bg-elevated-2 border-border-strong text-txt-primary" : "border-border text-txt-muted hover:text-txt-primary")}
+            className={cn("xl:ml-auto h-8 px-3 rounded-full border text-[12.5px] font-medium shrink-0", showAll ? "bg-elevated-2 border-border-strong text-txt-primary" : "border-border text-txt-muted hover:text-txt-primary")}
           >
             Funding-only {showAll ? "shown" : `hidden${hiddenNoWallets ? ` · ${hiddenNoWallets}` : ""}`}
           </button>
@@ -434,7 +452,7 @@ export function PositioningMap({
                   fillOpacity={focus && focus !== l.coin ? 0.28 : 0.92}
                   style={{ paintOrder: "stroke", stroke: "#070709", strokeWidth: 3, strokeLinejoin: "round" }}>
                   {l.fav && <tspan fill="#F5B83D">★ </tspan>}
-                  {l.coin}
+                  {l.text}
                 </text>
               ))}
 
@@ -455,12 +473,18 @@ export function PositioningMap({
       </div>
 
       {/* Side panel */}
-      <div className="hidden xl:flex w-[320px] shrink-0 flex-col gap-2 overflow-hidden">
+      <div className={cn(
+        "w-[320px] shrink-0 flex-col gap-2 overflow-hidden xl:flex xl:static xl:p-0 xl:bg-transparent xl:border-0 xl:shadow-none",
+        panelOpen ? "flex absolute right-2 top-14 bottom-2 z-30 p-2 rounded-xl bg-[#020202] border border-border-strong shadow-2xl" : "hidden"
+      )}>
         {/* Market read */}
         <div className="ds-card-panel shrink-0 px-5 py-4">
-          <div className="flex items-baseline justify-between mb-3">
+          <div className="flex items-center mb-3">
             <span className="text-[14px] font-semibold text-txt-primary">Market</span>
-            <span className="text-[12.5px] text-txt-muted">last {win}</span>
+            <span className="ml-auto text-[12.5px] text-txt-muted">last {win}</span>
+            <button onClick={() => setPanelOpen(false)} title="Close" className="xl:hidden ml-2 w-6 h-6 rounded-md flex items-center justify-center text-txt-muted hover:text-txt-primary hover:bg-elevated">
+              <X size={13} />
+            </button>
           </div>
           <div className="grid grid-cols-2 gap-3 mb-3.5">
             <div>
@@ -482,6 +506,11 @@ export function PositioningMap({
             <span>{Math.round((zoneCounts.n / total) * 100)}% neutral</span>
             <span className="text-[#F6465D]">{Math.round(((zoneCounts.ss + zoneCounts.ls) / total) * 100)}% short</span>
           </div>
+          {sharpsShortShare != null && (
+            <p className="mt-3 pt-3 border-t border-border text-[12.5px] text-txt-muted leading-[1.5]">
+              Sharps net short on <span className="ds-num text-txt-secondary">{Math.round(sharpsShortShare * 100)}%</span> of coins, so a short read is the norm right now.
+            </p>
+          )}
         </div>
 
         {/* Selected coin */}
@@ -505,13 +534,18 @@ export function PositioningMap({
                 onClick={() => setSelected(n.coin === selected ? null : n.coin)}
                 className={cn("text-left rounded-lg border px-3.5 py-3 transition-colors", selected === n.coin || hover === n.coin ? "bg-elevated border-border-strong" : "bg-panel/40 border-border hover:bg-elevated")}
               >
-                <div className="flex items-center gap-2 mb-1.5">
+                <div className="flex items-center gap-2">
                   <TokenIcon symbol={n.coin} size={18} />
                   <span className="text-[14px] font-semibold text-txt-primary">{n.coin}</span>
-                  <span className={cn("ml-auto h-6 px-2.5 rounded-full border text-[11.5px] font-medium inline-flex items-center", KIND[n.kind].cls)}>{KIND[n.kind].label}</span>
+                  <span className="ml-auto ds-num text-[13.5px] font-semibold"><Pct v={n.move} /></span>
                 </div>
-                <p className="text-[13px] text-[#C2C2C8] leading-[1.45]">{n.head}</p>
-                {n.detail && <p className="mt-1 text-[12.5px] text-txt-muted leading-[1.45]">{n.detail}</p>}
+                <p className={cn("mt-1.5 text-[13.5px] font-medium", KIND_CLS[n.kind])}>{n.head}</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {n.chips.map((c) => (
+                    <span key={c} className="h-6 px-2 rounded-md bg-elevated-2 text-[12px] text-txt-secondary ds-num inline-flex items-center">{c}</span>
+                  ))}
+                </div>
+                {n.detail && <p className="mt-2 text-[12.5px] text-txt-muted">{n.detail}</p>}
               </button>
             ))}
           </div>

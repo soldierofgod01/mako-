@@ -313,9 +313,11 @@ export function ScreenerModule() {
         ))}
       </div>
 
-      {(histNote || (view === "positioning" && data?.market?.baseline != null)) && (
+      {/* Map mode: the baseline (divergence scale) sat next to the map's avg positioning
+          (positioning scale) and read as a contradiction — the map shows sharps share itself. */}
+      {(histNote || (view === "positioning" && !showMap && data?.market?.baseline != null)) && (
         <div className="shrink-0 px-6 h-10 flex items-center gap-6 text-[13px] text-txt-muted">
-          {view === "positioning" && data?.market?.baseline != null && (
+          {view === "positioning" && !showMap && data?.market?.baseline != null && (
             <span>
               Market baseline <span className={cn("ds-num font-semibold", data.market.baseline <= -20 ? DN : data.market.baseline >= 20 ? UP : "text-txt-primary")}>{data.market.baseline > 0 ? "+" : ""}{data.market.baseline}</span>
               {" "}· sharps net short on {Math.round(data.market.sharpsShortShare * 100)}% of coins — read <span className="text-txt-secondary">vs mkt</span> for the coin-specific signal
@@ -333,6 +335,7 @@ export function ScreenerModule() {
           fund={fund}
           loading={isLoading}
           error={isError}
+          sharpsShortShare={data?.market?.sharpsShortShare ?? null}
           emptyText={preset === "favs" ? "No favourites yet — star a market to pin it here." : "Nothing matches this screen right now."}
           onOpen={open}
         />
