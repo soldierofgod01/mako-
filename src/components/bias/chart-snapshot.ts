@@ -168,16 +168,41 @@ export async function compose(cap: Captures, st: SnapStyle): Promise<HTMLCanvasE
     ctx.restore();
   } else ctx.drawImage(cap.chart, b, b);
 
-  // Mako mark: bottom-left of the chart, above the time axis.
+  // Mako mark: bottom-left of the chart, above the time axis, on a dark pill so it reads over
+  // candles and volume bars. Sized in CSS px × pixel density so it's the same on every screen.
   const img = await loadLogo();
-  const s = 16 * k, x = b + 12 * k, y = b + ch - 30 * k - 14 * k;
-  ctx.globalAlpha = 0.92;
-  if (img) ctx.drawImage(img, x, y - s / 2, s, s);
-  ctx.font = `600 ${Math.round(12.5 * k)}px Inter, -apple-system, sans-serif`;
+  const font = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  const logoS = 24 * k, padX = 10 * k, gap1 = 8 * k, gap2 = 9 * k, pillH = 36 * k;
+  ctx.font = `700 ${15 * k}px ${font}`;
+  const wName = ctx.measureText("Mako").width;
+  ctx.font = `600 ${13 * k}px ${font}`;
+  const wUrl = ctx.measureText("makoapp.xyz").width;
+  const pillW = padX + (img ? logoS + gap1 : 0) + wName + gap2 + 1 * k + gap2 + wUrl + padX;
+  const px0 = b + 12 * k, py0 = b + ch - 30 * k - 12 * k - pillH;
+  ctx.fillStyle = "rgba(9,9,11,0.82)";
+  roundRect(ctx, px0, py0, pillW, pillH, pillH / 2);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.lineWidth = Math.max(1, k);
+  ctx.stroke();
+  const cy = py0 + pillH / 2;
+  let x = px0 + padX;
+  if (img) {
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, x, cy - logoS / 2, logoS, logoS);
+    x += logoS + gap1;
+  }
   ctx.textBaseline = "middle";
-  ctx.fillStyle = "#D4D4D8";
-  ctx.fillText("makoapp.xyz", x + (img ? s + 7 * k : 0), y);
-  ctx.globalAlpha = 1;
+  ctx.font = `700 ${15 * k}px ${font}`;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillText("Mako", x, cy + 0.5 * k);
+  x += wName + gap2;
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillRect(x, cy - 7 * k, Math.max(1, k), 14 * k);
+  x += 1 * k + gap2;
+  ctx.font = `600 ${13 * k}px ${font}`;
+  ctx.fillStyle = "#C8C8CE";
+  ctx.fillText("makoapp.xyz", x, cy + 0.5 * k);
   ctx.restore();
   return out;
 }
