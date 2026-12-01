@@ -65,16 +65,21 @@ async function grab(el: HTMLElement, ratio: number, full = false): Promise<HTMLC
 }
 
 export interface Captures { chart: HTMLCanvasElement; bias: HTMLCanvasElement | null; ratio: number; bg: string }
+const RATIO = () => Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
+/** The chart first (the preview shows as soon as it's ready)… */
 export async function capture(api: SnapApi): Promise<Captures> {
   api.prepare();
   await frames(2);
   const chartEl = api.chart();
   if (!chartEl) throw new Error("Chart isn't ready yet");
-  const ratio = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
-  const biasEl = api.bias();
+  const ratio = RATIO();
   const chart = await grab(chartEl, ratio);
-  const bias = biasEl ? await grab(biasEl, ratio, true).catch(() => null) : null;
-  return { chart, bias, ratio, bg: bgOf(chartEl) };
+  return { chart, bias: null, ratio, bg: bgOf(chartEl) };
+}
+/** …then the Bias panel in the background, for "Chart + Bias". */
+export async function captureBias(api: SnapApi, ratio: number): Promise<HTMLCanvasElement | null> {
+  const el = api.bias();
+  return el ? grab(el, ratio, true).catch(() => null) : null;
 }
 
 function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {

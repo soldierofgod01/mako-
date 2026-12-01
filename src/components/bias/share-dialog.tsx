@@ -8,7 +8,7 @@ import { Camera, CopySimple, DownloadSimple, LinkSimple, X, XLogo } from "@phosp
 import { cn } from "@/lib/utils";
 import { ColorSwatch } from "./draw-color";
 import {
-  capture, chartLink, compose, fileName, loadSnapStyle, saveSnapStyle, SNAP_PRESETS, toBlob,
+  capture, captureBias, chartLink, compose, fileName, loadSnapStyle, saveSnapStyle, SNAP_PRESETS, toBlob,
   type Captures, type SnapApi, type SnapStyle,
 } from "./chart-snapshot";
 
@@ -50,14 +50,22 @@ function ScreenshotDialog({ snapRef, biasRef, coin, interval, label, onClose }: 
   const [url, setUrl] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const out = useRef<HTMLCanvasElement | null>(null);
-  const hasBias = cap ? !!cap.bias : false;
+  const [biasState, setBiasState] = useState<"loading" | "ready" | "none">("loading");
 
   // Capture once when the window opens.
   useEffect(() => {
     let dead = false;
     const api = snapRef.current;
-    (api ? capture({ ...api, bias: () => biasRef.current }) : Promise.reject(new Error("Chart isn't ready yet")))
-      .then((c) => { if (!dead) setCap(c); })
+    const full = api ? { ...api, bias: () => biasRef.current } : null;
+    (full ? capture(full) : Promise.reject(new Error("Chart isn't ready yet")))
+      .then(async (c) => {
+        if (dead) return;
+        setCap(c);
+        const b = await captureBias(full!, c.ratio);
+        if (dead) return;
+        setBiasState(b ? "ready" : "none");
+        if (b) setCap((cur) => (cur ? { ...cur, bias: b } : cur));
+      })
       .catch((e) => { if (!dead) setErr(e instanceof Error ? e.message : "Couldn't capture the chart"); });
     return () => { dead = true; };
   }, [snapRef, biasRef]);
@@ -142,11 +150,11 @@ function ScreenshotDialog({ snapRef, biasRef, coin, interval, label, onClose }: 
               {([["chart", "Chart"], ["chart+bias", "Chart + Bias"]] as const).map(([v, l]) => (
                 <button
                   key={v}
-                  disabled={v === "chart+bias" && !hasBias}
-                  title={v === "chart+bias" && !hasBias ? "Open the Bias panel to include it" : undefined}
+                  disabled={v === "chart+bias" && biasState !== "ready"}
+                  title={v === "chart+bias" && biasState === "none" ? "Open the Bias panel to include it" : undefined}
                   onClick={() => set({ area: v })}
                   className={cn("h-full px-3 rounded-md text-[13px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed", st.area === v ? "bg-white/[0.14] text-white" : "text-[#9B9BA0] hover:text-white")}
-                >{l}</button>
+                >{v === "chart+bias" && biasState === "loading" && cap ? <span className="animate-pulse">{l}</span> : l}</button>
               ))}
             </div>
           </Field>
