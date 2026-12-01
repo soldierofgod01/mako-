@@ -2,11 +2,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Columns3, Search, Star } from "lucide-react";
+import { Rows, ChartScatter } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { TokenIcon } from "@/components/scanner/token-icon";
 import { PRESETS, sortRows, type PresetId, type ScreenerRow } from "@/lib/screener/build";
 import type { MarketStance } from "@/lib/bias/scan";
 import { cn } from "@/lib/utils";
+import { UP, DN, UP_HEX, DN_HEX, usd, price, Dash, Pct, Lean, signed, fundingText, type FundUnit } from "./format";
+import { PositioningMap } from "./positioning-map";
 
 // ════════════════════════════════════════════════════════════════
 // Screener — Orion-scale table: 14px values, 44px rows, wide columns,
@@ -26,8 +29,8 @@ interface Resp {
 }
 
 type View = "market" | "positioning";
+type Layout = "table" | "map";
 type Align = "left" | "right";
-type FundUnit = "1h" | "8h" | "apr";
 type Preset = PresetId | "favs";
 
 interface Ctx { fund: FundUnit }
@@ -41,53 +44,6 @@ interface Col {
   sort?: keyof ScreenerRow;
   optional?: boolean;
   cell: (r: ScreenerRow, ctx: Ctx) => React.ReactNode;
-}
-
-// Screener-only change colours: brighter than the app's emerald so moves
-// pop at a glance, but kept off the brand mint (#33FFA3) so the two greens
-// don't blur together.
-const UP = "text-[#0ECB81]";
-const DN = "text-[#F6465D]";
-const UP_HEX = "#0ECB81";
-const DN_HEX = "#F6465D";
-
-// ─── Formatting ───
-const usd = (x: number) => {
-  const a = Math.abs(x);
-  if (a >= 1e9) return `$${(x / 1e9).toFixed(2)}B`;
-  if (a >= 1e6) return `$${(x / 1e6).toFixed(1)}M`;
-  if (a >= 1e3) return `$${(x / 1e3).toFixed(0)}K`;
-  return `$${x.toFixed(0)}`;
-};
-const price = (p: number) => {
-  if (p >= 1000) return p.toLocaleString("en-US", { maximumFractionDigits: 1 });
-  if (p >= 1) return p.toFixed(p >= 100 ? 2 : 3);
-  if (p >= 0.01) return p.toFixed(4);
-  return p.toPrecision(4);
-};
-const Dash = () => <span className="text-txt-dim">—</span>;
-
-function Pct({ v, digits = 2 }: { v: number | null; digits?: number }) {
-  if (v == null || !isFinite(v)) return <Dash />;
-  return <span className={v > 0 ? UP : v < 0 ? DN : "text-txt-secondary"}>{v > 0 ? "+" : ""}{v.toFixed(digits)}%</span>;
-}
-function Lean({ net, n }: { net: number | null; n: number }) {
-  if (net == null || n === 0) return <Dash />;
-  const p = Math.round(net * 100);
-  return (
-    <span className="inline-flex items-baseline gap-2">
-      <span className={p > 10 ? UP : p < -10 ? DN : "text-txt-secondary"}>{p > 10 ? `${p}% L` : p < -10 ? `${-p}% S` : "flat"}</span>
-      <span className="text-txt-muted text-[12px]">{n}</span>
-    </span>
-  );
-}
-const signed = (v: number | null) =>
-  v == null ? <Dash /> : <span className={v >= 25 ? UP : v <= -25 ? DN : "text-txt-secondary"}>{v > 0 ? "+" : ""}{v}</span>;
-
-function fundingText(r: ScreenerRow, u: FundUnit) {
-  const v = u === "1h" ? r.funding8h / 8 : u === "8h" ? r.funding8h : r.fundingApr;
-  const d = u === "apr" ? 1 : u === "1h" ? 5 : 4;
-  return `${v >= 0 ? "+" : ""}${v.toFixed(d)}%`;
 }
 
 function Spark({ pts }: { pts: number[] }) {
@@ -184,6 +140,7 @@ export function ScreenerModule() {
   const [order, setOrder] = useState<string[]>(DEFAULT_ORDER);
   const [favs, setFavs] = useState<string[]>([]);
   const [fund, setFund] = useState<FundUnit>("8h");
+  const [layout, setLayout] = useState<Layout>("table");
   const [drag, setDrag] = useState<{ from: string; over: string | null } | null>(null);
 
   useEffect(() => {
@@ -195,6 +152,8 @@ export function ScreenerModule() {
     setFavs(load<string[]>("mako:screener:favs", []));
     const f = load<string>("mako:screener:fund", "8h");
     if (f === "1h" || f === "8h" || f === "apr") setFund(f);
+    const l = load<string>("mako:screener:layout", "table");
+    if (l === "table" || l === "map") setLayout(l);
   }, []);
 
   const setHiddenSaved = (h: string[]) => { setHidden(h); save("mako:screener:hidden", h); };
@@ -203,6 +162,8 @@ export function ScreenerModule() {
     setSort(v === "positioning" ? { key: "positioning", dir: -1 } : { key: "volume24h", dir: -1 });
     save("mako:screener:view", v);
   };
+  const setLayoutSaved = (l: Layout) => { setLayout(l); save("mako:screener:layout", l); };
+  const showMap = view === "positioning" && layout === "map";
   const setFundSaved = (f: FundUnit) => { setFund(f); save("mako:screener:fund", f); };
   const toggleFav = (coin: string) => {
     setFavs((cur) => {
@@ -319,7 +280,21 @@ export function ScreenerModule() {
               </button>
             ))}
           </div>
-          <ColumnPicker view={view} hidden={hidden} setHidden={setHiddenSaved} reset={resetCols} />
+          {view === "positioning" && (
+            <div className="flex items-center h-10 shrink-0 rounded-lg border border-border-strong p-1" title="Show as table or map">
+              {([["table", "Table", Rows], ["map", "Map", ChartScatter]] as const).map(([l, label, Icon]) => (
+                <button
+                  key={l}
+                  onClick={() => setLayoutSaved(l)}
+                  className={cn("h-full px-3 rounded-md text-[13px] font-medium inline-flex items-center gap-1.5", layout === l ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary")}
+                >
+                  <Icon size={15} />
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {!showMap && <ColumnPicker view={view} hidden={hidden} setHidden={setHiddenSaved} reset={resetCols} />}
         </div>
       </div>
 
@@ -348,7 +323,18 @@ export function ScreenerModule() {
       )}
       </div>
 
-      {/* Table card */}
+      {showMap ? (
+        <PositioningMap
+          rows={rows}
+          favs={favs}
+          fund={fund}
+          loading={isLoading}
+          error={isError}
+          emptyText={preset === "favs" ? "No favourites yet — star a market to pin it here." : "Nothing matches this screen right now."}
+          onOpen={open}
+        />
+      ) : (
+      /* Table card */
       <div className="flex-1 overflow-auto ds-card-panel">
         <table className="min-w-full border-separate border-spacing-0 ds-num text-[14px]">
           <thead className="sticky top-0 z-20">
@@ -433,6 +419,7 @@ export function ScreenerModule() {
           Positioning uses tracked wallets, not the whole market. Drag column headers to reorder. Click any market to open it in the Terminal.
         </p>
       </div>
+      )}
     </div>
   );
 }
