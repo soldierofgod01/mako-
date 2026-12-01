@@ -95,9 +95,8 @@ export async function compose(cap: Captures, st: SnapStyle): Promise<HTMLCanvasE
   const gap = Math.round(8 * k);
   const bias = st.area === "chart+bias" ? cap.bias : null;
   const cw = cap.chart.width, ch = cap.chart.height;
-  // The Bias column never makes the image taller than the chart: it shrinks to fit.
-  const bs = bias ? Math.min(1, ch / bias.height) : 1;
-  const bw = bias ? Math.round(bias.width * bs) : 0, bh = bias ? Math.round(bias.height * bs) : 0;
+  // The Bias column is cropped to the chart's height (never makes the image taller).
+  const bw = bias ? bias.width : 0, bh = bias ? Math.min(bias.height, ch) : 0;
   const innerW = cw + (bias ? gap + bw : 0);
   const innerH = ch;
   const b = st.frame ? Math.round(st.border * k) : 0;
@@ -122,7 +121,18 @@ export async function compose(cap: Captures, st: SnapStyle): Promise<HTMLCanvasE
   ctx.fillRect(b, b, innerW, innerH);
   if (bias) {
     ctx.save(); roundRect(ctx, b, b, cw, ch, r * 0.6); ctx.clip(); ctx.drawImage(cap.chart, b, b); ctx.restore();
-    ctx.save(); roundRect(ctx, b + cw + gap, b, bw, bh, r * 0.6); ctx.clip(); ctx.drawImage(bias, b + cw + gap, b, bw, bh); ctx.restore();
+    const bx = b + cw + gap;
+    ctx.save(); roundRect(ctx, bx, b, bw, bh, r * 0.6); ctx.clip();
+    ctx.drawImage(bias, 0, 0, bw, bh, bx, b, bw, bh);
+    if (bias.height > ch) {
+      // Fade out where the panel is cut off.
+      const fh = Math.round(90 * k), fade = ctx.createLinearGradient(0, b + bh - fh, 0, b + bh);
+      fade.addColorStop(0, "rgba(5,5,7,0)");
+      fade.addColorStop(1, "rgba(5,5,7,1)");
+      ctx.fillStyle = fade;
+      ctx.fillRect(bx, b + bh - fh, bw, fh);
+    }
+    ctx.restore();
   } else ctx.drawImage(cap.chart, b, b);
 
   // Mako mark: bottom-left of the chart, above the time axis.
