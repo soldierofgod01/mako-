@@ -81,7 +81,7 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
         {brokeLine(r, livePx, "4h") && <p className="mt-2 text-[12px] text-txt-primary">{brokeLine(r, livePx, "4h")}</p>}
 
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <Mini label="Typical next-4h range" value={`≈ ${r.expRangePct.toFixed(r.expRangePct < 1 ? 2 : 1)}%`} />
+          <Mini label="Typical 4h range" value={`≈ ${r.expRangePct.toFixed(r.expRangePct < 1 ? 2 : 1)}%`} />
           <Mini label="Recent vol" value={`${volWord(r.pct)} · ${ordinal(Math.round(r.pct * 100))} pct`} />
         </div>
 
@@ -154,7 +154,7 @@ function fitLine(h1: RState, h4: RState): string | null {
 function Mini({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-[8px] bg-void border border-border px-2.5 py-2">
-      <div className="ds-label text-[11px]">{label}</div>
+      <div className="ds-label text-[11px] whitespace-nowrap truncate">{label}</div>
       <div className="ds-num text-[13px] text-txt-primary mt-0.5">{value}</div>
     </div>
   );

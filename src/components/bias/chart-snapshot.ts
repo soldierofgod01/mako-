@@ -3,6 +3,7 @@
 // rounded corners and a small Mako mark. Captures happen once per dialog open;
 // framing re-renders instantly as the settings change.
 import { toCanvas } from "html-to-image";
+import { FONTS_CSS } from "@/lib/fonts";
 
 /** What the chart hands the share dialog. */
 export interface SnapApi {
@@ -55,14 +56,33 @@ const keep = (n: HTMLElement) => !(n instanceof HTMLElement && n.dataset?.snapSk
 /** Overlay pass: everything except the chart canvases (they come from shot()). */
 const keepOverlay = (n: HTMLElement) => keep(n) && !(n instanceof HTMLElement && n.dataset?.snapCanvas != null);
 
+/** The page's web fonts, Latin files only, as data URLs (embedding every script's file was ~30s). */
+let fontCss: Promise<string> | null = null;
+async function latinFontCss(): Promise<string> {
+  const css = await (await fetch(FONTS_CSS)).text();
+  const pieces = css.split("@font-face");
+  const blocks = pieces.slice(1).map((b, i) => ({ b: "@font-face" + b, label: pieces[i] }));
+  // Google labels each block with a script comment; keep plain Latin.
+  const latin = blocks.filter(({ b, label }) => /\/\*\s*latin\s*\*\//.test(label) || /U\+0000-00FF/.test(b)).map((x) => x.b);
+  const files = new Map<string, string>();
+  for (const b of latin) {
+    const u = b.match(/url\((https:[^)]+)\)/)?.[1];
+    if (!u || files.has(u)) continue;
+    const blob = await (await fetch(u)).blob();
+    files.set(u, await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(blob); }));
+  }
+  return latin.map((b) => b.replace(/url\((https:[^)]+)\)/, (_, u: string) => `url(${files.get(u) ?? u})`)).join("\n");
+}
+
 async function grab(el: HTMLElement, ratio: number, full = false, overlay = false): Promise<HTMLCanvasElement> {
+  fontCss ??= latinFontCss().catch(() => "");
+  const css = await fontCss;
   return toCanvas(el, {
     pixelRatio: ratio,
     ...(overlay ? {} : { backgroundColor: bgOf(el) }),
     filter: overlay ? keepOverlay : keep,
-    // No font embedding: the capture uses the same fonts the page is drawn with, so text
-    // measures exactly as on screen (and capture is fast).
-    skipFonts: true,
+    // Same Inter the page loads (Latin files only, so it's quick); text measures as on screen.
+    ...(css ? { fontEmbedCSS: css } : { skipFonts: true }),
     // A scrolled side panel is captured at its full content height.
     ...(full ? { height: el.scrollHeight, style: { overflow: "visible", maxHeight: "none", height: `${el.scrollHeight}px` } } : {}),
   });
