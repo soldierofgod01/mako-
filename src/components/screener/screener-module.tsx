@@ -269,6 +269,8 @@ export function ScreenerModule() {
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search markets" className="flex-1 min-w-0 bg-transparent outline-none text-[14px] text-txt-primary placeholder:text-txt-muted" />
             <span className="ds-num text-[12.5px] text-txt-muted shrink-0">{rows.length}/{total}</span>
           </div>
+          {/* The map has its own 1h/4h/24h window; two timeframe-looking toggles side by side confused. */}
+          {!showMap && (
           <div className="flex items-center h-10 shrink-0 rounded-lg border border-border-strong p-1" title="Funding rate unit">
             {(["1h", "8h", "apr"] as FundUnit[]).map((u) => (
               <button
@@ -280,6 +282,7 @@ export function ScreenerModule() {
               </button>
             ))}
           </div>
+          )}
           {view === "positioning" && (
             <div className="flex items-center h-10 shrink-0 rounded-lg border border-border-strong p-1" title="Show as table or map">
               {([["table", "Table", Rows], ["map", "Map", ChartScatter]] as const).map(([l, label, Icon]) => (
