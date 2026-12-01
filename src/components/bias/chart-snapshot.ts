@@ -95,9 +95,11 @@ export async function compose(cap: Captures, st: SnapStyle): Promise<HTMLCanvasE
   const gap = Math.round(8 * k);
   const bias = st.area === "chart+bias" ? cap.bias : null;
   const cw = cap.chart.width, ch = cap.chart.height;
-  const bw = bias ? bias.width : 0;
+  // The Bias column never makes the image taller than the chart: it shrinks to fit.
+  const bs = bias ? Math.min(1, ch / bias.height) : 1;
+  const bw = bias ? Math.round(bias.width * bs) : 0, bh = bias ? Math.round(bias.height * bs) : 0;
   const innerW = cw + (bias ? gap + bw : 0);
-  const innerH = Math.max(ch, bias ? bias.height : 0);
+  const innerH = ch;
   const b = st.frame ? Math.round(st.border * k) : 0;
   const r = st.frame ? Math.round(st.radius * k) : 0;
   const out = document.createElement("canvas");
@@ -120,7 +122,7 @@ export async function compose(cap: Captures, st: SnapStyle): Promise<HTMLCanvasE
   ctx.fillRect(b, b, innerW, innerH);
   if (bias) {
     ctx.save(); roundRect(ctx, b, b, cw, ch, r * 0.6); ctx.clip(); ctx.drawImage(cap.chart, b, b); ctx.restore();
-    ctx.save(); roundRect(ctx, b + cw + gap, b, bw, bias.height, r * 0.6); ctx.clip(); ctx.drawImage(bias, b + cw + gap, b); ctx.restore();
+    ctx.save(); roundRect(ctx, b + cw + gap, b, bw, bh, r * 0.6); ctx.clip(); ctx.drawImage(bias, b + cw + gap, b, bw, bh); ctx.restore();
   } else ctx.drawImage(cap.chart, b, b);
 
   // Mako mark: bottom-left of the chart, above the time axis.

@@ -151,9 +151,12 @@ export function BiasModule() {
         </div>
         {panelOpen && (
           <aside className="terminal-side w-[320px] xl:w-[340px] shrink-0 overflow-y-auto rounded-xl">
-            <div ref={biasRef} className="flex flex-col gap-2">
-              <RegimeCard regime={regime} livePx={of.lastPx ?? null} />
-              <BiasCard bias={of.bias} of={of} active={horizonForInterval(interval)} />
+            <div className="flex flex-col gap-2">
+              {/* The snapshot's "Chart + Bias" takes these two cards (not the long Evidence list). */}
+              <div ref={biasRef} className="flex flex-col gap-2">
+                <RegimeCard regime={regime} livePx={of.lastPx ?? null} />
+                <BiasCard bias={of.bias} of={of} active={horizonForInterval(interval)} />
+              </div>
               <EvidenceList bias={of.bias} />
             </div>
           </aside>

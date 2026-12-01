@@ -1330,6 +1330,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         )}
         {priceInds.length > 0 && (
           <button
+            data-snap-skip
             onClick={() => setLegend(!legendOpen)}
             title={legendOpen ? "Hide indicator list" : "Show indicator list"}
             className={cn(
