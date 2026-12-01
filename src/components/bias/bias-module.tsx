@@ -451,13 +451,28 @@ function EvidenceRow({ s, open, onToggle }: { s: Signal; open: boolean; onToggle
         <CaretRight size={11} className={cn("text-txt-muted shrink-0 transition-transform", open && "rotate-90")} />
         <span className="flex-1 min-w-0">
           <span className="block text-[12.5px] font-medium text-txt-primary truncate">{s.label}</span>
-          <span className={cn("block ds-num text-[11.5px] leading-snug", tone)}>{s.available ? s.value : "—"}</span>
+          <span className={cn("block ds-num text-[11.5px] leading-snug", tone)}>{s.available ? <Phrases text={s.value} /> : "—"}</span>
         </span>
         <span className="ds-num text-[11px] text-txt-muted w-8 text-right">{Math.round(s.weight * 100)}%</span>
         <PullBar v={pull} />
       </button>
       {open && <p className="px-4 pl-[33px] pb-2.5 -mt-0.5 text-[12px] text-txt-secondary leading-[1.5]">{s.available ? s.read : s.why}</p>}
     </div>
+  );
+}
+
+/** "a · b · c" that wraps only between the parts, so "−$3.5M 15m" never splits across lines. */
+function Phrases({ text }: { text: string }) {
+  const parts = text.split(" · ");
+  return (
+    <>
+      {parts.map((p, i) => (
+        <span key={i}>
+          <span className="whitespace-nowrap">{p}{i < parts.length - 1 ? " ·" : ""}</span>
+          {i < parts.length - 1 ? " " : ""}
+        </span>
+      ))}
+    </>
   );
 }
 
