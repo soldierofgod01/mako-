@@ -1,108 +1,137 @@
-// Chart snapshot: the chart canvas (price + lower panes, axes, drawings and
-// order-flow layers) framed with a Mako header and footer, for download,
-// clipboard, a shareable link and posting to X.
-import type { IChartApi } from "lightweight-charts";
+// Chart snapshot, MMT-style: capture what's on screen (chart with its legend,
+// optionally the Bias panel beside it), then frame it with a gradient border,
+// rounded corners and a small Mako mark. Captures happen once per dialog open;
+// framing re-renders instantly as the settings change.
+import { getFontEmbedCSS, toCanvas } from "html-to-image";
 
-export interface SnapMeta {
-  coin: string;
-  interval: string;
-  last?: { o: number; h: number; l: number; c: number };
-  prec: number;
+/** What the chart hands the share dialog. */
+export interface SnapApi {
+  chart: () => HTMLElement | null;
+  bias: () => HTMLElement | null;
+  /** Deselect drawings and clear the crosshair so the capture is clean. */
+  prepare: () => void;
 }
-export type SnapFn = () => Promise<HTMLCanvasElement>;
+export type SnapArea = "chart" | "chart+bias";
+export interface SnapStyle { area: SnapArea; border: number; radius: number; c1: string; c2: string; frame: boolean }
+export const SNAP_DEFAULT: SnapStyle = { area: "chart", border: 24, radius: 12, c1: "#3A3A42", c2: "#B8B8C0", frame: true };
+export const SNAP_PRESETS: { name: string; c1: string; c2: string }[] = [
+  { name: "Silver", c1: "#3A3A42", c2: "#B8B8C0" },
+  { name: "Mint", c1: "#0E3B2C", c2: "#33FFA3" },
+  { name: "Ocean", c1: "#2445FF", c2: "#38BDF8" },
+  { name: "Dusk", c1: "#4256FF", c2: "#F22E7A" },
+  { name: "Ember", c1: "#FF5A1F", c2: "#F5B841" },
+];
+const KEY = "mako:snap:v1";
+export function loadSnapStyle(): SnapStyle {
+  try { return { ...SNAP_DEFAULT, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<SnapStyle>) }; } catch { return SNAP_DEFAULT; }
+}
+export function saveSnapStyle(s: SnapStyle) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ } }
 
-const FONT = "Inter, -apple-system, sans-serif";
-let logo: HTMLImageElement | null = null;
-function loadLogo(): Promise<HTMLImageElement | null> {
-  if (logo?.complete) return Promise.resolve(logo);
-  return new Promise((res) => {
-    const img = new Image();
-    img.onload = () => { logo = img; res(img); };
-    img.onerror = () => res(null);
-    img.src = "/mako-star.png";
-  });
-}
 const frames = (n: number) => new Promise<void>((r) => { const f = (k: number) => (k <= 0 ? r() : requestAnimationFrame(() => f(k - 1))); f(n); });
+let fontCss: Promise<string> | null = null;
+let logo: Promise<HTMLImageElement | null> | null = null;
+function loadLogo() {
+  logo ??= new Promise((res) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => res(null); img.src = "/mako-star.png"; });
+  return logo;
+}
 
-/** Background colour actually painted behind the (transparent) chart. */
-function bgOf(el: HTMLElement | null) {
-  for (let e = el; e; e = e.parentElement) {
+/** Background actually painted behind a (transparent) element. */
+function bgOf(el: HTMLElement) {
+  for (let e: HTMLElement | null = el; e; e = e.parentElement) {
     const c = getComputedStyle(e).backgroundColor;
     if (c && c !== "transparent" && !/rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(c)) return c;
   }
-  return "#0B0B0D";
+  return "#0B0B0E";
+}
+const keep = (n: HTMLElement) => !(n instanceof HTMLElement && n.dataset?.snapSkip != null);
+
+async function grab(el: HTMLElement, ratio: number, full = false): Promise<HTMLCanvasElement> {
+  fontCss ??= getFontEmbedCSS(el).catch(() => "");
+  const css = await fontCss;
+  return toCanvas(el, {
+    pixelRatio: ratio,
+    backgroundColor: bgOf(el),
+    filter: keep,
+    ...(css ? { fontEmbedCSS: css } : { skipFonts: true }),
+    // A scrolled side panel is captured at its full content height.
+    ...(full ? { height: el.scrollHeight, style: { overflow: "visible", maxHeight: "none", height: `${el.scrollHeight}px` } } : {}),
+  });
 }
 
-export async function composeSnapshot(chart: IChartApi, el: HTMLElement | null, meta: SnapMeta, beforeShot?: () => void): Promise<HTMLCanvasElement> {
-  beforeShot?.();
-  await frames(2); // let the chart repaint without selection handles
-  const [shot, img] = [chart.takeScreenshot(true, false), await loadLogo()];
-  const dpr = shot.width / Math.max(1, chart.chartElement().clientWidth) || window.devicePixelRatio || 1;
-  const head = Math.round(52 * dpr), foot = Math.round(34 * dpr), pad = Math.round(16 * dpr);
+export interface Captures { chart: HTMLCanvasElement; bias: HTMLCanvasElement | null; ratio: number; bg: string }
+export async function capture(api: SnapApi): Promise<Captures> {
+  api.prepare();
+  await frames(2);
+  const chartEl = api.chart();
+  if (!chartEl) throw new Error("Chart isn't ready yet");
+  const ratio = Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
+  const biasEl = api.bias();
+  const chart = await grab(chartEl, ratio);
+  const bias = biasEl ? await grab(biasEl, ratio, true).catch(() => null) : null;
+  return { chart, bias, ratio, bg: bgOf(chartEl) };
+}
+
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+/** Frame the captures: gradient border, rounded corners, Mako mark bottom-left of the chart. */
+export async function compose(cap: Captures, st: SnapStyle): Promise<HTMLCanvasElement> {
+  const k = cap.ratio;
+  const gap = Math.round(8 * k);
+  const bias = st.area === "chart+bias" ? cap.bias : null;
+  const cw = cap.chart.width, ch = cap.chart.height;
+  const bw = bias ? bias.width : 0;
+  const innerW = cw + (bias ? gap + bw : 0);
+  const innerH = Math.max(ch, bias ? bias.height : 0);
+  const b = st.frame ? Math.round(st.border * k) : 0;
+  const r = st.frame ? Math.round(st.radius * k) : 0;
   const out = document.createElement("canvas");
-  out.width = shot.width;
-  out.height = shot.height + head + foot;
+  out.width = innerW + b * 2;
+  out.height = innerH + b * 2;
   const ctx = out.getContext("2d")!;
-  ctx.fillStyle = bgOf(el);
-  ctx.fillRect(0, 0, out.width, out.height);
-  ctx.drawImage(shot, 0, head);
 
-  // Header: market, timeframe, OHLC and change.
-  const px = (n: number) => `${Math.round(n * dpr)}px`;
-  ctx.textBaseline = "middle";
-  const y = head / 2;
-  ctx.font = `600 ${px(15)} ${FONT}`;
-  ctx.fillStyle = "#EDEDEF";
-  ctx.textAlign = "left";
-  const title = `${meta.coin}-PERP`;
-  ctx.fillText(title, pad, y);
-  let x = pad + ctx.measureText(title).width + 10 * dpr;
-  ctx.font = `500 ${px(13)} ${FONT}`;
-  ctx.fillStyle = "#8A8A93";
-  const sub = `Hyperliquid · ${meta.interval}`;
-  ctx.fillText(sub, x, y);
-  x += ctx.measureText(sub).width + 16 * dpr;
-  if (meta.last) {
-    const { o, h, l, c } = meta.last;
-    const up = c >= o, tone = up ? "#1FB880" : "#EF4444";
-    const f = (v: number) => v.toFixed(meta.prec);
-    for (const [k, v] of [["O", o], ["H", h], ["L", l], ["C", c]] as const) {
-      ctx.fillStyle = "#8A8A93"; ctx.fillText(k, x, y); x += ctx.measureText(k).width + 4 * dpr;
-      ctx.fillStyle = tone; const s = f(v); ctx.fillText(s, x, y); x += ctx.measureText(s).width + 10 * dpr;
-    }
-    const pct = o ? ((c - o) / o) * 100 : 0;
-    ctx.fillStyle = tone;
-    ctx.fillText(`${up ? "+" : ""}${f(c - o)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)`, x, y);
+  if (st.frame && b > 0) {
+    const g = ctx.createLinearGradient(0, 0, out.width, out.height);
+    g.addColorStop(0, st.c1);
+    g.addColorStop(1, st.c2);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, out.width, out.height);
   }
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#6B6B74";
-  ctx.font = `500 ${px(12)} ${FONT}`;
-  ctx.fillText(new Date().toUTCString().replace(" GMT", " UTC").slice(5, 22) + " UTC", out.width - pad, y);
-  ctx.fillStyle = "rgba(255,255,255,0.07)";
-  ctx.fillRect(0, head - dpr, out.width, dpr);
+  // Inner surface (rounded), then the chart, then the Bias panel beside it.
+  ctx.save();
+  roundRect(ctx, b, b, innerW, innerH, r);
+  ctx.clip();
+  ctx.fillStyle = bias ? "#050507" : cap.bg;
+  ctx.fillRect(b, b, innerW, innerH);
+  if (bias) {
+    ctx.save(); roundRect(ctx, b, b, cw, ch, r * 0.6); ctx.clip(); ctx.drawImage(cap.chart, b, b); ctx.restore();
+    ctx.save(); roundRect(ctx, b + cw + gap, b, bw, bias.height, r * 0.6); ctx.clip(); ctx.drawImage(bias, b + cw + gap, b); ctx.restore();
+  } else ctx.drawImage(cap.chart, b, b);
 
-  // Footer: Mako mark + domain.
-  const fy = head + shot.height + foot / 2;
-  ctx.fillStyle = "rgba(255,255,255,0.07)";
-  ctx.fillRect(0, head + shot.height, out.width, dpr);
-  ctx.textAlign = "left";
-  let fx = pad;
-  if (img) { const s = 16 * dpr; ctx.drawImage(img, fx, fy - s / 2, s, s); fx += s + 7 * dpr; }
-  ctx.font = `600 ${px(13)} ${FONT}`;
-  ctx.fillStyle = "#EDEDEF";
-  ctx.fillText("Mako", fx, fy);
-  fx += ctx.measureText("Mako").width + 8 * dpr;
-  ctx.font = `500 ${px(12)} ${FONT}`;
-  ctx.fillStyle = "#6B6B74";
-  ctx.fillText("Every Hyperliquid perp, read for you", fx, fy);
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#8A8A93";
-  ctx.fillText("makoapp.xyz", out.width - pad, fy);
+  // Mako mark: bottom-left of the chart, above the time axis.
+  const img = await loadLogo();
+  const s = 16 * k, x = b + 12 * k, y = b + ch - 30 * k - 14 * k;
+  ctx.globalAlpha = 0.92;
+  if (img) ctx.drawImage(img, x, y - s / 2, s, s);
+  ctx.font = `600 ${Math.round(12.5 * k)}px Inter, -apple-system, sans-serif`;
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#D4D4D8";
+  ctx.fillText("makoapp.xyz", x + (img ? s + 7 * k : 0), y);
+  ctx.globalAlpha = 1;
+  ctx.restore();
   return out;
 }
 
 export function toBlob(c: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("snapshot failed"))), "image/png"));
+  return new Promise((res, rej) => c.toBlob((bl) => (bl ? res(bl) : rej(new Error("snapshot failed"))), "image/png"));
 }
 export function fileName(meta: { coin: string; interval: string }) {
   const d = new Date();

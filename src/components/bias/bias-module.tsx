@@ -2,13 +2,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { BarChart3, Check, ChevronDown, Search } from "lucide-react";
-import { ArrowCounterClockwise, Camera, CaretRight, CopySimple, DownloadSimple, Info, LinkSimple, SidebarSimple, XLogo } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CaretRight, Info, SidebarSimple } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { useOrderflow, CHART_INTERVALS, INTERVAL_LABEL, horizonForInterval, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
 import { CHART_TYPES, DEFAULT_INDICATORS, INDICATORS, OrderflowChart, PARKED_INDICATORS, type ChartType, type IndicatorId, type Indicators, type ScaleMode, type ViewCmd } from "./orderflow-chart";
 import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY, unsupportedReason, type ChartSettings } from "./chart-settings";
 import { OrderBookPanel } from "./order-book";
-import { chartLink, fileName, toBlob, type SnapFn } from "./chart-snapshot";
+import type { SnapApi } from "./chart-snapshot";
+import { ShareButton } from "./share-dialog";
 import { useVol, type VolState } from "@/lib/vol/use-vol";
 import { useRegime } from "@/lib/bias/use-regime";
 import { RegimeCard } from "./regime-card";
@@ -62,7 +63,8 @@ export function BiasModule() {
   const [chartType, setChartTypeState] = useState<ChartType>("candles");
   const [scaleMode, setScaleModeState] = useState<ScaleMode>("normal");
   const [viewCmd, setViewCmd] = useState<ViewCmd>({ n: 0, kind: "fit" });
-  const snapRef = useRef<SnapFn | null>(null);
+  const snapRef = useRef<Pick<SnapApi, "chart" | "prepare"> | null>(null);
+  const biasRef = useRef<HTMLDivElement>(null);
   const [settings, setSettingsState] = useState<ChartSettings>(DEFAULT_SETTINGS);
   useEffect(() => {
     try {
@@ -132,7 +134,7 @@ export function BiasModule() {
               <ChartToolbar
                 interval={interval} onInterval={setInterval_} indicators={indicators} setIndicators={setIndicators} coin={biasCoin}
                 chartType={chartType} onChartType={setChartType} scaleMode={scaleMode} onScaleMode={setScaleMode} onView={fireView}
-                snapRef={snapRef}
+                snapRef={snapRef} biasRef={biasRef}
               />
               <div className="flex-1 min-h-0 relative">
                 <OrderflowChart
@@ -149,7 +151,7 @@ export function BiasModule() {
         </div>
         {panelOpen && (
           <aside className="terminal-side w-[320px] xl:w-[340px] shrink-0 overflow-y-auto rounded-xl">
-            <div className="flex flex-col gap-2">
+            <div ref={biasRef} className="flex flex-col gap-2">
               <RegimeCard regime={regime} livePx={of.lastPx ?? null} />
               <BiasCard bias={of.bias} of={of} active={horizonForInterval(interval)} />
               <EvidenceList bias={of.bias} />
@@ -254,8 +256,9 @@ const INTERVAL_GROUPS: { label: string; items: ChartInterval[] }[] = [
   { label: "Days", items: ["1d", "3d", "1w", "1M"] },
 ];
 
-function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, chartType, onChartType, scaleMode, onScaleMode, onView, snapRef }: {
-  snapRef: React.MutableRefObject<SnapFn | null>;
+function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, chartType, onChartType, scaleMode, onScaleMode, onView, snapRef, biasRef }: {
+  snapRef: React.MutableRefObject<Pick<SnapApi, "chart" | "prepare"> | null>;
+  biasRef: React.RefObject<HTMLDivElement | null>;
   interval: ChartInterval; onInterval: (i: ChartInterval) => void; coin: string;
   indicators: Indicators; setIndicators: (f: (i: Indicators) => Indicators) => void;
   chartType: ChartType; onChartType: (t: ChartType) => void;
@@ -349,94 +352,12 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, c
           <ArrowCounterClockwise size={15} />
         </button>
         <span className="w-px h-5 bg-border mx-1" />
-        <ShareMenu snapRef={snapRef} coin={coin} interval={interval} />
+        <ShareButton snapRef={snapRef} biasRef={biasRef} coin={coin} interval={interval} label={INTERVAL_LABEL[interval] ?? interval} />
       </div>
     </div>
   );
 }
 
-/** Camera button: download / copy the chart as an image, copy a link to it, or post it on X. */
-function ShareMenu({ snapRef, coin, interval }: { snapRef: React.MutableRefObject<SnapFn | null>; coin: string; interval: ChartInterval }) {
-  const [note, setNote] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const flash = (m: string) => { setNote(m); setTimeout(() => setNote((n) => (n === m ? null : n)), 2400); };
-  const blob = async () => { const shot = await snapRef.current?.(); if (!shot) throw new Error("Chart isn't ready yet"); return toBlob(shot); };
-  /** Clipboard write must start inside the click, so the image is handed over as a promise. */
-  const copyImage = async () => {
-    if (!("ClipboardItem" in window) || !navigator.clipboard?.write) throw new Error("This browser can't copy images. Use Download instead");
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob() })]);
-  };
-  const run = async (close: () => void, what: "download" | "copy" | "link" | "x") => {
-    close();
-    if (busy) return;
-    setBusy(true);
-    try {
-      if (what === "download") {
-        const b = await blob();
-        const url = URL.createObjectURL(b);
-        const a = document.createElement("a");
-        a.href = url; a.download = fileName({ coin, interval });
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
-        flash("Image downloaded");
-      } else if (what === "copy") {
-        await copyImage();
-        flash("Image copied");
-      } else if (what === "link") {
-        await navigator.clipboard.writeText(chartLink(coin, interval));
-        flash("Link copied");
-      } else {
-        // X's post composer can't take an image from a link, so the image goes on the clipboard to paste in.
-        const win = window.open("", "_blank");
-        let copied = true;
-        try { await copyImage(); } catch { copied = false; }
-        const text = `$${coin} ${INTERVAL_LABEL[interval] ?? interval} chart on Mako\nmakoapp.xyz`;
-        const url = `https://x.com/intent/post?text=${encodeURIComponent(text)}`;
-        if (win) win.location.href = url; else window.open(url, "_blank");
-        flash(copied ? "Image copied: paste it into your post" : "Couldn't copy the image. Download it and attach it");
-      }
-    } catch (e) {
-      flash(e instanceof Error ? e.message : "Snapshot failed");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", esc); };
-  }, [open]);
-  const close = () => setOpen(false);
-  const item = "w-full h-9 px-3 flex items-center gap-2.5 text-left text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-white/[0.04] transition-colors";
-  return (
-    <div ref={ref} className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        title="Snapshot: download, copy or share this chart"
-        className={cn("h-7 w-7 rounded-md flex items-center justify-center transition-colors", open || busy ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-panel")}
-      >
-        <Camera size={16} />
-      </button>
-      {open && (
-        <div className="absolute right-0 top-9 z-50 w-[200px] py-1 rounded-lg border border-border-strong bg-elevated shadow-2xl">
-          <button className={item} onClick={() => run(close, "download")}><DownloadSimple size={16} />Download image</button>
-          <button className={item} onClick={() => run(close, "copy")}><CopySimple size={16} />Copy image</button>
-          <button className={item} onClick={() => run(close, "link")}><LinkSimple size={16} />Copy link</button>
-          <div className="my-1 border-t border-border" />
-          <button className={item} onClick={() => run(close, "x")}><XLogo size={16} />Post on X</button>
-        </div>
-      )}
-      {note && (
-        <div className="absolute right-0 top-9 z-50 whitespace-nowrap rounded-lg border border-border-strong bg-elevated px-3 py-1.5 text-[12px] text-txt-primary shadow-2xl">{note}</div>
-      )}
-    </div>
-  );
-}
 
 function ScaleBtn({ on, onClick, title, children }: { on: boolean; onClick: () => void; title: string; children: React.ReactNode }) {
   return (
