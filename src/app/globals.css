@@ -1,5 +1,6 @@
 @import "tailwindcss";
-@import url("https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap");
+/* Inter + JetBrains Mono load from <head> in app/layout.tsx. An @import placed after
+   @import "tailwindcss" is dropped by the build, so the app never loaded Inter. */
 
 /* ════════════════════════════════════════════════════════════════
    TRACKR v16 DESIGN SYSTEM
