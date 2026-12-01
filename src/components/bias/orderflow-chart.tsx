@@ -40,7 +40,7 @@ import { SETTING_FIELDS, unsupportedReason, type ChartSettings } from "./chart-s
 import { DrawingController, type DrawUiState } from "./drawings";
 import { DrawTextEditor, DrawToolbar } from "./draw-toolbar";
 import { DrawSelectionBar } from "./draw-settings";
-import { composeSnapshot, type SnapFn, type SnapMeta } from "./chart-snapshot";
+import type { SnapApi } from "./chart-snapshot";
 
 // ════════════════════════════════════════════════════════════════
 // Mako chart — TradingView-standard presentation.
@@ -167,7 +167,7 @@ interface Props {
   settings: ChartSettings;
   setSettings: (f: (s: ChartSettings) => ChartSettings) => void;
   /** Filled with a function that renders a shareable snapshot of the chart. */
-  snapRef?: React.MutableRefObject<SnapFn | null>;
+  snapRef?: React.MutableRefObject<Pick<SnapApi, "chart" | "shot" | "prepare"> | null>;
 }
 
 interface Hover {
@@ -1190,14 +1190,13 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
   // ── Legend values (hover, else latest) ──
   const lastK = displayCandles[displayCandles.length - 1];
-  const snapMeta = useRef<SnapMeta>({ coin, interval, prec: 2 });
-  snapMeta.current = { coin, interval, prec: lastK ? precisionFor(lastK.c) : 2, last: lastK ? { o: lastK.o, h: lastK.h, l: lastK.l, c: lastK.c } : undefined };
+  const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!snapRef) return;
-    snapRef.current = () => {
-      const c = chartRef.current;
-      if (!c) return Promise.reject(new Error("chart not ready"));
-      return composeSnapshot(c, wrapRef.current, snapMeta.current, () => drawRef.current?.deselect());
+    snapRef.current = {
+      chart: () => boxRef.current,
+      shot: () => { try { return chartRef.current?.takeScreenshot(true, false) ?? null; } catch { return null; } },
+      prepare: () => { drawRef.current?.deselect(); chartRef.current?.clearCrosshairPosition(); setSettingsFor(null); },
     };
     return () => { snapRef.current = null; };
   }, [snapRef]);
@@ -1301,8 +1300,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   return (
     <div className="w-full h-full flex">
     <DrawToolbar ui={drawUi} ctrl={drawRef.current} />
-    <div className="relative flex-1 min-w-0 h-full">
-      <div ref={wrapRef} className="absolute inset-0" />
+    <div ref={boxRef} className="relative flex-1 min-w-0 h-full">
+      <div ref={wrapRef} data-snap-canvas className="absolute inset-0" />
       <DrawSelectionBar ui={drawUi} ctrl={drawRef.current} />
       <DrawTextEditor ui={drawUi} ctrl={drawRef.current} />
 
@@ -1332,6 +1331,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         )}
         {priceInds.length > 0 && (
           <button
+            data-snap-skip
             onClick={() => setLegend(!legendOpen)}
             title={legendOpen ? "Hide indicator list" : "Show indicator list"}
             className={cn(
@@ -1381,6 +1381,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       {settingsFor && SETTING_FIELDS[settingsFor.id] && (
         <div
           ref={settingsRef}
+          data-snap-skip
           className="absolute z-40 w-[264px] rounded-xl border border-border-strong bg-elevated shadow-2xl p-3"
           style={{ top: settingsFor.top, left: settingsFor.left }}
         >

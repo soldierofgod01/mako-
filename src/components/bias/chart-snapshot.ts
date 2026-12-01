@@ -1,108 +1,214 @@
-// Chart snapshot: the chart canvas (price + lower panes, axes, drawings and
-// order-flow layers) framed with a Mako header and footer, for download,
-// clipboard, a shareable link and posting to X.
-import type { IChartApi } from "lightweight-charts";
+// Chart snapshot, MMT-style: capture what's on screen (chart with its legend,
+// optionally the Bias panel beside it), then frame it with a gradient border,
+// rounded corners and a small Mako mark. Captures happen once per dialog open;
+// framing re-renders instantly as the settings change.
+import { toCanvas } from "html-to-image";
 
-export interface SnapMeta {
-  coin: string;
-  interval: string;
-  last?: { o: number; h: number; l: number; c: number };
-  prec: number;
+/** What the chart hands the share dialog. */
+export interface SnapApi {
+  chart: () => HTMLElement | null;
+  /** The chart library's own screenshot (all panes, axes, drawings): fast, no DOM work. */
+  shot: () => HTMLCanvasElement | null;
+  bias: () => HTMLElement | null;
+  /** Deselect drawings and clear the crosshair so the capture is clean. */
+  prepare: () => void;
 }
-export type SnapFn = () => Promise<HTMLCanvasElement>;
-
-const FONT = "Inter, -apple-system, sans-serif";
-let logo: HTMLImageElement | null = null;
-function loadLogo(): Promise<HTMLImageElement | null> {
-  if (logo?.complete) return Promise.resolve(logo);
-  return new Promise((res) => {
-    const img = new Image();
-    img.onload = () => { logo = img; res(img); };
-    img.onerror = () => res(null);
-    img.src = "/mako-star.png";
-  });
+export type SnapArea = "chart" | "chart+bias";
+export interface SnapStyle { area: SnapArea; border: number; radius: number; c1: string; c2: string; frame: boolean }
+export const SNAP_DEFAULT: SnapStyle = { area: "chart", border: 24, radius: 12, c1: "#3A3A42", c2: "#B8B8C0", frame: true };
+export const SNAP_PRESETS: { name: string; c1: string; c2: string }[] = [
+  { name: "Silver", c1: "#3A3A42", c2: "#B8B8C0" },
+  { name: "Mint", c1: "#0E3B2C", c2: "#33FFA3" },
+  { name: "Ocean", c1: "#2445FF", c2: "#38BDF8" },
+  { name: "Dusk", c1: "#4256FF", c2: "#F22E7A" },
+  { name: "Ember", c1: "#FF5A1F", c2: "#F5B841" },
+];
+const KEY = "mako:snap:v1";
+export function loadSnapStyle(): SnapStyle {
+  try { return { ...SNAP_DEFAULT, ...(JSON.parse(localStorage.getItem(KEY) ?? "{}") as Partial<SnapStyle>) }; } catch { return SNAP_DEFAULT; }
 }
-const frames = (n: number) => new Promise<void>((r) => { const f = (k: number) => (k <= 0 ? r() : requestAnimationFrame(() => f(k - 1))); f(n); });
+export function saveSnapStyle(s: SnapStyle) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ } }
 
-/** Background colour actually painted behind the (transparent) chart. */
-function bgOf(el: HTMLElement | null) {
-  for (let e = el; e; e = e.parentElement) {
+/** Wait n frames for the chart to repaint; a background tab doesn't run animation frames, so a timer backs it up. */
+const frames = (n: number) => new Promise<void>((r) => {
+  let done = false;
+  const finish = () => { if (!done) { done = true; r(); } };
+  const f = (k: number) => (k <= 0 ? finish() : requestAnimationFrame(() => f(k - 1)));
+  f(n);
+  setTimeout(finish, 120);
+});
+let logo: Promise<HTMLImageElement | null> | null = null;
+function loadLogo() {
+  logo ??= new Promise((res) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => res(null); img.src = "/mako-star.png"; });
+  return logo;
+}
+
+/** Background actually painted behind a (transparent) element. */
+function bgOf(el: HTMLElement) {
+  for (let e: HTMLElement | null = el; e; e = e.parentElement) {
     const c = getComputedStyle(e).backgroundColor;
     if (c && c !== "transparent" && !/rgba\(\s*0,\s*0,\s*0,\s*0\s*\)/.test(c)) return c;
   }
-  return "#0B0B0D";
+  return "#0B0B0E";
+}
+const keep = (n: HTMLElement) => !(n instanceof HTMLElement && n.dataset?.snapSkip != null);
+/** Overlay pass: everything except the chart canvases (they come from shot()). */
+const keepOverlay = (n: HTMLElement) => keep(n) && !(n instanceof HTMLElement && n.dataset?.snapCanvas != null);
+
+async function grab(el: HTMLElement, ratio: number, full = false, overlay = false): Promise<HTMLCanvasElement> {
+  return toCanvas(el, {
+    pixelRatio: ratio,
+    ...(overlay ? {} : { backgroundColor: bgOf(el) }),
+    filter: overlay ? keepOverlay : keep,
+    // No font embedding: the capture uses the same fonts the page is drawn with, so text
+    // measures exactly as on screen (and capture is fast).
+    skipFonts: true,
+    // A scrolled side panel is captured at its full content height.
+    ...(full ? { height: el.scrollHeight, style: { overflow: "visible", maxHeight: "none", height: `${el.scrollHeight}px` } } : {}),
+  });
 }
 
-export async function composeSnapshot(chart: IChartApi, el: HTMLElement | null, meta: SnapMeta, beforeShot?: () => void): Promise<HTMLCanvasElement> {
-  beforeShot?.();
-  await frames(2); // let the chart repaint without selection handles
-  const [shot, img] = [chart.takeScreenshot(true, false), await loadLogo()];
-  const dpr = shot.width / Math.max(1, chart.chartElement().clientWidth) || window.devicePixelRatio || 1;
-  const head = Math.round(52 * dpr), foot = Math.round(34 * dpr), pad = Math.round(16 * dpr);
-  const out = document.createElement("canvas");
-  out.width = shot.width;
-  out.height = shot.height + head + foot;
-  const ctx = out.getContext("2d")!;
-  ctx.fillStyle = bgOf(el);
-  ctx.fillRect(0, 0, out.width, out.height);
-  ctx.drawImage(shot, 0, head);
-
-  // Header: market, timeframe, OHLC and change.
-  const px = (n: number) => `${Math.round(n * dpr)}px`;
-  ctx.textBaseline = "middle";
-  const y = head / 2;
-  ctx.font = `600 ${px(15)} ${FONT}`;
-  ctx.fillStyle = "#EDEDEF";
-  ctx.textAlign = "left";
-  const title = `${meta.coin}-PERP`;
-  ctx.fillText(title, pad, y);
-  let x = pad + ctx.measureText(title).width + 10 * dpr;
-  ctx.font = `500 ${px(13)} ${FONT}`;
-  ctx.fillStyle = "#8A8A93";
-  const sub = `Hyperliquid · ${meta.interval}`;
-  ctx.fillText(sub, x, y);
-  x += ctx.measureText(sub).width + 16 * dpr;
-  if (meta.last) {
-    const { o, h, l, c } = meta.last;
-    const up = c >= o, tone = up ? "#1FB880" : "#EF4444";
-    const f = (v: number) => v.toFixed(meta.prec);
-    for (const [k, v] of [["O", o], ["H", h], ["L", l], ["C", c]] as const) {
-      ctx.fillStyle = "#8A8A93"; ctx.fillText(k, x, y); x += ctx.measureText(k).width + 4 * dpr;
-      ctx.fillStyle = tone; const s = f(v); ctx.fillText(s, x, y); x += ctx.measureText(s).width + 10 * dpr;
-    }
-    const pct = o ? ((c - o) / o) * 100 : 0;
-    ctx.fillStyle = tone;
-    ctx.fillText(`${up ? "+" : ""}${f(c - o)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)`, x, y);
+export interface Captures { chart: HTMLCanvasElement; bias: HTMLCanvasElement | null; ratio: number; bg: string }
+const RATIO = () => Math.min(2, Math.max(1.5, window.devicePixelRatio || 1));
+/** The chart first (the preview shows as soon as it's ready)… */
+export async function capture(api: SnapApi): Promise<Captures> {
+  api.prepare();
+  await frames(2);
+  const chartEl = api.chart();
+  if (!chartEl) throw new Error("Chart isn't ready yet");
+  const bg = bgOf(chartEl);
+  const shot = api.shot();
+  // Use the chart's own pixel density when we have its screenshot (no blurry upscaling).
+  const ratio = shot ? Math.max(1, shot.width / Math.max(1, chartEl.clientWidth)) : RATIO();
+  let chart: HTMLCanvasElement;
+  if (shot) {
+    // Chart canvas from the library + the legend (DOM) drawn over it.
+    const overlay = await grab(chartEl, ratio, false, true);
+    chart = document.createElement("canvas");
+    chart.width = Math.round(chartEl.clientWidth * ratio);
+    chart.height = Math.round(chartEl.clientHeight * ratio);
+    const ctx = chart.getContext("2d")!;
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, chart.width, chart.height);
+    const k = chart.width / Math.max(1, shot.width) || 1;
+    ctx.drawImage(shot, 0, 0, shot.width * k, shot.height * k);
+    ctx.drawImage(overlay, 0, 0, chart.width, chart.height);
+  } else chart = await grab(chartEl, ratio);
+  return { chart, bias: null, ratio, bg };
+}
+/** …then the Bias panel in the background, for "Chart + Bias". Only whole Evidence rows that fit
+ *  within the chart's height are kept (no row cut in half); if none fit, the Evidence panel is left out. */
+export async function captureBias(api: SnapApi, ratio: number): Promise<HTMLCanvasElement | null> {
+  const el = api.bias();
+  const chartEl = api.chart();
+  if (!el || !chartEl) return null;
+  const limit = chartEl.clientHeight;
+  const top = el.getBoundingClientRect().top;
+  const hidden: HTMLElement[] = [];
+  const hide = (n: HTMLElement) => { n.style.setProperty("display", "none"); hidden.push(n); };
+  try {
+    const rows = [...el.querySelectorAll<HTMLElement>("[data-snap-row]")];
+    const cut = rows.findIndex((r) => r.getBoundingClientRect().bottom - top > limit);
+    if (cut >= 0) rows.slice(cut).forEach(hide);
+    if (el.scrollHeight > limit + 1) el.querySelectorAll<HTMLElement>("[data-snap-group]").forEach(hide);
+    return await grab(el, ratio, true);
+  } catch {
+    return null;
+  } finally {
+    for (const n of hidden) n.style.removeProperty("display");
   }
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#6B6B74";
-  ctx.font = `500 ${px(12)} ${FONT}`;
-  ctx.fillText(new Date().toUTCString().replace(" GMT", " UTC").slice(5, 22) + " UTC", out.width - pad, y);
-  ctx.fillStyle = "rgba(255,255,255,0.07)";
-  ctx.fillRect(0, head - dpr, out.width, dpr);
+}
 
-  // Footer: Mako mark + domain.
-  const fy = head + shot.height + foot / 2;
-  ctx.fillStyle = "rgba(255,255,255,0.07)";
-  ctx.fillRect(0, head + shot.height, out.width, dpr);
-  ctx.textAlign = "left";
-  let fx = pad;
-  if (img) { const s = 16 * dpr; ctx.drawImage(img, fx, fy - s / 2, s, s); fx += s + 7 * dpr; }
-  ctx.font = `600 ${px(13)} ${FONT}`;
-  ctx.fillStyle = "#EDEDEF";
-  ctx.fillText("Mako", fx, fy);
-  fx += ctx.measureText("Mako").width + 8 * dpr;
-  ctx.font = `500 ${px(12)} ${FONT}`;
-  ctx.fillStyle = "#6B6B74";
-  ctx.fillText("Every Hyperliquid perp, read for you", fx, fy);
-  ctx.textAlign = "right";
-  ctx.fillStyle = "#8A8A93";
-  ctx.fillText("makoapp.xyz", out.width - pad, fy);
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+  ctx.beginPath();
+  ctx.moveTo(x + rr, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rr);
+  ctx.arcTo(x + w, y + h, x, y + h, rr);
+  ctx.arcTo(x, y + h, x, y, rr);
+  ctx.arcTo(x, y, x + w, y, rr);
+  ctx.closePath();
+}
+
+/** Frame the captures: gradient border, rounded corners, Mako mark bottom-left of the chart. */
+export async function compose(cap: Captures, st: SnapStyle): Promise<HTMLCanvasElement> {
+  const k = cap.ratio;
+  const gap = Math.round(8 * k);
+  const bias = st.area === "chart+bias" ? cap.bias : null;
+  const cw = cap.chart.width, ch = cap.chart.height;
+  // The Bias column never makes the image taller than the chart (it's captured to fit).
+  const bw = bias ? bias.width : 0, bh = bias ? Math.min(bias.height, ch) : 0;
+  const innerW = cw + (bias ? gap + bw : 0);
+  const innerH = ch;
+  const b = st.frame ? Math.round(st.border * k) : 0;
+  const r = st.frame ? Math.round(st.radius * k) : 0;
+  const out = document.createElement("canvas");
+  out.width = innerW + b * 2;
+  out.height = innerH + b * 2;
+  const ctx = out.getContext("2d")!;
+
+  if (st.frame && b > 0) {
+    const g = ctx.createLinearGradient(0, 0, out.width, out.height);
+    g.addColorStop(0, st.c1);
+    g.addColorStop(1, st.c2);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, out.width, out.height);
+  }
+  // Inner surface (rounded), then the chart, then the Bias panel beside it.
+  ctx.save();
+  roundRect(ctx, b, b, innerW, innerH, r);
+  ctx.clip();
+  ctx.fillStyle = bias ? "#050507" : cap.bg;
+  ctx.fillRect(b, b, innerW, innerH);
+  if (bias) {
+    ctx.save(); roundRect(ctx, b, b, cw, ch, r * 0.6); ctx.clip(); ctx.drawImage(cap.chart, b, b); ctx.restore();
+    const bx = b + cw + gap;
+    ctx.save(); roundRect(ctx, bx, b, bw, bh, r * 0.6); ctx.clip();
+    ctx.drawImage(bias, 0, 0, bw, bh, bx, b, bw, bh);
+    ctx.restore();
+  } else ctx.drawImage(cap.chart, b, b);
+
+  // Mako mark: bottom-left of the chart, above the time axis, on a dark pill so it reads over
+  // candles and volume bars. Sized in CSS px × pixel density so it's the same on every screen.
+  const img = await loadLogo();
+  const font = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  const logoS = 24 * k, padX = 10 * k, gap1 = 8 * k, gap2 = 9 * k, pillH = 36 * k;
+  ctx.font = `700 ${15 * k}px ${font}`;
+  const wName = ctx.measureText("Mako").width;
+  ctx.font = `600 ${13 * k}px ${font}`;
+  const wUrl = ctx.measureText("makoapp.xyz").width;
+  const pillW = padX + (img ? logoS + gap1 : 0) + wName + gap2 + 1 * k + gap2 + wUrl + padX;
+  const px0 = b + 12 * k, py0 = b + ch - 30 * k - 12 * k - pillH;
+  ctx.fillStyle = "rgba(9,9,11,0.82)";
+  roundRect(ctx, px0, py0, pillW, pillH, pillH / 2);
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.lineWidth = Math.max(1, k);
+  ctx.stroke();
+  const cy = py0 + pillH / 2;
+  let x = px0 + padX;
+  if (img) {
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, x, cy - logoS / 2, logoS, logoS);
+    x += logoS + gap1;
+  }
+  ctx.textBaseline = "middle";
+  ctx.font = `700 ${15 * k}px ${font}`;
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillText("Mako", x, cy + 0.5 * k);
+  x += wName + gap2;
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillRect(x, cy - 7 * k, Math.max(1, k), 14 * k);
+  x += 1 * k + gap2;
+  ctx.font = `600 ${13 * k}px ${font}`;
+  ctx.fillStyle = "#C8C8CE";
+  ctx.fillText("makoapp.xyz", x, cy + 0.5 * k);
+  ctx.restore();
   return out;
 }
 
 export function toBlob(c: HTMLCanvasElement): Promise<Blob> {
-  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("snapshot failed"))), "image/png"));
+  return new Promise((res, rej) => c.toBlob((bl) => (bl ? res(bl) : rej(new Error("snapshot failed"))), "image/png"));
 }
 export function fileName(meta: { coin: string; interval: string }) {
   const d = new Date();

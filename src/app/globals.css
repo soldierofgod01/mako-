@@ -286,3 +286,9 @@ body {
 .book-flash-bid { background: rgba(31, 184, 128, 0.22); }
 .book-flash-ask { background: rgba(239, 68, 68, 0.22); }
 @media (prefers-reduced-motion: reduce) { .book-flash { animation: none; opacity: 0; } }
+
+/* Screenshot window sliders */
+.snap-slider::-webkit-slider-runnable-track { height: 4px; border-radius: 9999px; background: linear-gradient(to right, #E4E4E7 var(--pct), rgba(255,255,255,0.12) var(--pct)); }
+.snap-slider::-moz-range-track { height: 4px; border-radius: 9999px; background: linear-gradient(to right, #E4E4E7 var(--pct), rgba(255,255,255,0.12) var(--pct)); }
+.snap-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 9999px; background: #fff; box-shadow: 0 0 0 3px rgba(0,0,0,0.35); }
+.snap-slider::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 9999px; background: #fff; }

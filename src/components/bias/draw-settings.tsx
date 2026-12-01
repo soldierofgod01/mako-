@@ -40,7 +40,7 @@ export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingC
   const open = settingsFor === d.id;
   const pos = d.kind === "long" || d.kind === "short";
   return (
-    <div className="absolute top-2 left-2 right-2 z-30 flex flex-col items-center gap-2 pointer-events-none">
+    <div data-snap-skip className="absolute top-2 left-2 right-2 z-30 flex flex-col items-center gap-2 pointer-events-none">
       <div onMouseDown={(e) => e.stopPropagation()} className="pointer-events-auto h-9 px-1.5 flex items-center gap-1 rounded-xl border border-white/[0.1] bg-[#141417]/95 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur">
         <span className="px-1.5 text-[12px] font-medium text-[#B4B4BA] whitespace-nowrap">{def.label}</span>
         {(def.colors || pos) && !pos && (
