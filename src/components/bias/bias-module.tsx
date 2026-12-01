@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Search } from "lucide-react";
+import { Check, Plus, Search } from "lucide-react";
 import { ArrowCounterClockwise, CaretDown, CaretRight, ChartBar, Info, SidebarSimple } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { useOrderflow, CHART_INTERVALS, INTERVAL_LABEL, horizonForInterval, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
 import { CHART_TYPES, DEFAULT_INDICATORS, INDICATORS, OrderflowChart, PARKED_INDICATORS, type ChartType, type IndicatorId, type Indicators, type ScaleMode, type ViewCmd } from "./orderflow-chart";
-import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY, unsupportedReason, type ChartSettings } from "./chart-settings";
+import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY, SETTINGS_KEY_V1, unsupportedReason, type ChartSettings } from "./chart-settings";
+import { loadStudies, newStudy, STUDIES, STUDIES_KEY, STUDY_BY_TYPE, type Study, type StudyType } from "./studies";
 import { OrderBookPanel } from "./order-book";
 import type { SnapApi } from "./chart-snapshot";
 import { ShareButton } from "./share-dialog";
@@ -68,9 +69,11 @@ export function BiasModule() {
   // Snapshot "Chart" with the panel open: hide the panel for a moment so the chart is captured full width.
   const [snapWide, setSnapWide] = useState(false);
   const [settings, setSettingsState] = useState<ChartSettings>(DEFAULT_SETTINGS);
+  const [studies, setStudiesState] = useState<Study[]>([]);
   useEffect(() => {
     try {
-      setSettingsState(loadSettings(localStorage.getItem(SETTINGS_KEY)));
+      setSettingsState(loadSettings(localStorage.getItem(SETTINGS_KEY), localStorage.getItem(SETTINGS_KEY_V1)));
+      setStudiesState(loadStudies(localStorage.getItem(STUDIES_KEY)));
       const ct = localStorage.getItem("mako:chart:type") as ChartType | null;
       if (ct && CHART_TYPES.some((t) => t.id === ct)) setChartTypeState(ct);
       const sm = localStorage.getItem("mako:chart:scale") as ScaleMode | null;
@@ -115,6 +118,12 @@ export function BiasModule() {
       try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
       return next;
     });
+  const setStudies = (f: (s: Study[]) => Study[]) =>
+    setStudiesState((prev) => {
+      const next = f(prev);
+      try { localStorage.setItem(STUDIES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      return next;
+    });
   const togglePanel = () =>
     setPanelOpen((v) => {
       try { localStorage.setItem("mako:terminal:panel", v ? "0" : "1"); } catch { /* ignore */ }
@@ -135,6 +144,7 @@ export function BiasModule() {
             <section className="flex-1 min-w-0 ds-card-panel overflow-hidden flex flex-col">
               <ChartToolbar
                 interval={interval} onInterval={setInterval_} indicators={indicators} setIndicators={setIndicators} coin={biasCoin}
+                studies={studies} setStudies={setStudies} settings={settings}
                 chartType={chartType} onChartType={setChartType} scaleMode={scaleMode} onScaleMode={setScaleMode} onView={fireView}
                 snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide}
               />
@@ -142,7 +152,7 @@ export function BiasModule() {
                 <OrderflowChart
                   of={of} coin={biasCoin} interval={interval} indicators={indicators} setIndicators={setIndicators}
                   liqLevels={liqLevels} vol={vol} chartType={chartType} scaleMode={scaleMode} viewCmd={viewCmd} onNeedOlder={of.loadOlder}
-                  settings={settings} setSettings={setSettings} snapRef={snapRef}
+                  settings={settings} setSettings={setSettings} studies={studies} setStudies={setStudies} snapRef={snapRef}
                 />
               </div>
             </section>
@@ -258,13 +268,14 @@ const INTERVAL_GROUPS: { label: string; items: ChartInterval[] }[] = [
   { label: "Days", items: ["1d", "3d", "1w", "1M"] },
 ];
 
-function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, chartType, onChartType, scaleMode, onScaleMode, onView, snapRef, biasRef, panelOpen, setSnapWide }: {
+function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies, setStudies, settings, coin, chartType, onChartType, scaleMode, onScaleMode, onView, snapRef, biasRef, panelOpen, setSnapWide }: {
   panelOpen: boolean;
   setSnapWide: (v: boolean) => void;
   snapRef: React.MutableRefObject<Pick<SnapApi, "chart" | "shot" | "prepare"> | null>;
   biasRef: React.RefObject<HTMLDivElement | null>;
   interval: ChartInterval; onInterval: (i: ChartInterval) => void; coin: string;
   indicators: Indicators; setIndicators: (f: (i: Indicators) => Indicators) => void;
+  studies: Study[]; setStudies: (f: (s: Study[]) => Study[]) => void; settings: ChartSettings;
   chartType: ChartType; onChartType: (t: ChartType) => void;
   scaleMode: ScaleMode; onScaleMode: (m: ScaleMode) => void;
   onView: (k: ViewCmd["kind"]) => void;
@@ -341,7 +352,7 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, c
         )}
       </Dropdown>
       <span className="w-px h-5 bg-border" />
-      <IndicatorsMenu indicators={indicators} setIndicators={setIndicators} interval={interval} coin={coin} />
+      <IndicatorsMenu indicators={indicators} setIndicators={setIndicators} studies={studies} setStudies={setStudies} settings={settings} interval={interval} coin={coin} />
 
       {/* Price scale — right side, like TradingView's bottom-right controls */}
       <div className="ml-auto flex items-center gap-0.5">
@@ -515,9 +526,13 @@ const INDICATOR_GROUPS: { key: string; label: string; short: string; ids: Indica
   { key: "pos", label: "Positioning", short: "Positioning", ids: ["oi", "regimes", "funding", "liqs"] },
   { key: "vol", label: "Volatility & options", short: "Volatility", ids: ["rv", "dvol", "gex"] },
 ];
+/** Standard TA studies: their own pill, and listed after the order-flow tools in All. */
+const TECH_GROUP = { key: "tech", label: "Technicals", short: "Technicals" };
 
-function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
-  indicators: Indicators; setIndicators: (f: (i: Indicators) => Indicators) => void; interval: ChartInterval; coin: string;
+function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settings, interval, coin }: {
+  indicators: Indicators; setIndicators: (f: (i: Indicators) => Indicators) => void;
+  studies: Study[]; setStudies: (f: (s: Study[]) => Study[]) => void; settings: ChartSettings;
+  interval: ChartInterval; coin: string;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -533,7 +548,7 @@ function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
   }, [open]);
-  const active = INDICATORS.filter((i) => indicators[i.id] !== "off").length;
+  const active = INDICATORS.filter((i) => indicators[i.id] !== "off").length + studies.length;
   const byId = new Map(INDICATORS.map((i) => [i.id, i]));
   const needle = q.trim().toLowerCase();
   const groups = INDICATOR_GROUPS.filter((g) => cat === "all" || g.key === cat).map((g) => ({
@@ -541,8 +556,12 @@ function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
     items: g.ids.map((id) => byId.get(id)).filter((i): i is NonNullable<typeof i> => !!i)
       .filter((i) => !needle || i.label.toLowerCase().includes(needle) || i.desc.toLowerCase().includes(needle) || g.label.toLowerCase().includes(needle)),
   })).filter((g) => g.items.length);
+  const techItems = cat === "all" || cat === "tech"
+    ? STUDIES.filter((d) => !needle || d.label.toLowerCase().includes(needle) || d.desc.toLowerCase().includes(needle) || d.type.includes(needle) || "technicals".includes(needle))
+    : [];
   const toggle = (id: IndicatorId) => setIndicators((s) => ({ ...s, [id]: s[id] !== "off" ? "off" : "on" }));
-  const firstMatch = groups[0]?.items.find((i) => indicators[i.id] !== "off" || !unsupportedReason(i.id, interval, coin));
+  const addStudy = (t: StudyType) => setStudies((s) => [...s, newStudy(t, s)]);
+  const firstMatch = groups[0]?.items.find((i) => indicators[i.id] !== "off" || !unsupportedReason(i.id, interval, coin, settings));
   return (
     <div ref={ref} className="relative">
       <button
@@ -562,60 +581,85 @@ function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
                 ref={inputRef}
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter" && firstMatch) toggle(firstMatch.id); }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  if (firstMatch) toggle(firstMatch.id);
+                  else if (techItems[0]) addStudy(techItems[0].type);
+                }}
                 placeholder="Search indicators"
                 className="flex-1 min-w-0 bg-transparent outline-none text-[12.5px] text-txt-primary placeholder:text-txt-muted"
               />
             </div>
             <div className="mt-2 flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-              {[{ key: "all", short: "All", ids: INDICATORS.map((i) => i.id) }, ...INDICATOR_GROUPS].map((g) => {
-                const onN = g.ids.filter((id) => byId.has(id) && indicators[id] !== "off").length;
-                return (
-                  <button
-                    key={g.key}
-                    onClick={() => setCat(g.key)}
-                    className={cn(
-                      "h-7 px-2 rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors",
-                      cat === g.key ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-white/[0.05]"
-                    )}
-                  >
-                    {g.short}
-                    {onN > 0 && <span className="ds-num text-[10.5px] text-txt-muted">{onN}</span>}
-                  </button>
-                );
-              })}
+              {[
+                { key: "all", short: "All", n: active },
+                ...INDICATOR_GROUPS.map((g) => ({ key: g.key, short: g.short, n: g.ids.filter((id) => byId.has(id) && indicators[id] !== "off").length })),
+                { key: TECH_GROUP.key, short: TECH_GROUP.short, n: studies.length },
+              ].map((g) => (
+                <button
+                  key={g.key}
+                  onClick={() => setCat(g.key)}
+                  className={cn(
+                    "h-7 px-2 rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors",
+                    cat === g.key ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-white/[0.05]"
+                  )}
+                >
+                  {g.short}
+                  {g.n > 0 && <span className="ds-num text-[10.5px] text-txt-muted">{g.n}</span>}
+                </button>
+              ))}
             </div>
           </div>
           <div className="overflow-y-auto overscroll-contain py-1.5">
-            {groups.map((g) => {
+            {groups.map((g) => (
+              <div key={g.label}>
+                {g.items.map((i) => {
+                  const isOn = indicators[i.id] !== "off";
+                  const why = unsupportedReason(i.id, interval, coin, settings);
+                  const locked = !!why && !isOn; // can always switch an indicator off
+                  return (
+                    <button
+                      key={i.id}
+                      disabled={locked}
+                      onClick={() => toggle(i.id)}
+                      title={why ?? i.desc}
+                      className={cn("w-full flex items-start gap-3 px-3 py-1.5 text-left", locked ? "cursor-default" : "hover:bg-white/[0.04]")}
+                    >
+                      <span className={cn("mt-[3px] w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0", isOn ? "bg-accent border-accent" : "border-border-strong", locked && "opacity-40")}>
+                        {isOn && <Check className="w-2.5 h-2.5 text-black" strokeWidth={3} />}
+                      </span>
+                      <span className="min-w-0">
+                        <span className={cn("block text-[13px] font-medium", locked ? "text-txt-dim" : "text-txt-primary")}>{i.label}</span>
+                        <span className="block text-[11.5px] leading-[1.4] text-txt-muted">{why ?? i.desc}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+            {techItems.map((d) => {
+              const n = studies.filter((s) => s.type === d.type).length;
               return (
-                <div key={g.label}>
-                  {g.items.map((i) => {
-                    const isOn = indicators[i.id] !== "off";
-                    const why = unsupportedReason(i.id, interval, coin);
-                    const locked = !!why && !isOn; // can always switch an indicator off
-                    return (
-                      <button
-                        key={i.id}
-                        disabled={locked}
-                        onClick={() => toggle(i.id)}
-                        title={why ?? i.desc}
-                        className={cn("w-full flex items-start gap-3 px-3 py-1.5 text-left", locked ? "cursor-default" : "hover:bg-white/[0.04]")}
-                      >
-                        <span className={cn("mt-[3px] w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0", isOn ? "bg-accent border-accent" : "border-border-strong", locked && "opacity-40")}>
-                          {isOn && <Check className="w-2.5 h-2.5 text-black" strokeWidth={3} />}
-                        </span>
-                        <span className="min-w-0">
-                          <span className={cn("block text-[13px] font-medium", locked ? "text-txt-dim" : "text-txt-primary")}>{i.label}</span>
-                          <span className="block text-[11.5px] leading-[1.4] text-txt-muted">{why ?? i.desc}</span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <button
+                  key={d.type}
+                  onClick={() => addStudy(d.type)}
+                  title={n ? "Add another copy with its own settings" : d.desc}
+                  className="group w-full flex items-start gap-3 px-3 py-1.5 text-left hover:bg-white/[0.04]"
+                >
+                  <span className={cn("mt-[3px] w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0", n ? "bg-accent border-accent" : "border-border-strong")}>
+                    {n ? <span className="text-[9.5px] font-bold text-black ds-num leading-none">{n}</span> : <Plus className="w-2.5 h-2.5 text-txt-muted group-hover:text-txt-primary" strokeWidth={3} />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-medium text-txt-primary">{d.label}</span>
+                    <span className="block text-[11.5px] leading-[1.4] text-txt-muted">
+                      {d.desc}{n ? ` · ${studies.filter((s) => s.type === d.type).map((s) => STUDY_BY_TYPE.get(s.type)!.title(s.v)).join(", ")} on chart` : ""}
+                    </span>
+                  </span>
+                  <span className="mt-[2px] text-[11px] text-txt-muted opacity-0 group-hover:opacity-100 whitespace-nowrap">{n ? "+ Add another" : "+ Add"}</span>
+                </button>
               );
             })}
-            {!groups.length && <div className="px-3 py-6 text-center text-[12.5px] text-txt-muted">No indicator matches “{q}”{cat !== "all" && " in this group"}</div>}
+            {!groups.length && !techItems.length && <div className="px-3 py-6 text-center text-[12.5px] text-txt-muted">No indicator matches “{q}”{cat !== "all" && " in this group"}</div>}
           </div>
         </div>
       )}

@@ -1,24 +1,48 @@
 // Pure maths for the Terminal chart. No React, unit-tested.
 import type { Candle, Trade } from "@/lib/bias/engine";
 
-/** Session VWAP that resets at each UTC day. Typical price × volume. */
-/** Daily (UTC) VWAP with its volume-weighted standard deviation for ±σ bands. */
-export function vwapSeries(candles: Candle[]): { t: number; v: number; sd: number }[] {
-  const out: { t: number; v: number; sd: number }[] = [];
-  let day = -1;
+export type PriceSource = "hlc3" | "close" | "hl2" | "ohlc4";
+export type VwapAnchor = "day" | "week" | "month" | "quarter" | "year";
+
+/** Price a bar contributes, by source. */
+export function srcPrice(c: Candle, src: PriceSource = "hlc3") {
+  switch (src) {
+    case "close": return c.c;
+    case "hl2": return (c.h + c.l) / 2;
+    case "ohlc4": return (c.o + c.h + c.l + c.c) / 4;
+    default: return (c.h + c.l + c.c) / 3;
+  }
+}
+
+/** Which anchor period (UTC) a timestamp falls in. Weeks start Monday 00:00 UTC. */
+export function anchorKey(t: number, a: VwapAnchor): number {
+  if (a === "day") return Math.floor(t / 86_400_000);
+  if (a === "week") return Math.floor((t / 86_400_000 + 3) / 7); // 1 Jan 1970 was a Thursday
+  const d = new Date(t);
+  if (a === "month") return d.getUTCFullYear() * 12 + d.getUTCMonth();
+  if (a === "quarter") return d.getUTCFullYear() * 4 + Math.floor(d.getUTCMonth() / 3);
+  return d.getUTCFullYear();
+}
+
+/** Anchored VWAP (default: daily UTC, typical price) with its volume-weighted standard
+ *  deviation for ±σ bands. `g` is the anchor period, so callers can break lines between periods. */
+export function vwapSeries(candles: Candle[], opt?: { src?: PriceSource; anchor?: VwapAnchor }): { t: number; v: number; sd: number; g: number }[] {
+  const out: { t: number; v: number; sd: number; g: number }[] = [];
+  const anchor = opt?.anchor ?? "day";
+  let g = -1;
   let pv = 0;
   let pv2 = 0;
   let vol = 0;
   for (const c of candles) {
-    const d = Math.floor(c.t / 86_400_000);
-    if (d !== day) { day = d; pv = 0; pv2 = 0; vol = 0; }
-    const tp = (c.h + c.l + c.c) / 3;
+    const k = anchorKey(c.t, anchor);
+    if (k !== g) { g = k; pv = 0; pv2 = 0; vol = 0; }
+    const tp = srcPrice(c, opt?.src);
     pv += tp * c.v;
     pv2 += tp * tp * c.v;
     vol += c.v;
     if (vol > 0) {
       const v = pv / vol;
-      out.push({ t: c.t, v, sd: Math.sqrt(Math.max(0, pv2 / vol - v * v)) });
+      out.push({ t: c.t, v, sd: Math.sqrt(Math.max(0, pv2 / vol - v * v)), g });
     }
   }
   return out;
@@ -130,7 +154,9 @@ export function candleDelta(trades: Trade[], intervalMs: number): Map<number, { 
 export function absorptionMarks(
   candles: Candle[],
   delta: Map<number, number>,
-  window = 200
+  window = 200,
+  /** Share of bars below the |delta| cut: 0.8 = top 20% of flow counts as strong. */
+  pct = 0.8
 ): { t: number; side: 1 | -1 }[] {
   const out: { t: number; side: 1 | -1 }[] = [];
   const rets: number[] = [];
@@ -144,7 +170,7 @@ export function absorptionMarks(
       const mean = w.reduce((s, x) => s + x, 0) / w.length;
       const sd = Math.sqrt(w.reduce((s, x) => s + (x - mean) ** 2, 0) / (w.length - 1)) || 0;
       const m = mags.slice(-window).sort((a, b) => a - b);
-      const p80 = m[Math.floor(m.length * 0.8)];
+      const p80 = m[Math.min(m.length - 1, Math.floor(m.length * pct))];
       if (sd > 0 && Math.abs(d) >= p80 && Math.abs(d) > 0 && Math.abs(r / sd) < 0.5) out.push({ t: c.t, side: d > 0 ? 1 : -1 });
     }
     rets.push(r);

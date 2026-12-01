@@ -22,10 +22,12 @@ import {
   type ISeriesMarkersPluginApi,
   type MouseEventParams,
   type SeriesMarker,
+  type SeriesType,
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
 import { ChevronDown, ChevronUp, Eye, EyeOff, Settings2, X } from "lucide-react";
+import type { FieldValue, Values } from "./chart-settings";
 import { absorptionMarks, heikinAshi, volumeProfile, vwapSeries, type VolumeProfile } from "@/lib/bias/chart-math";
 import { fmtUsd } from "@/lib/bias/engine";
 import { buildFootprint, niceStep } from "@/lib/bias/footprint";
@@ -36,7 +38,9 @@ import { barEnd, CHART_INTERVALS, type ChartInterval, type OrderflowState } from
 import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, ProfileLayer } from "./primitives";
 import { oiRegime, REGIME_STYLE, useFundingHistory, useOiHistory } from "@/lib/flow/use-positioning";
 import { cn } from "@/lib/utils";
-import { SETTING_FIELDS, unsupportedReason, type ChartSettings } from "./chart-settings";
+import { DEFAULT_SETTINGS, SETTING_FIELDS, unsupportedReason, visibleOn, type ChartSettings, type LineKind } from "./chart-settings";
+import { css, STUDY_BY_TYPE, withAlpha, type Study, type StudyOut } from "./studies";
+import { IndicatorSettingsPanel, type SettingsTarget } from "./indicator-settings";
 import { DrawingController, type DrawUiState } from "./drawings";
 import { DrawTextEditor, DrawToolbar } from "./draw-toolbar";
 import { DrawSelectionBar } from "./draw-settings";
@@ -53,8 +57,6 @@ import type { SnapApi } from "./chart-snapshot";
 
 const UP = "#1FB880";
 const DOWN = "#EF4444";
-const UP_VOL = "rgba(31,184,128,0.28)";
-const DOWN_VOL = "rgba(239,68,68,0.28)";
 const AXIS_TEXT = "#A6A6AD";
 const FONT = "Inter, -apple-system, BlinkMacSystemFont, sans-serif";
 /** Default gap between bars (px). */
@@ -151,6 +153,34 @@ export function precisionFor(px: number) {
 }
 const ts = (ms: number) => Math.floor(ms / 1000) as UTCTimestamp;
 
+/** Funding display units: HL charges hourly; data is stored as %/h. */
+const FUND_UNITS = {
+  "1h": { mult: 1, dp: 4, suffix: "/h" },
+  "8h": { mult: 8, dp: 4, suffix: "/8h" },
+  "24h": { mult: 24, dp: 3, suffix: "/day" },
+  apr: { mult: 24 * 365, dp: 1, suffix: " APR" },
+} as const;
+
+/** "r,g,b" of a picker colour, for layers that add their own opacity. */
+function rgbOf(c: string) {
+  const m = /rgba?\(([^,]+),([^,]+),([^,)]+)/.exec(css(c));
+  return m ? `${m[1].trim()},${m[2].trim()},${m[3].trim()}` : "237,237,239";
+}
+const LINE_STYLE: Record<LineKind, LineStyle> = { solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted };
+
+interface StudyEntry {
+  own: boolean;
+  lines: Map<string, ISeriesApi<"Line">>;
+  hist: ISeriesApi<"Histogram"> | null;
+  band: BandLayer | null;
+  bandHost: ISeriesApi<SeriesType> | null;
+  levels: IPriceLine[];
+  levelsKey: string;
+  dataKey: string;
+  /** First series of the study (its pane / legend anchor). */
+  first: () => ISeriesApi<SeriesType> | null;
+}
+
 interface Props {
   of: OrderflowState;
   coin: string;
@@ -166,6 +196,9 @@ interface Props {
   onNeedOlder?: () => void;
   settings: ChartSettings;
   setSettings: (f: (s: ChartSettings) => ChartSettings) => void;
+  /** Standard TA studies (multi-instance). */
+  studies: Study[];
+  setStudies: (f: (s: Study[]) => Study[]) => void;
   /** Filled with a function that renders a shareable snapshot of the chart. */
   snapRef?: React.MutableRefObject<Pick<SnapApi, "chart" | "shot" | "prepare"> | null>;
 }
@@ -174,14 +207,16 @@ interface Hover {
   o: number; h: number; l: number; c: number; v?: number; t: number;
 }
 
-export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, setIndicators, liqLevels, vol, chartType = "candles", scaleMode = "normal", viewCmd, onNeedOlder, settings, setSettings, snapRef }: Props) {
+export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, setIndicators, liqLevels, vol, chartType = "candles", scaleMode = "normal", viewCmd, onNeedOlder, settings, setSettings, studies, setStudies, snapRef }: Props) {
   // An indicator that can't work on this coin / timeframe stays listed (with the reason)
   // but draws nothing: treat it as off for drawing.
   const indicators = useMemo(() => {
     const out = { ...rawIndicators };
-    for (const id of Object.keys(out) as IndicatorId[]) if (out[id] === "on" && unsupportedReason(id, interval, coin)) out[id] = "hidden";
+    const ivMs = CHART_INTERVALS[interval];
+    for (const id of Object.keys(out) as IndicatorId[])
+      if (out[id] === "on" && (unsupportedReason(id, interval, coin, settings) || !visibleOn(settings.showOn, id, ivMs))) out[id] = "hidden";
     return out;
-  }, [rawIndicators, interval, coin]);
+  }, [rawIndicators, interval, coin, settings]);
   const wrapRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -202,6 +237,10 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const bandRef = useRef<BandLayer | null>(null);
   const deltaRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const cvdRef = useRef<ISeriesApi<"Line"> | null>(null);
+  const cvdCandleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const oiLine2Ref = useRef<ISeriesApi<"Line"> | null>(null);
+  /** Series per study uid. own = drawn in a pane of its own. */
+  const studyRefs = useRef(new Map<string, StudyEntry>());
   const dvolRef = useRef<ISeriesApi<"Line"> | null>(null);
   const rvRef = useRef<ISeriesApi<"Line"> | null>(null);
   const gexLinesRef = useRef<IPriceLine[]>([]);
@@ -236,23 +275,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     try { localStorage.setItem("mako:chart:legend:open", open ? "1" : "0"); } catch { /* ignore */ }
   };
   const [hoverT, setHoverT] = useState<number | null>(null);
-  // Settings popover for one indicator, anchored under its legend row.
-  const [settingsFor, setSettingsFor] = useState<{ id: IndicatorId; top: number; left: number } | null>(null);
-  const settingsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!settingsFor) return;
-    const close = (e: MouseEvent) => { if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) setSettingsFor(null); };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setSettingsFor(null);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
-  }, [settingsFor]);
-  const openSettings = (id: IndicatorId, el: HTMLElement) => {
-    const wrap = wrapRef.current?.getBoundingClientRect();
-    const r = el.getBoundingClientRect();
-    if (!wrap) return;
-    setSettingsFor((cur) => (cur?.id === id ? null : { id, top: r.bottom - wrap.top + 6, left: Math.max(6, r.left - wrap.left - 8) }));
-  };
+  // Settings panel (docked, top right): an indicator id or a study uid.
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
+  const openSettings = (key: string) => setSettingsFor((cur) => (cur === key ? null : key));
   const [paneTops, setPaneTops] = useState<Record<string, number | null>>({});
 
   const chart = of.chart && of.chart.interval === interval && of.chart.coin === coin ? of.chart : null;
@@ -270,13 +295,13 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const k = chart.candles;
     const a = Math.max(0, vis?.a ?? k.length - 120);
     const b = Math.min(k.length - 1, vis?.b ?? k.length - 1);
-    return b - a >= 4 ? volumeProfile(k.slice(a, b + 1), settings.vpvr.rows, flowMap) : null;
-  }, [chart, vis, flowMap, indicators.vpvr, settings.vpvr.rows]);
+    return b - a >= 4 ? volumeProfile(k.slice(a, b + 1), settings.vpvr.rows, flowMap, { va: settings.vpvr.va / 100 }) : null;
+  }, [chart, vis, flowMap, indicators.vpvr, settings.vpvr.rows, settings.vpvr.va]);
 
   const profile: VolumeProfile | null = useMemo(
-    () => (chart ? volumeProfile(chart.profile, settings.profile.rows) : null),
+    () => (chart ? volumeProfile(chart.profile, settings.profile.rows, undefined, { va: settings.profile.va / 100 }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [chart?.profile, settings.profile.rows]
+    [chart?.profile, settings.profile.rows, settings.profile.va]
   );
 
   // ── Create once ──
@@ -369,6 +394,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       l.enabled = false;
       candleRef.current.attachPrimitive(l);
     }
+    const studyMap = studyRefs.current;
     hlRef.current = createSeriesMarkers(candleRef.current, []);
     absMarkRef.current = createSeriesMarkers(candleRef.current, []);
     regMarkRef.current = createSeriesMarkers(candleRef.current, []);
@@ -409,7 +435,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
           regimes: topOf(regRef.current), absorption: topOf(absPaneRef.current),
           funding: topOf(fundRef.current), stats: topOf(statsSeriesRef.current),
         };
-        setPaneTops((p) => (Object.keys(next).every((k) => p[k] === next[k]) ? p : next));
+        for (const [uid, e] of studyRefs.current) if (e.own) next[uid] = topOf(e.first());
+        setPaneTops((p) => (Object.keys(p).length === Object.keys(next).length && Object.keys(next).every((k) => p[k] === next[k]) ? p : next));
       } catch { /* ignore */ }
     }, 500);
 
@@ -425,6 +452,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       countdownRef.current = null;
       deltaRef.current = null;
       cvdRef.current = null;
+      cvdCandleRef.current = null;
+      oiLine2Ref.current = null;
+      studyMap.clear();
       dvolRef.current = null;
       rvRef.current = null;
       oiLineRef.current = null;
@@ -615,15 +645,23 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         color: "#EDEDEF", lineWidth: 1, priceScaleId: "cvd", priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false,
         priceFormat: { type: "custom", formatter: (v: number) => fmtUsd(v), minMove: 1 },
       }, idx);
+      // CVD as candles: each bar opens at the previous running total and closes at the new one.
+      cvdCandleRef.current = c.addSeries(CandlestickSeries, {
+        priceScaleId: "cvd", priceLineVisible: false, lastValueVisible: true,
+        upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN,
+        priceFormat: { type: "custom", formatter: (v: number) => fmtUsd(v), minMove: 1 },
+      }, idx);
       relayoutPanes(c);
       dataKeyRef.current = "";
     } else if (!showLower && deltaRef.current) {
       try {
         c.removeSeries(deltaRef.current);
         if (cvdRef.current) c.removeSeries(cvdRef.current);
+        if (cvdCandleRef.current) c.removeSeries(cvdCandleRef.current);
       } catch { /* ignore */ }
       deltaRef.current = null;
       cvdRef.current = null;
+      cvdCandleRef.current = null;
       relayoutPanes(c);
     }
   }, [showLower]);
@@ -673,10 +711,12 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   }, [vol?.dvol, chart?.candles, chart?.interval]);
   useEffect(() => {
     try {
+      dvolRef.current?.applyOptions({ color: css(settings.dvol.color), lineWidth: settings.dvol.width as 1 });
+      rvRef.current?.applyOptions({ color: css(settings.rv.color), lineWidth: settings.rv.width as 1 });
       dvolRef.current?.setData(on(indicators.dvol) ? dvolAligned.map((x) => ({ time: ts(x.t), value: x.v })) : []);
       rvRef.current?.setData(on(indicators.rv) ? rvSeries.map((x) => ({ time: ts(x.t), value: x.v })) : []);
     } catch { /* ignore */ }
-  }, [dvolAligned, rvSeries, indicators.dvol, indicators.rv, showVolPane]);
+  }, [dvolAligned, rvSeries, indicators.dvol, indicators.rv, showVolPane, settings.dvol, settings.rv]);
 
   // ── Order-flow panes: OI, funding, bar statistics (each its own pane) ──
   const showOi = on(indicators.oi), showFund = on(indicators.funding), showStats = on(indicators.barstats);
@@ -691,10 +731,15 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         priceFormat: { type: "custom", formatter: (v: number) => fmtUsd(v).replace("+", ""), minMove: 1 },
       }, c.panes().length);
       try { oiLineRef.current.priceScale().applyOptions({ scaleMargins: { top: 0.15, bottom: 0.12 } }); } catch { /* ignore */ }
+      oiLine2Ref.current = c.addSeries(LineSeries, {
+        color: "#EDEDEF", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false,
+        priceFormat: { type: "custom", formatter: (v: number) => fmtUsd(v).replace("+", ""), minMove: 1 },
+      }, oiLineRef.current.getPane().paneIndex());
       relayoutPanes(c);
     } else if (!showOi && oiLineRef.current) {
-      try { c.removeSeries(oiLineRef.current); } catch { /* ignore */ }
+      try { c.removeSeries(oiLineRef.current); if (oiLine2Ref.current) c.removeSeries(oiLine2Ref.current); } catch { /* ignore */ }
       oiLineRef.current = null;
+      oiLine2Ref.current = null;
       relayoutPanes(c);
     }
   }, [showOi]);
@@ -848,19 +893,31 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const deltaByT = useMemo(() => new Map((chart?.delta ?? []).map((d) => [d.t, d])), [chart?.delta]);
   const absMarks = useMemo(() => {
     if (!on(indicators.absorption) || !chart?.candles.length) return [];
-    return absorptionMarks(chart.candles, new Map([...deltaByT.entries()].map(([t, d]) => [t, d.net])));
-  }, [indicators.absorption, chart?.candles, deltaByT]);
+    return absorptionMarks(chart.candles, new Map([...deltaByT.entries()].map(([t, d]) => [t, d.net])), 200, settings.absorption.strength === "strict" ? 0.9 : 0.8);
+  }, [indicators.absorption, chart?.candles, deltaByT, settings.absorption.strength]);
 
   useEffect(() => {
     try {
-      oiLineRef.current?.setData(oiBars.map((b) => ({ time: ts(b.t), open: b.o, high: b.h, low: b.l, close: b.oi })));
+      const oiUp = css(settings.oi.up), oiDn = css(settings.oi.down);
+      const oiLine = settings.oi.plot === "line";
+      oiLineRef.current?.applyOptions({ upColor: oiUp, downColor: oiDn, borderUpColor: oiUp, borderDownColor: oiDn, wickUpColor: oiUp, wickDownColor: oiDn });
+      oiLine2Ref.current?.applyOptions({ color: css(settings.oi.color) });
+      oiLineRef.current?.setData(oiLine ? [] : oiBars.map((b) => ({ time: ts(b.t), open: b.o, high: b.h, low: b.l, close: b.oi })));
+      oiLine2Ref.current?.setData(oiLine ? oiBars.map((b) => ({ time: ts(b.t), value: b.oi })) : []);
       regRef.current?.setData(oiBars.map((b) => ({ time: ts(b.t), value: b.chg, color: REGIME_STYLE[b.regime].color })));
       regMarkRef.current?.setMarkers(
         showReg
           ? (regimeView.dots.map((d) => ({ time: ts(d.t), position: "belowBar", shape: "circle", color: REGIME_STYLE[d.regime].color, size: 0.5 })) as SeriesMarker<Time>[])
           : []
       );
-      fundRef.current?.setData(fundBars.map((b) => ({ time: ts(b.t), value: b.rate })));
+      const fu = FUND_UNITS[settings.funding.unit];
+      const fUp = settings.funding.up, fDn = settings.funding.down;
+      fundRef.current?.applyOptions({
+        topLineColor: withAlpha(fUp, 0.9), topFillColor1: withAlpha(fUp, 0.28), topFillColor2: withAlpha(fUp, 0.04),
+        bottomLineColor: withAlpha(fDn, 0.9), bottomFillColor1: withAlpha(fDn, 0.04), bottomFillColor2: withAlpha(fDn, 0.28),
+        priceFormat: { type: "custom", formatter: (v: number) => `${v.toFixed(fu.dp)}%`, minMove: Math.pow(10, -fu.dp) },
+      });
+      fundRef.current?.setData(fundBars.map((b) => ({ time: ts(b.t), value: b.rate * fu.mult })));
       // Absorption: delta pane with the flagged bars lit, candles boxed + dotted on the chart.
       if (chart) {
         const flagged = new Map(absMarks.map((m) => [m.t, m.side]));
@@ -892,14 +949,14 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         st.stats = k.map((c) => {
           const d = deltaByT.get(c.t);
           const dd = Math.floor(c.t / 86_400_000);
-          if (dd !== day) { day = dd; cvd = 0; } // session CVD resets each UTC day
+          if (settings.barstats.cvd === "day" && dd !== day) { day = dd; cvd = 0; } // session CVD resets each UTC day (unless continuous)
           if (d) cvd += d.net;
           return { t: c.t, vol: c.v * c.c, delta: d ? d.net : null, buy: d?.buy ?? 0, sell: d?.sell ?? 0, cvd: d ? cvd : null };
         });
         st.refresh();
       }
     } catch { /* ignore */ }
-  }, [oiBars, fundBars, absMarks, deltaByT, chart, showOi, showFund, showStats, showReg, showAbs, regimeView]);
+  }, [oiBars, fundBars, absMarks, deltaByT, chart, showOi, showFund, showStats, showReg, showAbs, regimeView, settings.oi, settings.funding, settings.barstats.cvd]);
 
   // ── Gamma levels: flip + biggest dealer-gamma strikes as price lines ──
   useEffect(() => {
@@ -909,9 +966,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     // Right after a coin switch lastPx can still be the old coin's; trust the chain's spot then.
     const px = s && of.lastPx && Math.abs(of.lastPx - s.spot) / s.spot < 0.2 ? of.lastPx : s?.spot ?? 0;
     const levels = on(indicators.gex) && s && px > 0
-      ? s.gex.filter((g) => Math.abs(g.strike - px) / px <= 0.1).sort((a, b) => b.abs - a.abs).slice(0, settings.gex.count)
+      ? s.gex.filter((g) => Math.abs(g.strike - px) / px <= settings.gex.range / 100).sort((a, b) => b.abs - a.abs).slice(0, settings.gex.count)
       : [];
-    const key = JSON.stringify(levels.map((l) => l.strike));
+    const key = JSON.stringify([levels.map((l) => l.strike), settings.gex.color]);
     if (key === gexKeyRef.current) return;
     gexKeyRef.current = key;
     for (const l of gexLinesRef.current) { try { cs.removePriceLine(l); } catch { /* ignore */ } }
@@ -919,12 +976,12 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     // No flip line and no +/− colouring: dealer direction is unknown (see vol-panel).
     for (const l of levels) {
       gexLinesRef.current.push(cs.createPriceLine({
-        price: l.strike, color: "rgba(167,139,250,0.85)",
+        price: l.strike, color: withAlpha(settings.gex.color, 0.85),
         lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: "γ",
         axisLabelColor: "#3B2F66", axisLabelTextColor: "#E4DCFF",
       }));
     }
-  }, [vol?.surface, of.lastPx, indicators.gex, settings.gex.count]);
+  }, [vol?.surface, of.lastPx, indicators.gex, settings.gex.count, settings.gex.range, settings.gex.color]);
 
   // ── Chart type: bars / line / area get their own series on the price pane ──
   useEffect(() => {
@@ -967,9 +1024,10 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       altRef.current?.applyOptions({ priceFormat: fmt });
     }
 
-    const key = `${chart.coin}|${chart.interval}|${chartType}|${k[0].t}|${k.length}`;
+    const volUp = css(settings.volume.up), volDn = css(settings.volume.down);
+    const key = `${chart.coin}|${chart.interval}|${chartType}|${k[0].t}|${k.length}|${volUp}|${volDn}`;
     try {
-      const volBar = (c: typeof last) => ({ time: ts(c.t), value: c.v * c.c, color: c.c >= c.o ? UP_VOL : DOWN_VOL });
+      const volBar = (c: typeof last) => ({ time: ts(c.t), value: c.v * c.c, color: c.c >= c.o ? volUp : volDn });
       const ohlc = (c: typeof last) => ({ time: ts(c.t), open: c.o, high: c.h, low: c.l, close: c.c });
       const alt = altRef.current;
       const altPt = (c: typeof last) => (chartType === "bars" ? ohlc(c) : { time: ts(c.t), value: c.c });
@@ -994,18 +1052,25 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         cd.text = lineLike ? "#0B0B0D" : "#FFFFFF";
         cd.refresh();
       }
-      const vw = on(indicators.vwap) ? vwapSeries(k) : [];
-      vwapRef.current?.setData(vw.map((x) => ({ time: ts(x.t), value: x.v })));
-      const bands = settings.vwap.bands;
+      const vs = settings.vwap;
+      const vw = on(indicators.vwap) ? vwapSeries(k, { src: vs.src, anchor: vs.anchor }) : [];
+      // A new anchor period starts a new line: hide the stroke joining it to the last period.
+      const brk = (i: number) => (i > 0 && vw[i - 1].g !== vw[i].g ? CLEAR : undefined);
+      vwapRef.current?.applyOptions({ color: css(vs.color), lineWidth: vs.width as 1 });
+      vwapRef.current?.setData(vw.map((x, i) => ({ time: ts(x.t), value: x.v, color: brk(i) })));
       [1, -1, 2, -2].forEach((m, i) => {
-        const show = bands === "2" || (bands === "1" && Math.abs(m) === 1);
-        vwapBandRefs.current[i]?.setData(show ? vw.map((x) => ({ time: ts(x.t), value: x.v + m * x.sd })) : []);
+        const outer = Math.abs(m) === 2;
+        const show = outer ? vs.band2 : vs.band1;
+        const mult = (outer ? vs.mult2 : vs.mult1) * Math.sign(m);
+        vwapBandRefs.current[i]?.applyOptions({ color: withAlpha(vs.color, outer ? 0.25 : 0.45) });
+        vwapBandRefs.current[i]?.setData(show ? vw.map((x, j) => ({ time: ts(x.t), value: x.v + mult * x.sd, color: brk(j) })) : []);
       });
       if (bandRef.current) {
-        bandRef.current.enabled = vw.length > 1 && bands !== "off";
+        bandRef.current.enabled = vw.length > 1 && vs.band1 && vs.fill;
+        bandRef.current.color = withAlpha(vs.color, 0.05);
         bandRef.current.times = k.map((c) => c.t);
         bandRef.current.iv = CHART_INTERVALS[chart.interval];
-        bandRef.current.points = vw.map((x) => ({ t: x.t, lo: x.v - x.sd, hi: x.v + x.sd }));
+        bandRef.current.points = vw.map((x) => ({ t: x.t, lo: x.v - vs.mult1 * x.sd, hi: x.v + vs.mult1 * x.sd, g: x.g }));
         bandRef.current.refresh();
       }
 
@@ -1015,37 +1080,48 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         // With CVD on, CVD owns the readable right axis and delta sits on an overlay scale.
         const cvdOn = on(indicators.cvd);
         deltaRef.current.applyOptions({ priceScaleId: cvdOn ? "delta" : "right" });
-        cvdRef.current?.applyOptions({ priceScaleId: cvdOn ? "right" : "cvd" });
         // Shade bars by size: the biggest 10% read solid, small ones fade.
+        const ds = settings.delta;
         const mags = deltas.map((d) => Math.abs(d.net)).sort((a, b) => a - b);
         const p90 = mags[Math.floor(mags.length * 0.9)] || 1;
         deltaRef.current.setData(
           on(indicators.delta)
             ? deltas.map((d) => {
-                const a = (0.3 + 0.6 * Math.min(1, Math.abs(d.net) / p90)).toFixed(2);
-                return { time: ts(d.t), value: d.net, color: d.net >= 0 ? `rgba(31,184,128,${a})` : `rgba(239,68,68,${a})` };
+                const a = ds.shade ? 0.3 + 0.6 * Math.min(1, Math.abs(d.net) / p90) : 0.75;
+                return { time: ts(d.t), value: d.net, color: withAlpha(d.net >= 0 ? ds.up : ds.down, +a.toFixed(2)) };
               })
             : []
         );
-        let run = 0, day = -1;
-        const daily = settings.cvd.reset === "daily";
+        // CVD: never resets, resets each UTC day, or sums only the last N bars.
+        const cs_ = settings.cvd;
         const byT = new Map(deltas.map((d) => [d.t, d.net]));
         const firstT = deltas[0]?.t ?? Infinity;
-        cvdRef.current?.setData(
-          on(indicators.cvd)
-            ? k.filter((c) => c.t >= firstT).map((c) => {
-                const dd = Math.floor(c.t / 86_400_000);
-                if (daily && dd !== day) { day = dd; run = 0; }
-                const net = byT.get(c.t);
-                return net === undefined ? { time: ts(c.t) } : { time: ts(c.t), value: (run += net) };
-              })
-            : []
-        );
+        const bars = k.filter((c) => c.t >= firstT);
+        const nets = bars.map((c) => byT.get(c.t));
+        const pts: { t: number; o: number; c: number }[] = [];
+        let run = 0, day = -1;
+        for (let i = 0; i < bars.length; i++) {
+          const net = nets[i];
+          if (cs_.reset === "daily") { const dd = Math.floor(bars[i].t / 86_400_000); if (dd !== day) { day = dd; run = 0; } }
+          if (cs_.reset === "window" && i >= cs_.window) { const drop = nets[i - cs_.window]; if (drop !== undefined) run -= drop; }
+          if (net === undefined) continue;
+          const o = run;
+          run += net;
+          pts.push({ t: bars[i].t, o, c: run });
+        }
+        // With a rolling window the curve only means something once the window is full.
+        const usable = cs_.reset === "window" ? pts.filter((p) => p.t >= (bars[Math.min(bars.length - 1, cs_.window - 1)]?.t ?? Infinity)) : pts;
+        const cvdOnLine = on(indicators.cvd) && cs_.plot === "line";
+        const cvdOnCandles = on(indicators.cvd) && cs_.plot === "candles";
+        cvdRef.current?.applyOptions({ color: css(cs_.color), lineWidth: cs_.width as 1, priceScaleId: cvdOnLine ? "right" : "cvd" });
+        cvdCandleRef.current?.applyOptions({ priceScaleId: cvdOnCandles ? "right" : "cvd" });
+        cvdRef.current?.setData(cvdOnLine ? usable.map((p) => ({ time: ts(p.t), value: p.c })) : []);
+        cvdCandleRef.current?.setData(cvdOnCandles ? usable.map((p) => ({ time: ts(p.t), open: p.o, high: Math.max(p.o, p.c), low: Math.min(p.o, p.c), close: p.c })) : []);
       }
     } catch {
       dataKeyRef.current = "";
     }
-  }, [chart, displayCandles, chartType, indicators.vwap, indicators.delta, indicators.cvd, showLower, settings.vwap.bands, settings.cvd.reset]);
+  }, [chart, displayCandles, chartType, indicators.vwap, indicators.delta, indicators.cvd, showLower, settings.vwap, settings.cvd, settings.delta, settings.volume.up, settings.volume.down]);
 
   // ── High / low of the visible range (small labels, no markers drawn) ──
   useEffect(() => {
@@ -1099,7 +1175,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
     bub.enabled = on(indicators.bubbles);
     bub.prints = bub.enabled ? of.allPrints.filter((p) => p.t >= (times[0] ?? 0)) : [];
-    bub.minUsd = of.whaleMin;
+    bub.minUsd = settings.bubbles.min || of.whaleMin;
 
     if (fpWasOn.current !== fp.enabled) {
       if (fpWasOn.current !== null || fp.enabled) {
@@ -1112,7 +1188,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     }
     candleRef.current?.applyOptions(candleStyle(chartType, fp.enabled));
     for (const l of [heat, fp, bub]) l.refresh();
-  }, [chart, of.layers, of.allPrints, of.whaleMin, interval, chartType, indicators.heatmap, indicators.footprint, indicators.bubbles]);
+  }, [chart, of.layers, of.allPrints, of.whaleMin, interval, chartType, indicators.heatmap, indicators.footprint, indicators.bubbles, settings.bubbles.min]);
 
   // ── Profile layer + POC/VA axis pills + liquidation pills ──
   useEffect(() => {
@@ -1124,6 +1200,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     if (p) {
       p.enabled = !!active && !on(indicators.footprint);
       p.side = ps.side;
+      p.display = ps.display;
+      p.up = rgbOf(ps.up);
+      p.down = rgbOf(ps.down);
       p.widthFrac = ps.width / 100;
       if (active) { p.bins = active.bins; p.poc = active.poc; p.vah = active.vah; p.val = active.val; }
       p.refresh();
@@ -1134,8 +1213,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const liqs = on(indicators.liqs) && px > 0
       ? liqLevels.filter((l) => Math.abs(l.px - px) / px <= settings.liqs.range / 100).sort((a, b) => b.longUsd + b.shortUsd - (a.longUsd + a.shortUsd)).slice(0, settings.liqs.count)
       : [];
-    const showLines = !!active && ps.lines === "on";
-    const key = JSON.stringify([showLines && active ? [active.poc, active.vah, active.val].map((v) => v.toPrecision(6)) : null, liqs.map((l) => l.px.toPrecision(6))]);
+    const showLines = !!active && ps.lines;
+    const key = JSON.stringify([showLines && active ? [active.poc, active.vah, active.val].map((v) => v.toPrecision(6)) : null, liqs.map((l) => l.px.toPrecision(6)), settings.liqs.longColor, settings.liqs.shortColor]);
     if (key === linesKeyRef.current) return;
     linesKeyRef.current = key;
     for (const l of linesRef.current) { try { cs.removePriceLine(l); } catch { /* ignore */ } }
@@ -1150,7 +1229,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       const longSide = l.longUsd >= l.shortUsd;
       // Size printed on the line, not as another axis pill (the axis was getting crowded).
       linesRef.current.push(cs.createPriceLine({
-        price: l.px, color: longSide ? "rgba(245,158,11,0.55)" : "rgba(96,165,250,0.55)",
+        price: l.px, color: withAlpha(longSide ? settings.liqs.longColor : settings.liqs.shortColor, 0.55),
         lineWidth: 1, lineStyle: LineStyle.Dotted, axisLabelVisible: false,
         title: `liq ${fmtUsd(l.longUsd + l.shortUsd).replace("+", "")}`,
       }));
@@ -1182,6 +1261,130 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profileGap, !!chart]);
 
+  // ── Studies: compute every study's output once per data change ──
+  const studyOuts = useMemo(() => {
+    const m = new Map<string, StudyOut>();
+    const k = chart?.candles;
+    if (!k?.length) return m;
+    for (const st of studies) {
+      const def = STUDY_BY_TYPE.get(st.type);
+      if (!def) continue;
+      try { m.set(st.uid, def.compute(k, st.v)); } catch { /* a bad study never breaks the chart */ }
+    }
+    return m;
+  }, [chart?.candles, studies]);
+
+  // ── Studies: keep one set of series per study in sync with its output ──
+  useEffect(() => {
+    const c = chartRef.current;
+    const cs = candleRef.current;
+    if (!c || !cs) return;
+    const refs = studyRefs.current;
+    const ivNow = CHART_INTERVALS[interval];
+    const want = new Set(studies.filter((st) => st.state === "on" && visibleOn(settings.showOn, st.uid, ivNow) && studyOuts.has(st.uid)).map((st) => st.uid));
+    let panesChanged = false;
+    const drop = (uid: string) => {
+      const e = refs.get(uid);
+      if (!e) return;
+      try {
+        if (e.band && e.bandHost) e.bandHost.detachPrimitive(e.band);
+        for (const l of e.levels) e.first()?.removePriceLine(l);
+        if (e.hist) c.removeSeries(e.hist);
+        for (const sr of e.lines.values()) c.removeSeries(sr);
+      } catch { /* ignore */ }
+      refs.delete(uid);
+      if (e.own) panesChanged = true;
+    };
+    for (const uid of [...refs.keys()]) if (!want.has(uid)) drop(uid);
+    const prec = precRef.current >= 0 ? precRef.current : 2;
+    const k = chart?.candles ?? [];
+    for (const st of studies) {
+      if (!want.has(st.uid)) continue;
+      const def = STUDY_BY_TYPE.get(st.type)!;
+      const out = studyOuts.get(st.uid)!;
+      const own = def.pane === "own";
+      let e = refs.get(st.uid);
+      if (!e) {
+        const entry: StudyEntry = {
+          own, lines: new Map(), hist: null, band: null, bandHost: null, levels: [], levelsKey: "", dataKey: "",
+          first: () => entry.hist ?? entry.lines.values().next().value ?? null,
+        };
+        e = entry;
+        refs.set(st.uid, e);
+      }
+      const entry = e;
+      const fmt = out.fmt
+        ? { type: "custom" as const, formatter: out.fmt, minMove: 0.0001 }
+        : { type: "price" as const, precision: prec, minMove: Math.pow(10, -prec) };
+      // Where new series go: the study's own pane (made on first series), or the price pane.
+      const paneIdx = () => {
+        if (!own) return 0;
+        const f = entry.first();
+        if (f) return f.getPane().paneIndex();
+        panesChanged = true;
+        return c.panes().length;
+      };
+      const base = { priceLineVisible: false, crosshairMarkerVisible: false, priceFormat: fmt, ...(own ? {} : { autoscaleInfoProvider: () => null }) };
+      // Histogram first so lines draw over it.
+      if (out.hist && !entry.hist) entry.hist = c.addSeries(HistogramSeries, { ...base, lastValueVisible: false }, paneIdx());
+      if (!out.hist && entry.hist) { try { c.removeSeries(entry.hist); } catch { /* ignore */ } entry.hist = null; }
+      const lineIds = new Set(out.lines.map((l) => l.id));
+      for (const [id, sr] of entry.lines) if (!lineIds.has(id)) { try { c.removeSeries(sr); } catch { /* ignore */ } entry.lines.delete(id); entry.dataKey = ""; }
+      for (const l of out.lines) {
+        let sr = entry.lines.get(l.id);
+        if (!sr) {
+          sr = c.addSeries(LineSeries, { ...base, lastValueVisible: true }, paneIdx());
+          entry.lines.set(l.id, sr);
+          entry.dataKey = "";
+        }
+        sr.applyOptions({ color: css(l.color), lineWidth: l.width as 1, lineStyle: LINE_STYLE[l.style], priceFormat: fmt });
+      }
+      entry.hist?.applyOptions({ priceFormat: fmt });
+      // Data: full set when anything but the newest bar changed, else just the newest bar.
+      const key = `${chart?.coin}|${interval}|${k[0]?.t}|${k.length}|${JSON.stringify(st.v)}`;
+      const pt = (p: { t: number; v: number; color?: string }) => (p.color ? { time: ts(p.t), value: p.v, color: css(p.color) } : { time: ts(p.t), value: p.v });
+      try {
+        if (key !== entry.dataKey) {
+          entry.dataKey = key;
+          for (const l of out.lines) entry.lines.get(l.id)?.setData(l.pts.map(pt));
+          entry.hist?.setData(out.hist ? out.hist.pts.map(pt) : []);
+        } else {
+          for (const l of out.lines) { const last = l.pts[l.pts.length - 1]; if (last) entry.lines.get(l.id)?.update(pt(last)); }
+          const hl = out.hist?.pts[out.hist.pts.length - 1];
+          if (hl) entry.hist?.update(pt(hl));
+        }
+      } catch { entry.dataKey = ""; }
+      // Guide levels (RSI 70/30, MACD zero) as dashed price lines.
+      const host = entry.first();
+      const lk = JSON.stringify(out.levels ?? []);
+      if (host && lk !== entry.levelsKey) {
+        for (const l of entry.levels) { try { host.removePriceLine(l); } catch { /* ignore */ } }
+        entry.levels = (out.levels ?? []).map((lv) => host.createPriceLine({ price: lv.v, color: lv.color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" }));
+        entry.levelsKey = lk;
+      }
+      // Band fill (Bollinger, AVWAP σ) on the study's first line.
+      const bandHost = (entry.lines.values().next().value ?? null) as ISeriesApi<SeriesType> | null;
+      if (out.band && bandHost) {
+        if (!entry.band || entry.bandHost !== bandHost) {
+          if (entry.band && entry.bandHost) { try { entry.bandHost.detachPrimitive(entry.band); } catch { /* ignore */ } }
+          entry.band = new BandLayer();
+          bandHost.attachPrimitive(entry.band);
+          entry.bandHost = bandHost;
+        }
+        entry.band.enabled = true;
+        entry.band.color = out.band.color;
+        entry.band.times = k.map((x) => x.t);
+        entry.band.iv = CHART_INTERVALS[interval];
+        entry.band.points = out.band.pts;
+        entry.band.refresh();
+      } else if (entry.band) {
+        entry.band.enabled = false;
+        entry.band.refresh();
+      }
+    }
+    if (panesChanged) relayoutPanes(c);
+  }, [studyOuts, studies, interval, settings.showOn, chart?.coin, chart?.candles]);
+
   // ── Volume is an indicator: on / hidden / off ──
   useEffect(() => {
     volRef.current?.applyOptions({ visible: on(indicators.volume) });
@@ -1208,22 +1411,25 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const tone = chg >= 0 ? "text-positive" : "text-negative";
   const atT = hoverT ?? lastK?.t ?? null;
   const deltaAt = atT != null && chart ? chart.delta.find((d) => d.t === atT)?.net : undefined;
-  const vwapNow = chart && on(indicators.vwap) ? vwapSeries(chart.candles).slice(-1)[0]?.v : undefined;
+  const vwapNow = chart && on(indicators.vwap) ? vwapSeries(chart.candles, { src: settings.vwap.src, anchor: settings.vwap.anchor }).slice(-1)[0]?.v : undefined;
   const nearLiqs = on(indicators.liqs) && of.lastPx
     ? Math.min(settings.liqs.count, liqLevels.filter((l) => Math.abs(l.px - (of.lastPx as number)) / (of.lastPx as number) <= settings.liqs.range / 100).length)
     : 0;
   const heatMins = of.layers?.heat.length ? Math.round((of.layers.heat[of.layers.heat.length - 1].t - of.layers.heat[0].t) / 60000) : 0;
 
+  const ivMs = CHART_INTERVALS[interval];
+  const offTf = (key: string) => !visibleOn(settings.showOn, key, ivMs);
   const indValue = (id: IndicatorId): string => {
-    const why = unsupportedReason(id, interval, coin);
+    const why = unsupportedReason(id, interval, coin, settings);
     if (why) return why;
+    if (offTf(id)) return `Hidden on ${interval} · change in Visibility`;
     switch (id) {
       case "volume": return leg?.v != null ? fmtUsd(leg.v).replace("+", "") : "";
       case "vwap": return vwapNow != null ? vwapNow.toFixed(prec) : "";
       case "profile": return profile ? `POC ${profile.poc.toFixed(prec)}` : "";
       case "vpvr": return vpvr ? `POC ${vpvr.poc.toFixed(prec)} · ${vpvr.measured >= 0.5 ? "buy/sell from trades" : "buy/sell estimated"}` : "";
       case "heatmap": return `${heatMins}m recorded`;
-      case "bubbles": return `≥ ${fmtUsd(of.whaleMin).replace("+", "")}`;
+      case "bubbles": return `≥ ${fmtUsd(settings.bubbles.min || of.whaleMin).replace("+", "")}`;
       case "liqs": return `${nearLiqs} within ±${settings.liqs.range}%`;
       case "delta": return deltaAt != null ? fmtUsd(deltaAt) : "—";
       case "cvd": return of.chart?.deltaSource === "live" ? "since tab opened" : "";
@@ -1253,7 +1459,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         let at = fundBars[fundBars.length - 1];
         if (atT != null) at = [...fundBars].reverse().find((b) => b.t <= atT) ?? at;
         if (!at) return fundQ.isLoading ? "loading" : "—";
-        return `${at.rate >= 0 ? "+" : ""}${at.rate.toFixed(4)}%/h · ${(at.rate * 24 * 365).toFixed(1)}% APR`;
+        const fu = FUND_UNITS[settings.funding.unit];
+        const r = at.rate * fu.mult;
+        return `${r >= 0 ? "+" : ""}${r.toFixed(fu.dp)}%${fu.suffix}${settings.funding.unit !== "apr" ? ` · ${(at.rate * 24 * 365).toFixed(1)}% APR` : ""}`;
       }
       case "absorption": {
         const n = absMarks.length;
@@ -1271,28 +1479,97 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   };
 
   const LOWER: IndicatorId[] = ["delta", "cvd", "dvol", "rv", "oi", "regimes", "funding", "barstats", "absorption"];
-  // Lower-pane indicators that can't work here have no pane, so they're listed (with the reason) in the price legend.
-  const cant = (id: IndicatorId) => !!unsupportedReason(id, interval, coin);
-  const priceInds = INDICATORS.filter((i) => (!LOWER.includes(i.id) || cant(i.id)) && indicators[i.id] !== "off");
-  const lowerInds = INDICATORS.filter((i) => (i.id === "delta" || i.id === "cvd") && !cant(i.id) && indicators[i.id] !== "off");
-  const volInds = INDICATORS.filter((i) => (i.id === "dvol" || i.id === "rv") && !cant(i.id) && indicators[i.id] !== "off");
+  // Lower-pane indicators that aren't drawn here (can't work, hidden, or off on this
+  // timeframe) have no pane, so they're listed in the price legend where they can be switched back.
+  const cant = (id: IndicatorId) => !!unsupportedReason(id, interval, coin, settings) || offTf(id);
+  const drawn = (id: IndicatorId) => on(indicators[id]);
+  const priceInds = INDICATORS.filter((i) => (!LOWER.includes(i.id) || !drawn(i.id)) && rawIndicators[i.id] !== "off");
+  const lowerInds = INDICATORS.filter((i) => (i.id === "delta" || i.id === "cvd") && drawn(i.id));
+  const volInds = INDICATORS.filter((i) => (i.id === "dvol" || i.id === "rv") && drawn(i.id));
   const rowProps = (id: IndicatorId) => ({
     label: INDICATORS.find((i) => i.id === id)!.label,
     value: indValue(id),
-    hidden: indicators[id] === "hidden",
+    hidden: rawIndicators[id] === "hidden",
     blocked: cant(id),
     onHide: () => toggleHide(id),
     onRemove: () => remove(id),
-    onSettings: SETTING_FIELDS[id] && !cant(id) ? (el: HTMLElement) => openSettings(id, el) : undefined,
-    settingsOpen: settingsFor?.id === id,
+    onSettings: SETTING_FIELDS[id] ? () => openSettings(id) : undefined,
+    settingsOpen: settingsFor === id,
     dot: SWATCH[id],
   });
   const paneLegend = (id: IndicatorId, top: number | null | undefined) =>
-    indicators[id] !== "off" && top != null ? (
+    drawn(id) && top != null ? (
       <div className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-[#070709]/80 px-1.5" style={{ top: top + 4 }}>
         <LegendRow {...rowProps(id)} />
       </div>
     ) : null;
+
+  // ── Study legend rows ──
+  const studyDrawn = (st: Study) => st.state === "on" && !offTf(st.uid);
+  const studyRow = (st: Study) => {
+    const def = STUDY_BY_TYPE.get(st.type)!;
+    const out = studyOuts.get(st.uid);
+    const fmt = out?.fmt ?? ((v: number) => v.toFixed(prec));
+    const at = (pts: { t: number; v: number }[]) => {
+      if (!pts.length) return undefined;
+      if (atT == null) return pts[pts.length - 1].v;
+      // Points are time-sorted: binary search for the hovered bar.
+      let lo = 0, hi = pts.length - 1;
+      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pts[m].t <= atT) lo = m; else hi = m - 1; }
+      return pts[lo].t <= atT ? pts[lo].v : undefined;
+    };
+    const values: { text: string; color: string }[] = [];
+    if (out && studyDrawn(st)) {
+      for (const l of out.lines) { const v = at(l.pts); if (v != null) values.push({ text: `${l.name ? l.name + " " : ""}${fmt(v)}`, color: css(l.pts[l.pts.length - 1]?.color && l.pts[l.pts.length - 1].color !== CLEAR ? l.pts[l.pts.length - 1].color! : l.color) }); }
+      if (out.hist) { const v = at(out.hist.pts); if (v != null) values.push({ text: fmt(v), color: v >= 0 ? UP : DOWN }); }
+    }
+    const firstColor = String(st.v.color ?? st.v.up ?? st.v.kColor ?? "#EDEDEF");
+    return (
+      <LegendRow
+        key={st.uid}
+        label={def.title(st.v)}
+        value={offTf(st.uid) ? `Hidden on ${interval} · change in Visibility` : ""}
+        values={values}
+        hidden={st.state === "hidden"}
+        blocked={offTf(st.uid)}
+        onHide={() => setStudies((ss) => ss.map((x) => (x.uid === st.uid ? { ...x, state: x.state === "hidden" ? "on" : "hidden" } : x)))}
+        onRemove={() => { setStudies((ss) => ss.filter((x) => x.uid !== st.uid)); if (settingsFor === st.uid) setSettingsFor(null); }}
+        onSettings={() => openSettings(st.uid)}
+        settingsOpen={settingsFor === st.uid}
+        dot={css(firstColor)}
+      />
+    );
+  };
+  const priceStudies = studies.filter((st) => STUDY_BY_TYPE.get(st.type)?.pane === "price" || !studyDrawn(st));
+  const paneStudies = studies.filter((st) => STUDY_BY_TYPE.get(st.type)?.pane === "own" && studyDrawn(st));
+
+  // ── What the settings panel is editing ──
+  const target: SettingsTarget | null = (() => {
+    if (!settingsFor) return null;
+    const st = studies.find((x) => x.uid === settingsFor);
+    if (st) {
+      const def = STUDY_BY_TYPE.get(st.type)!;
+      return {
+        key: st.uid, title: def.title(st.v), desc: def.desc, fields: def.fields, values: st.v,
+        set: (k: string, v: FieldValue) => setStudies((ss) => ss.map((x) => (x.uid === st.uid ? { ...x, v: { ...x.v, [k]: v } } : x))),
+        reset: () => setStudies((ss) => ss.map((x) => (x.uid === st.uid ? { ...x, v: { ...def.defaults, color: x.v.color ?? def.defaults.color } as Values } : x))),
+        showOn: settings.showOn[st.uid],
+        setShowOn: (v) => setSettings((s0) => ({ ...s0, showOn: { ...s0.showOn, [st.uid]: v } })),
+      };
+    }
+    const id = settingsFor as IndicatorId;
+    const fields = SETTING_FIELDS[id];
+    if (!fields || rawIndicators[id] === undefined || rawIndicators[id] === "off") return null;
+    const sk = id as keyof Omit<ChartSettings, "showOn">;
+    const info = INDICATORS.find((i) => i.id === id);
+    return {
+      key: id, title: info?.label ?? id, desc: info?.desc, fields, values: settings[sk] as unknown as Values,
+      set: (k: string, v: FieldValue) => setSettings((s0) => ({ ...s0, [sk]: { ...s0[sk], [k]: v } })),
+      reset: () => setSettings((s0) => ({ ...s0, [sk]: structuredClone(DEFAULT_SETTINGS[sk]) })),
+      showOn: settings.showOn[id],
+      setShowOn: (v) => setSettings((s0) => ({ ...s0, showOn: { ...s0.showOn, [id]: v } })),
+    };
+  })();
 
   const toggleHide = (id: IndicatorId) => setIndicators((s) => ({ ...s, [id]: s[id] === "hidden" ? "on" : "hidden" }));
   const remove = (id: IndicatorId) => setIndicators((s) => ({ ...s, [id]: "off" }));
@@ -1322,14 +1599,15 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
             <span className={tone}>{chg >= 0 ? "+" : ""}{chg.toFixed(prec)} ({chgPct >= 0 ? "+" : ""}{chgPct.toFixed(2)}%)</span>
           </div>
         )}
-        {priceInds.length > 0 && legendOpen && (
+        {priceInds.length + priceStudies.length > 0 && legendOpen && (
           <div className="mt-1.5 flex flex-col gap-0.5">
             {priceInds.map((i) => (
               <LegendRow key={i.id} {...rowProps(i.id)} />
             ))}
+            {priceStudies.map(studyRow)}
           </div>
         )}
-        {priceInds.length > 0 && (
+        {priceInds.length + priceStudies.length > 0 && (
           <button
             data-snap-skip
             onClick={() => setLegend(!legendOpen)}
@@ -1340,7 +1618,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
             )}
           >
             {legendOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            {!legendOpen && <span className="ds-num">{priceInds.length}</span>}
+            {!legendOpen && <span className="ds-num">{priceInds.length + priceStudies.length}</span>}
           </button>
         )}
       </div>
@@ -1378,42 +1656,15 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         </div>
       )}
 
-      {settingsFor && SETTING_FIELDS[settingsFor.id] && (
-        <div
-          ref={settingsRef}
-          data-snap-skip
-          className="absolute z-40 w-[264px] rounded-xl border border-border-strong bg-elevated shadow-2xl p-3"
-          style={{ top: settingsFor.top, left: settingsFor.left }}
-        >
-          <div className="flex items-center justify-between mb-2.5">
-            <span className="text-[13px] font-semibold text-txt-primary">{INDICATORS.find((i) => i.id === settingsFor.id)?.label}</span>
-            <button onClick={() => setSettingsFor(null)} className="text-txt-muted hover:text-txt-primary" title="Close"><X className="w-3.5 h-3.5" /></button>
-          </div>
-          <div className="flex flex-col gap-2.5">
-            {SETTING_FIELDS[settingsFor.id]!.map((f) => {
-              const id = settingsFor.id as keyof ChartSettings;
-              const cur = (settings[id] as unknown as Record<string, string | number>)[f.key];
-              return (
-                <div key={f.key}>
-                  <div className="text-[11.5px] text-txt-muted mb-1">{f.label}</div>
-                  <div className="flex flex-wrap gap-1">
-                    {f.options.map((o) => (
-                      <button
-                        key={String(o.v)}
-                        onClick={() => setSettings((s) => ({ ...s, [id]: { ...s[id], [f.key]: o.v } }))}
-                        className={cn(
-                          "h-7 px-3 rounded-full text-[12px] font-medium whitespace-nowrap transition-colors",
-                          cur === o.v ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]"
-                        )}
-                      >
-                        {o.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+      {paneStudies.map((st) => paneTops[st.uid] != null && (
+        <div key={st.uid} className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-[#070709]/80 px-1.5" style={{ top: (paneTops[st.uid] as number) + 4 }}>
+          {studyRow(st)}
+        </div>
+      ))}
+
+      {target && (
+        <div className="absolute z-40 top-2 right-[78px] bottom-10 pointer-events-none flex items-start justify-end">
+          <IndicatorSettingsPanel target={target} iv={ivMs} onClose={() => setSettingsFor(null)} />
         </div>
       )}
 
@@ -1432,18 +1683,22 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   );
 }
 
-function LegendRow({ label, value, hidden, blocked, onHide, onRemove, onSettings, settingsOpen, dot }: {
-  label: string; value: string; hidden: boolean; blocked?: boolean; onHide: () => void; onRemove: () => void;
-  onSettings?: (el: HTMLElement) => void; settingsOpen?: boolean; dot?: string;
+function LegendRow({ label, value, values, hidden, blocked, onHide, onRemove, onSettings, settingsOpen, dot }: {
+  label: string; value: string; values?: { text: string; color: string }[]; hidden: boolean; blocked?: boolean; onHide: () => void; onRemove: () => void;
+  onSettings?: () => void; settingsOpen?: boolean; dot?: string;
 }) {
   return (
-    <div className="group flex items-center gap-2 h-[20px] text-[12.5px] pointer-events-auto w-fit pr-1 rounded hover:bg-white/[0.04]">
+    <div
+      onDoubleClick={onSettings}
+      className="group flex items-center gap-2 h-[20px] text-[12.5px] pointer-events-auto w-fit pr-1 rounded hover:bg-white/[0.04]"
+    >
       {dot && <span className={cn("w-2.5 h-[3px] rounded-full shrink-0", blocked && "opacity-40")} style={{ background: dot }} />}
-      <span className={cn(hidden ? "text-txt-dim" : "text-txt-secondary")}>{label}</span>
+      <span className={cn(hidden || blocked ? "text-txt-dim" : "text-txt-secondary")}>{label}</span>
       {value && <span className={cn(blocked ? "text-txt-muted" : "ds-num", !blocked && (hidden ? "text-txt-dim" : "text-txt-primary"))}>{value}</span>}
+      {!hidden && values?.map((v, i) => <span key={i} className="ds-num" style={{ color: v.color }}>{v.text}</span>)}
       <span className={cn("items-center gap-1.5 ml-0.5", settingsOpen ? "flex" : "hidden group-hover:flex")}>
         {onSettings && (
-          <button onClick={(e) => onSettings(e.currentTarget)} className={cn("hover:text-txt-primary", settingsOpen ? "text-txt-primary" : "text-txt-muted")} title="Settings">
+          <button onClick={onSettings} className={cn("hover:text-txt-primary", settingsOpen ? "text-txt-primary" : "text-txt-muted")} title="Settings (or double-click the row)">
             <Settings2 className="w-3.5 h-3.5" />
           </button>
         )}

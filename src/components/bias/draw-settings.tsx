@@ -97,7 +97,7 @@ function BarBtn({ title, on, danger, onClick, children }: { title: string; on?: 
 }
 function lineOf(st: DrawStyle): LineStyle { return st.line ?? (st.dash ? "dashed" : "solid"); }
 function lineStyle(l: LineStyle): Partial<DrawStyle> { return { line: l, dash: l === "dashed" }; }
-function LineGlyph({ l, w = 18 }: { l: LineStyle; w?: number }) {
+export function LineGlyph({ l, w = 18 }: { l: LineStyle; w?: number }) {
   return <svg width={w} height="6" viewBox={`0 0 ${w} 6`}><line x1="1" y1="3" x2={w - 1} y2="3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeDasharray={l === "dashed" ? "4 3" : l === "dotted" ? "0.1 3" : undefined} /></svg>;
 }
 function WidthPicker({ value, onChange }: { value: number; onChange: (w: number) => void }) {
@@ -158,7 +158,7 @@ function MenuItem({ icon, on, onClick, children, sub }: { icon?: React.ReactNode
 }
 
 // ═══════════════════════════════ form controls ═══════════════════════════════
-function Section({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
+export function Section({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
   return (
     <div className="pt-3 first:pt-0">
       <div className="flex items-center justify-between mb-1.5">
@@ -169,7 +169,7 @@ function Section({ title, children, right }: { title: string; children: React.Re
     </div>
   );
 }
-function Row({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+export function Row({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   return (
     <div className="min-h-[34px] flex items-center justify-between gap-3" title={hint}>
       <span className="text-[13px] text-[#E4E4E7] whitespace-nowrap">{label}</span>
@@ -177,7 +177,7 @@ function Row({ label, children, hint }: { label: string; children: React.ReactNo
     </div>
   );
 }
-function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return (
     <button onClick={() => onChange(!on)} className={cn("h-[26px] w-[58px] rounded-full flex items-center px-2.5 text-[11px] font-semibold tracking-wide border transition-colors", on ? "bg-white/[0.14] border-white/[0.16] text-white" : "bg-white/[0.04] border-white/[0.08] text-[#8E8E96] hover:text-white")}>
       <span className="flex-1 text-left">{on ? "ON" : "OFF"}</span>
@@ -185,7 +185,7 @@ function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void 
     </button>
   );
 }
-function Seg<T extends string | number | boolean>({ value, options, onChange }: { value: T; options: { v: T; label: React.ReactNode; title?: string }[]; onChange: (v: T) => void }) {
+export function Seg<T extends string | number | boolean>({ value, options, onChange }: { value: T; options: { v: T; label: React.ReactNode; title?: string }[]; onChange: (v: T) => void }) {
   return (
     <div className="h-8 flex items-center rounded-lg bg-white/[0.04] border border-white/[0.08] p-[2px]">
       {options.map((o) => (
@@ -196,7 +196,7 @@ function Seg<T extends string | number | boolean>({ value, options, onChange }: 
     </div>
   );
 }
-function Select<T extends string | number>({ value, options, onChange, width = 132 }: { value: T; options: { v: T; label: string; sub?: string }[]; onChange: (v: T) => void; width?: number }) {
+export function Select<T extends string | number>({ value, options, onChange, width = 132 }: { value: T; options: { v: T; label: string; sub?: string }[]; onChange: (v: T) => void; width?: number }) {
   const [open, setOpen] = useState(false);
   const cur = options.find((o) => o.v === value);
   return (
@@ -215,7 +215,7 @@ function Select<T extends string | number>({ value, options, onChange, width = 1
     </div>
   );
 }
-function Num({ value, onChange, suffix, prefix, width = 76, step, min, max, placeholder }: { value: number | undefined; onChange: (v: number | undefined) => void; suffix?: string; prefix?: string; width?: number; step?: number; min?: number; max?: number; placeholder?: string }) {
+export function Num({ value, onChange, suffix, prefix, width = 76, step, min, max, placeholder }: { value: number | undefined; onChange: (v: number | undefined) => void; suffix?: string; prefix?: string; width?: number; step?: number; min?: number; max?: number; placeholder?: string }) {
   const [txt, setTxt] = useState(value == null ? "" : String(value));
   const [was, setWas] = useState(value);
   if (was !== value) { setWas(value); setTxt(value == null ? "" : String(value)); }
@@ -243,7 +243,7 @@ function Num({ value, onChange, suffix, prefix, width = 76, step, min, max, plac
     </div>
   );
 }
-function Chip({ on, onClick, children, title }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string }) {
+export function Chip({ on, onClick, children, title }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string }) {
   return (
     <button onClick={onClick} title={title} className={cn("h-8 px-3 rounded-lg text-[12.5px] font-semibold ds-num border transition-colors", on ? "bg-white/[0.14] border-white/[0.18] text-white" : "bg-white/[0.02] border-white/[0.08] text-[#8E8E96] hover:text-white")}>
       {children}

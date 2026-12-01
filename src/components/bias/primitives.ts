@@ -156,6 +156,10 @@ export class ProfileLayer extends Layer {
   widthFrac = 0.22;
   /** Which edge the rows grow from. */
   side: "right" | "left" = "right";
+  /** split = buy | sell per row · total = one bar · delta = buy − sell, coloured by the winner. */
+  display: "split" | "total" | "delta" = "split";
+  up = "31,184,128";
+  down = "239,68,68";
   private view = new View("normal", (target) => this.drawProfile(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
@@ -164,8 +168,9 @@ export class ProfileLayer extends Layer {
   private drawProfile(target: Target) {
     const s = this.series;
     if (!s || !this.bins.length) return;
+    const delta = this.display === "delta";
     let maxV = 1;
-    for (const b of this.bins) if (b.vol > maxV) maxV = b.vol;
+    for (const b of this.bins) { const m = delta ? Math.abs(b.buy - b.sell) : b.vol; if (m > maxV) maxV = m; }
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const maxW = mediaSize.width * this.widthFrac;
       const left = this.side === "left";
@@ -176,19 +181,28 @@ export class ProfileLayer extends Layer {
         const top = Math.min(ya, yb);
         const h = Math.max(1, Math.abs(yb - ya) - (Math.abs(yb - ya) > 3 ? 1 : 0));
         if (top > mediaSize.height || top + h < 0) continue;
-        const w = (b.vol / maxV) * maxW;
+        const net = b.buy - b.sell;
+        const w = ((delta ? Math.abs(net) : b.vol) / maxV) * maxW;
         if (w < 0.5) continue;
         const mid = (b.lo + b.hi) / 2;
         const isPoc = this.poc >= b.lo && this.poc <= b.hi;
         const inVa = mid >= this.val && mid <= this.vah;
         const a = isPoc ? 0.62 : inVa ? 0.36 : 0.15;
-        const wb = b.vol > 0 ? w * (b.buy / b.vol) : 0;
         // Row spans [x0, x0 + w]; buy part and POC mark sit on the inner (candle) side.
         const x0 = left ? 2 : mediaSize.width - 2 - w;
-        ctx.fillStyle = `rgba(31,184,128,${a})`;
-        ctx.fillRect(left ? x0 + w - wb : x0, top, wb, h);
-        ctx.fillStyle = `rgba(239,68,68,${a})`;
-        ctx.fillRect(left ? x0 : x0 + wb, top, w - wb, h);
+        if (this.display === "split") {
+          const wb = b.vol > 0 ? w * (b.buy / b.vol) : 0;
+          ctx.fillStyle = `rgba(${this.up},${a})`;
+          ctx.fillRect(left ? x0 + w - wb : x0, top, wb, h);
+          ctx.fillStyle = `rgba(${this.down},${a})`;
+          ctx.fillRect(left ? x0 : x0 + wb, top, w - wb, h);
+        } else if (delta) {
+          ctx.fillStyle = `rgba(${net >= 0 ? this.up : this.down},${Math.min(0.85, a + 0.15)})`;
+          ctx.fillRect(x0, top, w, h);
+        } else {
+          ctx.fillStyle = `rgba(237,237,239,${a * 0.75})`;
+          ctx.fillRect(x0, top, w, h);
+        }
         if (isPoc) {
           ctx.fillStyle = "rgba(237,237,239,0.85)";
           ctx.fillRect(left ? x0 + w - 1.5 : x0, top, 1.5, h);
@@ -200,7 +214,8 @@ export class ProfileLayer extends Layer {
 
 // ─── Band fill (VWAP ±1σ) ────────────────────────────────────────
 export class BandLayer extends Layer {
-  points: { t: number; lo: number; hi: number }[] = [];
+  /** g = segment key (an anchor period); defaults to the UTC day. A new g starts a new polygon. */
+  points: { t: number; lo: number; hi: number; g?: number }[] = [];
   color = "rgba(224,179,65,0.04)";
   private view = new View("bottom", (target) => this.drawBand(target));
   paneViews() { return this.enabled ? [this.view] : []; }
@@ -225,7 +240,7 @@ export class BandLayer extends Layer {
         seg = [];
       };
       for (const p of this.points) {
-        const d = Math.floor(p.t / 86_400_000);
+        const d = p.g ?? Math.floor(p.t / 86_400_000);
         if (d !== day) { flush(); day = d; }
         const x = tm.barX(p.t);
         const yh = s.priceToCoordinate(p.hi);
