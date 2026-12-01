@@ -14,9 +14,11 @@ import {
 
 type ChartSnap = Pick<SnapApi, "chart" | "shot" | "prepare">;
 
-export function ShareButton({ snapRef, biasRef, coin, interval, label }: {
+export function ShareButton({ snapRef, biasRef, panelOpen, setSnapWide, coin, interval, label }: {
   snapRef: React.MutableRefObject<ChartSnap | null>;
   biasRef: React.RefObject<HTMLElement | null>;
+  panelOpen: boolean;
+  setSnapWide: (v: boolean) => void;
   coin: string;
   interval: string;
   label: string;
@@ -31,20 +33,24 @@ export function ShareButton({ snapRef, biasRef, coin, interval, label }: {
       >
         <Camera size={16} />
       </button>
-      {open && createPortal(<ScreenshotDialog snapRef={snapRef} biasRef={biasRef} coin={coin} interval={interval} label={label} onClose={() => setOpen(false)} />, document.body)}
+      {open && createPortal(<ScreenshotDialog snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide} coin={coin} interval={interval} label={label} onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
 
-function ScreenshotDialog({ snapRef, biasRef, coin, interval, label, onClose }: {
+function ScreenshotDialog({ snapRef, biasRef, panelOpen, setSnapWide, coin, interval, label, onClose }: {
   snapRef: React.MutableRefObject<ChartSnap | null>;
   biasRef: React.RefObject<HTMLElement | null>;
+  panelOpen: boolean;
+  setSnapWide: (v: boolean) => void;
   coin: string;
   interval: string;
   label: string;
   onClose: () => void;
 }) {
-  const [st, setSt] = useState<SnapStyle>(() => loadSnapStyle());
+  // The capture area follows the Bias panel each time: open → Chart + Bias, closed → Chart.
+  const [st, setSt] = useState<SnapStyle>(() => ({ ...loadSnapStyle(), area: panelOpen ? "chart+bias" : "chart" }));
+  const [wide, setWide] = useState<HTMLCanvasElement | null>(null);
   const [cap, setCap] = useState<Captures | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -65,23 +71,35 @@ function ScreenshotDialog({ snapRef, biasRef, coin, interval, label, onClose }: 
         if (dead) return;
         setBiasState(b ? "ready" : "none");
         if (b) setCap((cur) => (cur ? { ...cur, bias: b } : cur));
+        // "Chart" with the panel open uses a full-width chart: hide the panel briefly and capture again.
+        if (b) {
+          setSnapWide(true);
+          try {
+            await new Promise((r) => setTimeout(r, 260)); // let the chart resize to the freed space
+            const w = await capture(full!);
+            if (!dead) setWide(w.chart);
+          } finally {
+            setSnapWide(false);
+          }
+        }
       })
       .catch((e) => { if (!dead) setErr(e instanceof Error ? e.message : "Couldn't capture the chart"); });
     return () => { dead = true; };
-  }, [snapRef, biasRef]);
+  }, [snapRef, biasRef, setSnapWide]);
 
   // Re-frame on every settings change.
   useEffect(() => {
     if (!cap) return;
     let dead = false;
-    compose(cap, { ...st, area: st.area === "chart+bias" && !cap.bias ? "chart" : st.area }).then((c) => {
+    const chartOnly = st.area === "chart" || !cap.bias;
+    compose(chartOnly && wide ? { ...cap, chart: wide } : cap, { ...st, area: chartOnly ? "chart" : st.area }).then((c) => {
       if (dead) return;
       out.current = c;
       setUrl(c.toDataURL("image/png"));
     });
     saveSnapStyle(st);
     return () => { dead = true; };
-  }, [cap, st]);
+  }, [cap, st, wide]);
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };

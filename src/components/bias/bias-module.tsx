@@ -65,6 +65,8 @@ export function BiasModule() {
   const [viewCmd, setViewCmd] = useState<ViewCmd>({ n: 0, kind: "fit" });
   const snapRef = useRef<Pick<SnapApi, "chart" | "shot" | "prepare"> | null>(null);
   const biasRef = useRef<HTMLDivElement>(null);
+  // Snapshot "Chart" with the panel open: hide the panel for a moment so the chart is captured full width.
+  const [snapWide, setSnapWide] = useState(false);
   const [settings, setSettingsState] = useState<ChartSettings>(DEFAULT_SETTINGS);
   useEffect(() => {
     try {
@@ -134,7 +136,7 @@ export function BiasModule() {
               <ChartToolbar
                 interval={interval} onInterval={setInterval_} indicators={indicators} setIndicators={setIndicators} coin={biasCoin}
                 chartType={chartType} onChartType={setChartType} scaleMode={scaleMode} onScaleMode={setScaleMode} onView={fireView}
-                snapRef={snapRef} biasRef={biasRef}
+                snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide}
               />
               <div className="flex-1 min-h-0 relative">
                 <OrderflowChart
@@ -150,7 +152,7 @@ export function BiasModule() {
           </div>
         </div>
         {panelOpen && (
-          <aside className="terminal-side w-[320px] xl:w-[340px] shrink-0 overflow-y-auto rounded-xl">
+          <aside className={cn("terminal-side w-[320px] xl:w-[340px] shrink-0 overflow-y-auto rounded-xl", snapWide && "hidden")}>
             <div ref={biasRef} className="flex flex-col gap-2">
               <RegimeCard regime={regime} livePx={of.lastPx ?? null} />
               <BiasCard bias={of.bias} of={of} active={horizonForInterval(interval)} />
@@ -256,7 +258,9 @@ const INTERVAL_GROUPS: { label: string; items: ChartInterval[] }[] = [
   { label: "Days", items: ["1d", "3d", "1w", "1M"] },
 ];
 
-function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, chartType, onChartType, scaleMode, onScaleMode, onView, snapRef, biasRef }: {
+function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, chartType, onChartType, scaleMode, onScaleMode, onView, snapRef, biasRef, panelOpen, setSnapWide }: {
+  panelOpen: boolean;
+  setSnapWide: (v: boolean) => void;
   snapRef: React.MutableRefObject<Pick<SnapApi, "chart" | "shot" | "prepare"> | null>;
   biasRef: React.RefObject<HTMLDivElement | null>;
   interval: ChartInterval; onInterval: (i: ChartInterval) => void; coin: string;
@@ -352,7 +356,7 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, c
           <ArrowCounterClockwise size={15} />
         </button>
         <span className="w-px h-5 bg-border mx-1" />
-        <ShareButton snapRef={snapRef} biasRef={biasRef} coin={coin} interval={interval} label={INTERVAL_LABEL[interval] ?? interval} />
+        <ShareButton snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide} coin={coin} interval={interval} label={INTERVAL_LABEL[interval] ?? interval} />
       </div>
     </div>
   );
