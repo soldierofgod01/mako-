@@ -175,7 +175,7 @@ const TAG: Record<Strength, { pill: string; dot: string }> = {
 function StrengthTag({ s }: { s: Strength }) {
   const t = TAG[s];
   return (
-    <span className={cn("inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full border text-[12px] font-medium shrink-0", t.pill)}>
+    <span className={cn("inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full border text-[12px] font-medium whitespace-nowrap shrink-0", t.pill)}>
       <span className={cn("w-1.5 h-1.5 rounded-full", t.dot)} />
       {s}
     </span>

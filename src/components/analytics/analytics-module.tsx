@@ -154,7 +154,7 @@ export function AnalyticsModule() {
               <button
                 key={v.id}
                 onClick={() => pickView(v.id)}
-                className={cn("h-7 px-3 rounded-full text-[13px] font-medium transition-colors", view === v.id ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary")}
+                className={cn("h-7 px-3 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors", view === v.id ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary")}
               >
                 {v.label}
               </button>

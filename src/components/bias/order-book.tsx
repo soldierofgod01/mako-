@@ -64,13 +64,13 @@ export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin:
       <div className="h-9 shrink-0 flex items-center gap-1 px-2 border-b border-border">
         <TabBtn active={tab === "book"} onClick={() => pickTab("book")}>Order book</TabBtn>
         <TabBtn active={tab === "trades"} onClick={() => pickTab("trades")}>Trades</TabBtn>
-        <div className="ml-auto flex items-center rounded-full bg-void border border-border p-0.5">
+        <div className="ml-auto min-w-0 flex items-center rounded-full bg-void border border-border p-0.5">
           {(["coin", "usd"] as Unit[]).map((u) => (
             <button
               key={u}
               onClick={() => pickUnit(u)}
               className={cn(
-                "h-5 px-2 rounded-full text-[10.5px] font-medium transition-colors",
+                "h-5 px-2 max-w-[76px] truncate rounded-full text-[10.5px] font-medium transition-colors",
                 unit === u ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-secondary"
               )}
             >
@@ -89,7 +89,7 @@ function TabBtn({ active, onClick, children }: { active: boolean; onClick: () =>
     <button
       onClick={onClick}
       className={cn(
-        "h-7 px-2.5 rounded-full text-[12px] font-medium transition-colors",
+        "h-7 px-2.5 rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors",
         active ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary"
       )}
     >

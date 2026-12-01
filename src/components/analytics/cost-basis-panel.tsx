@@ -182,7 +182,7 @@ const Stat = ({ label, value, sub }: { label: string; value: string; sub: string
   <div className="min-w-0">
     <div className="text-[12px] text-txt-muted">{label}</div>
     <div className="ds-num text-[16px] font-semibold text-txt-primary mt-0.5 truncate">{value}</div>
-    <div className="ds-num text-[12px] text-txt-muted truncate">{sub}</div>
+    <div className="ds-num text-[12px] text-txt-muted leading-snug">{sub}</div>
   </div>
 );
 

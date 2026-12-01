@@ -205,7 +205,7 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel }: {
           onClick={onTogglePanel}
           title={panelOpen ? "Hide bias panel" : "Show bias panel"}
           className={cn(
-            "h-8 px-3 rounded-full text-[12.5px] font-medium flex items-center gap-1.5 transition-colors",
+            "h-8 px-3 rounded-full text-[12.5px] font-medium whitespace-nowrap flex items-center gap-1.5 transition-colors",
             panelOpen ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
           )}
         >
@@ -278,7 +278,7 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, coin, c
             key={i}
             onClick={() => onInterval(i)}
             className={cn(
-              "h-8 px-2.5 rounded-full text-[12.5px] font-medium ds-num transition-colors",
+              "h-8 px-2.5 rounded-full text-[12.5px] font-medium ds-num whitespace-nowrap transition-colors",
               interval === i ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary"
             )}
           >
@@ -451,7 +451,7 @@ function EvidenceRow({ s, open, onToggle }: { s: Signal; open: boolean; onToggle
         <CaretRight size={11} className={cn("text-txt-muted shrink-0 transition-transform", open && "rotate-90")} />
         <span className="flex-1 min-w-0">
           <span className="block text-[12.5px] font-medium text-txt-primary truncate">{s.label}</span>
-          <span className={cn("block ds-num text-[11.5px] truncate", tone)}>{s.available ? s.value : "—"}</span>
+          <span className={cn("block ds-num text-[11.5px] leading-snug", tone)}>{s.available ? s.value : "—"}</span>
         </span>
         <span className="ds-num text-[11px] text-txt-muted w-8 text-right">{Math.round(s.weight * 100)}%</span>
         <PullBar v={pull} />
@@ -560,7 +560,7 @@ function IndicatorsMenu({ indicators, setIndicators, interval, coin }: {
                     key={g.key}
                     onClick={() => setCat(g.key)}
                     className={cn(
-                      "h-7 px-2.5 rounded-full text-[12px] font-medium whitespace-nowrap flex items-center gap-1 transition-colors",
+                      "h-7 px-2 rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors",
                       cat === g.key ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-white/[0.05]"
                     )}
                   >
