@@ -27,7 +27,14 @@ export function loadSnapStyle(): SnapStyle {
 }
 export function saveSnapStyle(s: SnapStyle) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ } }
 
-const frames = (n: number) => new Promise<void>((r) => { const f = (k: number) => (k <= 0 ? r() : requestAnimationFrame(() => f(k - 1))); f(n); });
+/** Wait n frames for the chart to repaint; a background tab doesn't run animation frames, so a timer backs it up. */
+const frames = (n: number) => new Promise<void>((r) => {
+  let done = false;
+  const finish = () => { if (!done) { done = true; r(); } };
+  const f = (k: number) => (k <= 0 ? finish() : requestAnimationFrame(() => f(k - 1)));
+  f(n);
+  setTimeout(finish, 120);
+});
 let fontCss: Promise<string> | null = null;
 let logo: Promise<HTMLImageElement | null> | null = null;
 function loadLogo() {
