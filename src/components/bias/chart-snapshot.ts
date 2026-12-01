@@ -35,7 +35,6 @@ const frames = (n: number) => new Promise<void>((r) => {
   f(n);
   setTimeout(finish, 120);
 });
-let fontCss: Promise<string> | null = null;
 let logo: Promise<HTMLImageElement | null> | null = null;
 function loadLogo() {
   logo ??= new Promise((res) => { const img = new Image(); img.onload = () => res(img); img.onerror = () => res(null); img.src = "/mako-star.png"; });
@@ -52,32 +51,14 @@ function bgOf(el: HTMLElement) {
 }
 const keep = (n: HTMLElement) => !(n instanceof HTMLElement && n.dataset?.snapSkip != null);
 
-/** Inter, Latin set only, embedded once. Embedding every Google font file (both families,
- *  every weight and script) made a capture take ~30s. */
-async function interCss(): Promise<string> {
-  const url = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap";
-  const css = await (await fetch(url)).text();
-  const blocks = css.split("@font-face").slice(1).map((b) => "@font-face" + b);
-  // Google labels each block with a script comment; keep the plain Latin ones.
-  const latin = blocks.filter((b, i) => /\/\*\s*latin\s*\*\//.test(css.split("@font-face")[i]) || /U\+0000-00FF/.test(b));
-  const files = new Map<string, string>();
-  for (const b of latin) {
-    const m = b.match(/url\((https:[^)]+)\)/);
-    if (!m || files.has(m[1])) continue;
-    const blob = await (await fetch(m[1])).blob();
-    files.set(m[1], await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(blob); }));
-  }
-  return latin.map((b) => b.replace(/url\((https:[^)]+)\)/, (_, u: string) => `url(${files.get(u) ?? u})`)).join("\n");
-}
-
 async function grab(el: HTMLElement, ratio: number, full = false): Promise<HTMLCanvasElement> {
-  fontCss ??= interCss().catch(() => "");
-  const css = await fontCss;
   return toCanvas(el, {
     pixelRatio: ratio,
     backgroundColor: bgOf(el),
     filter: keep,
-    ...(css ? { fontEmbedCSS: css } : { skipFonts: true }),
+    // No font embedding: the capture uses the same fonts the page is drawn with, so text
+    // measures exactly as on screen (and capture is fast).
+    skipFonts: true,
     // A scrolled side panel is captured at its full content height.
     ...(full ? { height: el.scrollHeight, style: { overflow: "visible", maxHeight: "none", height: `${el.scrollHeight}px` } } : {}),
   });
