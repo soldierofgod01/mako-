@@ -68,6 +68,8 @@ export interface Signal {
   read: string;       // plain-English meaning
   why?: string;       // shown when unavailable
   pre?: number;       // score before the absorption discount (logged for re-tuning)
+  /** Raw numbers for descriptive display (delta: net aggressive share of volume + net USD over the long window). */
+  meta?: { ratio: number; net: number; total: number };
 }
 
 export interface BiasResult {
@@ -234,6 +236,7 @@ export function deltaSignal(trades: Trade[], now: number, h: Horizon = H15): Sig
     ...base,
     available: true,
     score,
+    meta: { ratio: d15.ratio, net: d15.net, total: d15.total },
     value: `${fmtUsd(d5.net)} ${lbl(h.shortMs)} · ${fmtUsd(d15.net)} ${lbl(h.longMs)}`,
     read: `${who} — ${Math.abs(Math.round(d15.ratio * 100))}% net ${d15.ratio >= 0 ? "buy" : "sell"} imbalance over ${lbl(h.longMs)}.`,
   };
@@ -270,8 +273,8 @@ export function absorptionSignal(trades: Trade[], candles: Candle[], now: number
   if (Math.abs(score) >= 0.1) {
     read =
       effort > 0
-        ? "Buyers are aggressing but price isn't lifting — passive sellers are absorbing. Bearish tell."
-        : "Sellers are aggressing but price isn't dropping — passive buyers are absorbing. Bullish tell.";
+        ? "Buyers are aggressing but price isn't lifting — passive sellers are absorbing it."
+        : "Sellers are aggressing but price isn't dropping — passive buyers are absorbing it.";
   } else if (Math.abs(effort) < 0.06) {
     read = "Aggression too balanced to judge absorption.";
   }
@@ -326,19 +329,19 @@ export function oiSignal(ctx: CtxSample[], now: number, h: Horizon = H15): Signa
   } else if (!pxMoved) {
     read = dOi > 0
       ? "OI is building while price goes nowhere — positions loading up, direction unresolved."
-      : "OI is draining with price flat — positions closing, conviction fading.";
+      : "OI is draining with price flat — positions are closing.";
   } else if (dPx > 0 && dOi > 0) {
     score = mag;
-    read = "Price up with rising OI — new longs are opening. Trend has fresh fuel.";
+    read = "Price up with rising OI — new longs are opening.";
   } else if (dPx > 0 && dOi < 0) {
     score = 0.35 * mag;
-    read = "Price up with falling OI — shorts covering. Rally is weaker than it looks.";
+    read = "Price up with falling OI — shorts are covering.";
   } else if (dPx < 0 && dOi > 0) {
     score = -mag;
-    read = "Price down with rising OI — new shorts are opening. Downside has fresh fuel.";
+    read = "Price down with rising OI — new shorts are opening.";
   } else {
     score = -0.35 * mag;
-    read = "Price down with falling OI — longs closing/liquidating. Selling may exhaust.";
+    read = "Price down with falling OI — longs are closing or being liquidated.";
   }
   return { ...base, available: true, score, value: `OI ${pct(dOi)} · px ${pct(dPx)} (${mins}m)`, read };
 }
@@ -392,10 +395,10 @@ export function crowdingSignal(ctx: CtxSample[]): Signal {
   let read = "Funding is near baseline — no crowding.";
   if (f8h > 0.03) {
     score = -clamp((f8h - 0.03) / 0.07, 0, 1);
-    read = "Longs are paying up — crowded long side. Raises squeeze-down risk if flow turns.";
+    read = "Longs are paying shorts above baseline — the long side is crowded.";
   } else if (f8h < -0.01) {
     score = clamp((-f8h - 0.01) / 0.05, 0, 1);
-    read = "Shorts are paying — crowded short side. Raises squeeze-up risk if flow turns.";
+    read = "Shorts are paying longs — the short side is crowded.";
   }
   return { ...base, available: true, score, value: `${f8h >= 0 ? "+" : "−"}${Math.abs(f8h).toFixed(4)}% / 8h`, read };
 }
@@ -480,7 +483,7 @@ export function computeBias(input: EngineInput, h: Horizon = H15): BiasResult {
       if ((s.id === "delta" || s.id === "whales") && s.available && sign(s.score) === -sign(absorb.score)) {
         s.pre = s.score;
         s.score *= k;
-        s.read += " Discounted: price isn't following this aggression (absorption).";
+        s.read += " Price isn't following this aggression.";
       }
     }
   }

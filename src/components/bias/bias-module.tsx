@@ -460,8 +460,8 @@ function EvidenceList({ bias }: { bias: BiasResult | null }) {
   return (
     <div data-snap-group className="ds-panel">
       <div className="h-10 px-4 flex items-center justify-between border-b border-border">
-        <span className="text-[13px] font-semibold text-txt-primary">Evidence</span>
-        <span className="text-[11px] text-txt-muted">weight · pull</span>
+        <span className="text-[13px] font-semibold text-txt-primary">Flow readings</span>
+        <span className="text-[11px] text-txt-muted">tap for detail</span>
       </div>
       {bias.signals.map((s) => (
         <EvidenceRow key={s.id} s={s} open={openId === s.id} onToggle={() => setOpenId((v) => (v === s.id ? null : s.id))} />
@@ -469,15 +469,16 @@ function EvidenceList({ bias }: { bias: BiasResult | null }) {
       <div data-snap-row className="px-4 py-2.5 border-t border-border flex items-center gap-1.5 text-[11px] text-txt-muted"
         title="Order flow is read live from Hyperliquid from the moment this tab opens. HL has no public historical tape, so delta, prints and OI change build up over the session. Cohorts come from Hyperliquid's public leaderboard; past PnL doesn't guarantee future skill.">
         <Info size={13} />
-        A read on who is in control, not a trade call.
+        What the flow is doing, not a trade call.
       </div>
     </div>
   );
 }
 
 function EvidenceRow({ s, open, onToggle }: { s: Signal; open: boolean; onToggle: () => void }) {
-  const pull = s.available ? s.score : 0;
-  const tone = pull >= 0.15 ? "text-positive" : pull <= -0.15 ? "text-negative" : "text-txt-secondary";
+  // Only flows with a factual sign get colour (who aggressed, which side size took).
+  const signed = s.id === "delta" || s.id === "whales";
+  const tone = signed && s.score >= 0.15 ? "text-positive" : signed && s.score <= -0.15 ? "text-negative" : "text-txt-secondary";
   return (
     <div data-snap-row className={cn("border-t border-border first-of-type:border-t-0", !s.available && "opacity-55")}>
       <button onClick={onToggle} className="w-full px-4 py-2 flex items-center gap-2 text-left ds-row-hover">
@@ -486,8 +487,6 @@ function EvidenceRow({ s, open, onToggle }: { s: Signal; open: boolean; onToggle
           <span className="block text-[12.5px] font-medium text-txt-primary truncate">{s.label}</span>
           <span className={cn("block ds-num text-[11.5px] leading-snug", tone)}>{s.available ? <Phrases text={s.value} /> : "—"}</span>
         </span>
-        <span className="ds-num text-[11px] text-txt-muted w-8 text-right">{Math.round(s.weight * 100)}%</span>
-        <PullBar v={pull} />
       </button>
       {open && <p className="px-4 pl-[33px] pb-2.5 -mt-0.5 text-[12px] text-txt-secondary leading-[1.5]">{s.available ? s.read : s.why}</p>}
     </div>
@@ -506,20 +505,6 @@ function Phrases({ text }: { text: string }) {
         </span>
       ))}
     </>
-  );
-}
-
-/** Centered bar: fills left (bearish, red) or right (bullish, green). */
-function PullBar({ v }: { v: number }) {
-  const w = Math.min(1, Math.abs(v)) * 50;
-  return (
-    <div className="relative w-[56px] h-1.5 rounded-full bg-elevated overflow-hidden shrink-0">
-      <div className="absolute inset-y-0 left-1/2 w-px bg-border-strong" />
-      <div
-        className={cn("absolute inset-y-0", v >= 0 ? "bg-positive" : "bg-negative")}
-        style={v >= 0 ? { left: "50%", width: `${w}%` } : { right: "50%", width: `${w}%` }}
-      />
-    </div>
   );
 }
 
@@ -780,47 +765,50 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
 }
 
 
-// ─── Bias card ──────────────────────────────────────────────────
+// ─── Flow card (descriptive, bias v3) ──────────────────────────
+// What the tape is doing — no long/short call, no score. Direction from
+// order flow tested at coin-flip, so the card states facts only.
+
+const deltaOf = (b: BiasResult | null | undefined) => b?.signals.find((s) => s.id === "delta");
+
+function aggressorText(ratio: number) {
+  if (ratio > 0.05) return "Buyers aggressing";
+  if (ratio < -0.05) return "Sellers aggressing";
+  return "Balanced aggression";
+}
 
 function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: OrderflowState; active: "5m" | "15m" | "1h" }) {
   if (!bias) {
     return <div className="ds-panel ds-panel-signature h-[190px] skeleton" />;
   }
-  const dirText = bias.direction === "long" ? "Leaning long" : bias.direction === "short" ? "Leaning short" : "Neutral";
-  const dirColor = bias.direction === "long" ? "text-positive" : bias.direction === "short" ? "text-negative" : "text-txt-secondary";
-  const markerLeft = `${(bias.score + 100) / 2}%`;
+  const d = deltaOf(bias);
+  const ratio = d?.available && d.meta ? d.meta.ratio : null;
   const warm = Math.min(1, bias.tapeMinutes / warmupFor(bias));
-  // Accent light only when the read is directional — colour means something.
-  const glow =
-    bias.direction === "neutral" ? undefined
-      : `radial-gradient(120% 70% at 85% -10%, ${bias.direction === "long" ? "rgba(31,184,128," : "rgba(239,68,68,"}${bias.strength === "strong" ? 0.16 : 0.08}), transparent 65%)`;
+  const win = { "5m": "5m", "15m": "15m", "1h": "1h" }[active];
+  const markerLeft = ratio == null ? "50%" : `${50 + Math.max(-1, Math.min(1, ratio / 0.4)) * 50}%`;
+  const oi = bias.signals.find((s) => s.id === "oi");
   return (
     <div className="ds-panel ds-panel-signature p-4 relative overflow-hidden">
-      {glow && <div className="absolute inset-0 pointer-events-none" style={{ background: glow }} />}
       <div className="relative">
       <div className="flex items-start justify-between">
         <div>
-          <div className="ds-label mb-1" title="Who is pushing right now. Context, not a trade call: direction tested at coin-flip.">Flow context</div>
-          <div className={cn("text-[15px] font-semibold tracking-[-0.01em] leading-none", dirColor)}>
-            {dirText}
-            {bias.direction !== "neutral" && (
-              <span className="ml-2 text-[12px] font-medium text-txt-secondary capitalize">{bias.strength}</span>
-            )}
+          <div className="ds-label mb-1" title="What the tape is doing right now. A description, not a trade call.">Flow · last {win}</div>
+          <div className="text-[15px] font-semibold tracking-[-0.01em] leading-none text-txt-primary">
+            {ratio == null ? "Reading the tape" : aggressorText(ratio)}
           </div>
         </div>
-        <div className="text-right">
-          <div className={cn("ds-num text-[15px] font-semibold leading-none", dirColor)}>
-            {bias.score > 0 ? "+" : ""}
-            {bias.score}
+        {ratio != null && d?.meta && (
+          <div className="text-right">
+            <div className={cn("ds-num text-[15px] font-semibold leading-none", ratio > 0.05 ? "text-positive" : ratio < -0.05 ? "text-negative" : "text-txt-secondary")}>
+              {fmtUsdSigned(d.meta.net)}
+            </div>
+            <div className="ds-label mt-1">{Math.abs(Math.round(ratio * 100))}% of volume net {ratio >= 0 ? "buy" : "sell"}</div>
           </div>
-          <div className="ds-label mt-1" title={`${bias.agreeing} signals agree, ${bias.opposing} against · ${Math.round(bias.coverage * 100)}% data coverage`}>score / 100</div>
-        </div>
+        )}
       </div>
 
-      {/* Gauge */}
+      {/* Net aggression gauge (share of taker volume) */}
       <div className="mt-4 relative h-2 rounded-full bg-elevated overflow-hidden">
-        <div className="absolute inset-y-0 left-0 w-[40%] bg-negative/15" />
-        <div className="absolute inset-y-0 right-0 w-[40%] bg-positive/15" />
         <div className="absolute inset-y-0 left-1/2 w-px bg-border-strong" />
       </div>
       <div className="relative h-0">
@@ -835,10 +823,9 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
         <span>Buyers</span>
       </div>
 
-      <p className="mt-3 text-[12.5px] text-txt-secondary leading-[1.45]">{bias.summary}</p>
+      {oi?.available && <p className="mt-3 text-[12.5px] text-txt-secondary leading-[1.45]">{oi.read}</p>}
 
       {of.mtf && <MtfRow mtf={of.mtf} active={active} />}
-
 
       {of.restored && of.restored.minutes > 0 && (
         <p className="mt-3 text-[11.5px] text-txt-muted">
@@ -849,7 +836,7 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
       {bias.warmingUp && (
         <div className="mt-4">
           <div className="flex justify-between ds-label mb-1.5">
-            <span>Reading the tape — bias firms up after {warmupFor(bias)} min</span>
+            <span>Reading the tape — fills in after {warmupFor(bias)} min</span>
             <span className="ds-num">{Math.floor(warm * 100)}%</span>
           </div>
           <div className="h-1 rounded-full bg-elevated overflow-hidden">
@@ -859,7 +846,7 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
       )}
       {of.status === "error" && (
         <p className="mt-4 text-[12px] text-negative leading-[1.5]">
-          Can&rsquo;t reach Hyperliquid&rsquo;s live feed from this network. The bias needs the live tape.
+          Can&rsquo;t reach Hyperliquid&rsquo;s live feed from this network. The flow read needs the live tape.
         </p>
       )}
       </div>
@@ -867,34 +854,41 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
   );
 }
 
+function fmtUsdSigned(x: number): string {
+  const a = Math.abs(x);
+  const s = x < 0 ? "−" : "+";
+  if (a >= 1e9) return `${s}$${(a / 1e9).toFixed(2)}B`;
+  if (a >= 1e6) return `${s}$${(a / 1e6).toFixed(2)}M`;
+  if (a >= 1e3) return `${s}$${(a / 1e3).toFixed(1)}K`;
+  return `${s}$${a.toFixed(0)}`;
+}
+
 // ─── Multi-timeframe ────────────────────────────────────────────
 
 function MtfRow({ mtf, active }: { mtf: NonNullable<OrderflowState["mtf"]>; active: "5m" | "15m" | "1h" }) {
   const items = [mtf["5m"], mtf["15m"], mtf["1h"]];
-  const dirs = items.filter((b) => !b.warmingUp).map((b) => b.direction);
-  const conflict = dirs.includes("long") && dirs.includes("short");
   return (
     <div className="mt-4">
       <div className="grid grid-cols-3 gap-2">
         {items.map((b) => {
-          const tone = b.direction === "long" ? "text-positive" : b.direction === "short" ? "text-negative" : "text-txt-secondary";
+          const d = deltaOf(b);
+          const r = d?.available && d.meta ? d.meta.ratio : null;
+          const tone = r == null ? "text-txt-dim" : r > 0.05 ? "text-positive" : r < -0.05 ? "text-negative" : "text-txt-secondary";
           return (
             <div key={b.horizon} className={cn("rounded-[8px] border px-2.5 py-2", b.horizon === active ? "border-border-strong bg-elevated/40" : "border-border bg-void")}>
               <div className="flex items-baseline justify-between">
                 <span className="ds-num text-[11px] text-txt-muted">{b.horizon}{b.source === "recorder" && <span className="ml-1 text-txt-dim" title="From the 24/7 recorder until this tab's tape warms up">rec</span>}</span>
-                <span className={cn("ds-num text-[12.5px] font-semibold", b.warmingUp ? "text-txt-dim" : tone)}>
-                  {b.warmingUp ? "…" : `${b.score > 0 ? "+" : ""}${b.score}`}
+                <span className={cn("ds-num text-[12.5px] font-semibold", tone)}>
+                  {r == null ? "…" : `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(Math.round(r * 100))}%`}
                 </span>
               </div>
-              <div className={cn("text-[11.5px] font-medium mt-0.5 capitalize", b.warmingUp ? "text-txt-dim" : tone)}>
-                {b.warmingUp ? "Warming up" : b.direction}
+              <div className={cn("text-[11.5px] font-medium mt-0.5", r == null ? "text-txt-dim" : "text-txt-secondary")}>
+                {r == null ? "Warming up" : r > 0.05 ? "Net buying" : r < -0.05 ? "Net selling" : "Balanced"}
               </div>
             </div>
           );
         })}
       </div>
-      {conflict && <p className="mt-2 text-[11.5px] text-txt-muted leading-[1.45]">Timeframes disagree: expect chop.</p>}
     </div>
   );
 }
-

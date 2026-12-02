@@ -5,27 +5,29 @@ import { fmtPrice } from "@/lib/bias/format";
 import { cn } from "@/lib/utils";
 
 // ════════════════════════════════════════════════════════════════
-// Range regime card — the Terminal's headline (bias v2).
-// Not directional on purpose: colours are white (breakout) and ice blue (hold),
+// Range regime card — the Terminal's headline (bias v3).
+// Headline = how big the next 4h range should be (a band, because that's
+// how accurate it really is), plus how quiet/loud the range is for this coin.
+// Not directional on purpose: compressed = white, expanded = ice blue,
 // never green/red, so it can't be read as long/short.
 // ════════════════════════════════════════════════════════════════
 
-// Breakout = bright white; hold = soft ice blue (brand silver/ice family).
-const TONE: Record<RState, { text: string; dot: string; glow: string | null; chip: string }> = {
-  breakout: { text: "text-txt-primary", dot: "bg-txt-primary", glow: "rgba(255,255,255,", chip: "text-txt-primary bg-white/[0.09]" },
-  normal: { text: "text-txt-secondary", dot: "bg-txt-muted", glow: null, chip: "text-txt-secondary bg-white/[0.05]" },
-  "lean-hold": { text: "text-[#A9C7EC]", dot: "bg-[#A9C7EC]", glow: "rgba(169,199,236,", chip: "text-[#A9C7EC] bg-[#A9C7EC]/10" },
-  hold: { text: "text-[#A9C7EC]", dot: "bg-[#A9C7EC]", glow: "rgba(169,199,236,", chip: "text-[#A9C7EC] bg-[#A9C7EC]/10" },
+const TONE: Record<RState, { text: string; glow: string | null }> = {
+  compressed: { text: "text-txt-primary", glow: "rgba(255,255,255," },
+  normal: { text: "text-txt-secondary", glow: null },
+  expanded: { text: "text-[#A9C7EC]", glow: "rgba(169,199,236," },
 };
 
 const pctTxt = (p: number) => `${Math.round(p * 100)}%`;
+const rng = (x: number) => x.toFixed(x < 1 ? 2 : 1);
+const band = (r: RegimeRead) => `${rng(r.bandLo)}–${rng(r.bandHi)}%`;
 
 /** Has live price already traded through the range this read is about? */
 function brokeLine(r: RegimeRead, px: number | null, label: string): string | null {
   if (px == null) return null;
   const pad = 0.1 * (r.rangeHi - r.rangeLo);
-  if (px > r.rangeHi + pad) return `Price is already above the ${label} high: this range has broken up.`;
-  if (px < r.rangeLo - pad) return `Price is already below the ${label} low: this range has broken down.`;
+  if (px > r.rangeHi + pad) return `Price is already above the ${label} high: the upper edge has been taken out.`;
+  if (px < r.rangeLo - pad) return `Price is already below the ${label} low: the lower edge has been taken out.`;
   return null;
 }
 
@@ -59,6 +61,7 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
   const t = TONE[r.state];
   const copy = STATE_COPY[r.state];
   const glow = t.glow ? `radial-gradient(120% 70% at 85% -10%, ${t.glow}0.12), transparent 65%)` : undefined;
+  const broke = brokeLine(r, livePx, "4h");
 
   return (
     <div className="ds-panel ds-panel-signature p-4 relative overflow-hidden">
@@ -68,28 +71,24 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
           <div className="min-w-0">
             <div className="ds-label mb-1">Next 4h · range</div>
             <div className={cn("text-[24px] font-semibold tracking-[-0.02em] leading-[1.05]", t.text)}>{copy.title}</div>
-            <div className="text-[13px] text-txt-primary mt-1.5">{copy.line}</div>
           </div>
           <div className="text-right shrink-0">
-            <div className={cn("ds-num text-[26px] font-semibold leading-none", t.text)}>{pctTxt(r.pBreak)}</div>
-            <div className="ds-label mt-1">range breaks</div>
-            <div className="ds-micro mt-0.5">usual {pctTxt(r.base)}</div>
+            <div className={cn("ds-num text-[24px] font-semibold leading-none", t.text)}>{band(r)}</div>
+            <div className="ds-label mt-1" title="Half of the time the next 4h high-to-low lands inside this band (graded on live data).">expected range</div>
+            <div className="ds-micro mt-0.5">usual ≈ {rng(r.usualPct)}%</div>
           </div>
         </div>
+        <p className="text-[13px] text-txt-primary mt-2 leading-[1.45]">{copy.line}</p>
 
         <RangeBar r={r} px={livePx} />
-        {brokeLine(r, livePx, "4h") && <p className="mt-2 text-[12px] text-txt-primary">{brokeLine(r, livePx, "4h")}</p>}
+        {broke && <p className="mt-2 text-[12px] text-txt-primary">{broke}</p>}
 
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <Mini label="Typical 4h range" value={`≈ ${r.expRangePct.toFixed(r.expRangePct < 1 ? 2 : 1)}%`} />
+          <Mini label="An edge taken out" value={`${pctTxt(r.pBreak)} · usual ${pctTxt(r.base)}`} />
           <Mini label="Recent vol" value={`${volWord(r.pct)} · ${ordinal(Math.round(r.pct * 100))} pct`} />
         </div>
 
         {regime.h1 && <OneHourRow r={regime.h1} px={livePx} />}
-        {regime.h1 && fitLine(regime.h1.state, r.state) && (
-          <p className="mt-2 text-[12px] text-txt-secondary leading-[1.45]">{fitLine(regime.h1.state, r.state)}</p>
-        )}
-
       </div>
     </div>
   );
@@ -101,8 +100,8 @@ function RangeBar({ r, px }: { r: RegimeRead; px: number | null }) {
   return (
     <div className="mt-5">
       <div className="flex justify-between ds-micro mb-1.5">
-        <span>4h low</span>
-        <span>4h high</span>
+        <span title="Odds the next 4h trades through the low (mostly set by how close price is to it — not a trend call)">4h low · <span className="ds-num text-txt-secondary">{pctTxt(r.pDown)}</span> taken</span>
+        <span title="Odds the next 4h trades through the high (mostly set by how close price is to it — not a trend call)"><span className="ds-num text-txt-secondary">{pctTxt(r.pUp)}</span> taken · 4h high</span>
       </div>
       <div className="relative h-2 rounded-full bg-elevated">
         <div className="absolute inset-y-0 left-0 w-[12%] rounded-l-full bg-white/[0.06]" />
@@ -133,22 +132,13 @@ function OneHourRow({ r, px }: { r: RegimeRead; px: number | null }) {
         <div className={cn("text-[12.5px] font-medium", t.text)}>{STATE_COPY[r.state].title}</div>
       </div>
       <div className="text-right ds-num text-[11.5px] text-txt-secondary leading-[1.4]">
-        <div><span className={t.text}>{pctTxt(r.pBreak)}</span> breaks · usual {pctTxt(r.base)}</div>
+        <div><span className={t.text}>{band(r)}</span> expected</div>
         <div>{fmtPrice(r.rangeLo)} – {fmtPrice(r.rangeHi)}</div>
       </div>
     </div>
     {broke && <div className="mt-1 text-[11.5px] text-txt-primary">{broke}</div>}
     </div>
   );
-}
-
-const isBreak = (s: RState) => s === "breakout";
-const isHold = (s: RState) => s === "hold" || s === "lean-hold";
-/** The 1h range sits inside the 4h one, so the two reads can differ without contradicting. */
-function fitLine(h1: RState, h4: RState): string | null {
-  if (isBreak(h1) && isHold(h4)) return "The tight 1h range will likely break, but the wider 4h range should contain the move.";
-  if (isHold(h1) && isBreak(h4)) return "Quiet for now: the 1h range may hold, but the 4h range is likely to break later.";
-  return null;
 }
 
 function Mini({ label, value }: { label: string; value: string }) {

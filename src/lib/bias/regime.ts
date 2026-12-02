@@ -21,12 +21,28 @@
 //   Same shape in both halves of the sample and on majors vs alts.
 //   7-month 1h-bar test (fixed quintiles) showed the same effect.
 // Part of the effect is mechanical (a narrow range is easier to exceed).
+//
+// v3 (2 Dec 2026), graded on 11 days of live recorder calls (21 Nov → 2 Dec,
+// 20 coins, ~20k 4h / ~60k 1h reads; see "terminal-accuracy-findings" §8):
+//   • Tables refit on live data. Old 4h table showed 41–54% for the widest
+//     ranges; live they broke 58–65%. A "range holds" call never happens now.
+//   • State = how quiet/loud the range is vs this coin's last 10 days
+//     (compressed / normal / expanded), not a break call.
+//   • Headline = expected next-window range as a band (25th–75th pct of
+//     actual ÷ model, live: 0.71–1.33× on 4h, 0.69–1.25× on 1h).
+//   • 4h band gets a half-strength time-of-day factor (US session windows run
+//     bigger, evenings smaller; same sign in both halves, +2 pts in-band
+//     out of sample). Tested and NOT added: last-hour vol, volume, OI change,
+//     BTC vol, delta imbalance, breakout follow-through.
+//   • Which edge goes first: pooled position-in-range table, scaled by the
+//     break odds. Calibrated within ~6 pts live. Mostly mechanical — it says
+//     which side's stops are closer, not where price trends.
 // ════════════════════════════════════════════════════════════════
 
 export interface RCandle { t: number; o: number; h: number; l: number; c: number }
 
 export type RegimeId = "1h" | "4h";
-export type RegimeState = "breakout" | "normal" | "lean-hold" | "hold";
+export type RegimeState = "compressed" | "normal" | "expanded";
 
 export interface RegimeConfig {
   id: RegimeId;
@@ -39,20 +55,30 @@ export interface RegimeConfig {
   /** [percentile bin centre, P(break)] — isotonic (non-increasing). */
   table: [number, number][];
   base: number;
+  /** 25th / 75th pct of (actual next range ÷ model) on live data. */
+  band: [number, number];
+  /** Apply the time-of-day factor to the band. */
+  tod: boolean;
 }
 
 export const REGIME_1H: RegimeConfig = {
   id: "1h", interval: "5m", barMs: 300_000, n: 12, lookbackBars: 12 * 24 * 10,
   beta: [-0.6919, 0.495, 0.2679],
-  table: [[0.05, 0.88], [0.15, 0.82], [0.25, 0.82], [0.4, 0.78], [0.6, 0.72], [0.75, 0.645], [0.85, 0.645], [0.95, 0.55]],
-  base: 0.73,
+  // Live refit 21 Nov–2 Dec (n≈60k). Old: .88 .82 .82 .78 .72 .645 .645 .55
+  table: [[0.05, 0.84], [0.15, 0.84], [0.25, 0.81], [0.4, 0.79], [0.6, 0.75], [0.75, 0.7], [0.85, 0.65], [0.95, 0.49]],
+  base: 0.75,
+  band: [0.69, 1.25],
+  tod: false,
 };
 
 export const REGIME_4H: RegimeConfig = {
   id: "4h", interval: "15m", barMs: 900_000, n: 16, lookbackBars: 4 * 24 * 10,
   beta: [-0.0879, 0.3556, 0.5176],
-  table: [[0.05, 0.87], [0.15, 0.83], [0.25, 0.81], [0.4, 0.78], [0.6, 0.72], [0.75, 0.64], [0.85, 0.54], [0.95, 0.41]],
+  // Live refit 21 Nov–2 Dec (n≈20k). Old: .87 .83 .81 .78 .72 .64 .54 .41
+  table: [[0.05, 0.87], [0.15, 0.82], [0.25, 0.8], [0.4, 0.75], [0.6, 0.66], [0.75, 0.66], [0.85, 0.65], [0.95, 0.58]],
   base: 0.72,
+  band: [0.71, 1.33],
+  tod: true,
 };
 
 export const REGIMES = [REGIME_1H, REGIME_4H] as const;
@@ -70,7 +96,12 @@ export interface RegimeRead {
   rangeHi: number;
   rangeLo: number;
   pos: number;             // where last close sits in the range, 0..1
-  expRangePct: number;     // typical next-window high-low, % of price
+  expRangePct: number;     // model next-window high-low, % of price (logged; no time-of-day)
+  bandLo: number;          // headline band, % of price (time-of-day adjusted on 4h)
+  bandHi: number;
+  usualPct: number;        // model range at this coin's normal vol (rv = lrv), % of price
+  pUp: number;             // P(upper edge taken out), 0..1
+  pDown: number;           // P(lower edge taken out), 0..1
   lastClose: number;
   asOf: number;            // close time of the last closed bar
   nextAt: number;          // when the read can next change
@@ -88,19 +119,42 @@ export function interp(table: [number, number][], x: number): number {
   return table[table.length - 1][1];
 }
 
-export function stateFor(p: number): RegimeState {
-  if (p >= 0.8) return "breakout";
-  if (p <= 0.5) return "hold";
-  if (p <= 0.6) return "lean-hold";
+/** State from the compression percentile (how quiet vs this coin's last 10 days). */
+export function stateFor(pct: number): RegimeState {
+  if (pct < 0.3) return "compressed";
+  if (pct >= 0.7) return "expanded";
   return "normal";
 }
 
 export const STATE_COPY: Record<RegimeState, { title: string; line: string }> = {
-  breakout: { title: "Breakout likely", line: "Don't fade the range edges." },
-  normal: { title: "Normal", line: "No edge vs usual: most ranges break." },
-  "lean-hold": { title: "Range may hold", line: "Better odds than usual for fading edges." },
-  hold: { title: "Range likely holds", line: "Edges are fadeable." },
+  compressed: { title: "Compressed", line: "Tight for this coin. Ranges this quiet usually get taken out, but the move tends to be small." },
+  normal: { title: "Normal", line: "Usual conditions for this coin." },
+  expanded: { title: "Expanded", line: "Wide for this coin. The next range is usually narrower, but moves stay large." },
 };
+
+/**
+ * Time-of-day factor on the 4h band, by the UTC hour the window starts.
+ * Live residuals (21 Nov–2 Dec), 4h buckets, applied at half strength.
+ * 12–16 UTC covers the US open (+), 16–20 UTC the US afternoon/evening (−).
+ */
+const TOD_4H = [0.96, 0.97, 1.06, 1.11, 0.91, 0.98];
+export function todFactor(t: number): number {
+  return TOD_4H[Math.floor(new Date(t).getUTCHours() / 4)] ?? 1;
+}
+
+/** Pooled 4h: share of windows where each edge was taken out, by position in range (0 = at low). */
+const EDGE_UP: [number, number][] = [[0.1, 0.165], [0.3, 0.235], [0.5, 0.33], [0.7, 0.47], [0.9, 0.685]];
+const EDGE_DN: [number, number][] = [[0.1, 0.735], [0.3, 0.535], [0.5, 0.385], [0.7, 0.27], [0.9, 0.14]];
+export function edgeOdds(pos: number, pBreak: number, base: number): { up: number; down: number } {
+  const k = pBreak / base;
+  const x = Math.max(0, Math.min(1, pos));
+  return { up: Math.min(0.97, interpAsc(EDGE_UP, x) * k), down: Math.min(0.97, interpAsc(EDGE_DN, x) * k) };
+}
+function interpAsc(t: [number, number][], x: number): number {
+  if (x <= t[0][0]) return t[0][1];
+  for (let i = 1; i < t.length; i++) if (x <= t[i][0]) return t[i - 1][1] + ((t[i][1] - t[i - 1][1]) * (x - t[i - 1][0])) / (t[i][0] - t[i - 1][0]);
+  return t[t.length - 1][1];
+}
 
 /**
  * Compute the regime from candles (ascending by t, bar open times).
@@ -160,18 +214,26 @@ export function computeRegime(candles: RCandle[], cfg: RegimeConfig, now: number
   const [b0, b1, b2] = cfg.beta;
   const expRange = Math.exp(b0 + b1 * Math.log(rv[last]) + b2 * Math.log(lrv[last]));
   const asOf = closed[last].t + cfg.barMs;
+  const pos = hi > lo ? (lastClose - lo) / (hi - lo) : 0.5;
+  const mid = expRange * 100 * (cfg.tod ? todFactor(asOf) : 1);
+  const edges = edgeOdds(pos, pBreak, cfg.base);
 
   return {
     id: cfg.id,
-    state: stateFor(pBreak),
+    state: stateFor(pct),
     pBreak,
     base: cfg.base,
     pct,
     comp: cNow,
     rangeHi: hi,
     rangeLo: lo,
-    pos: hi > lo ? (lastClose - lo) / (hi - lo) : 0.5,
+    pos,
     expRangePct: expRange * 100,
+    bandLo: mid * cfg.band[0],
+    bandHi: mid * cfg.band[1],
+    usualPct: Math.exp(b0 + (b1 + b2) * Math.log(lrv[last])) * 100,
+    pUp: edges.up,
+    pDown: edges.down,
     lastClose,
     asOf,
     nextAt: asOf + cfg.barMs,
