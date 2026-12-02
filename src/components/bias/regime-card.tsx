@@ -21,6 +21,9 @@ const TONE: Record<RState, { text: string; glow: string | null }> = {
 const pctTxt = (p: number) => `${Math.round(p * 100)}%`;
 const rng = (x: number) => x.toFixed(x < 1 ? 2 : 1);
 const band = (r: RegimeRead) => `${rng(r.bandLo)}–${rng(r.bandHi)}%`;
+/** One headline number: the middle of the 25–75% band (geometric, since ranges are log-normal-ish). */
+const mid = (r: RegimeRead) => `≈${rng(Math.sqrt(r.bandLo * r.bandHi))}%`;
+const bandTip = (r: RegimeRead, w: string) => `Half the time the next ${w} high-to-low lands between ${band(r)} (graded on live data).`;
 
 /** Has live price already traded through the range this read is about? */
 function brokeLine(r: RegimeRead, px: number | null, label: string): string | null {
@@ -74,8 +77,8 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
             <div className={cn("text-[24px] font-semibold tracking-[-0.02em] leading-[1.05]", t.text)}>{copy.title}</div>
           </div>
           <div className="text-right shrink-0">
-            <div className={cn("ds-num text-[24px] font-semibold leading-none", t.text)}>{band(r)}</div>
-            <div className="ds-label mt-1" title="Half of the time the next 4h high-to-low lands inside this band (graded on live data).">expected range</div>
+            <div className={cn("ds-num text-[24px] font-semibold leading-none", t.text)} title={bandTip(r, "4h")}>{mid(r)}</div>
+            <div className="ds-label mt-1" title={bandTip(r, "4h")}>expected range</div>
             <div className="ds-micro mt-0.5">usual ≈ {rng(r.usualPct)}%</div>
           </div>
         </div>
@@ -138,7 +141,7 @@ function OneHourRow({ r, px }: { r: RegimeRead; px: number | null }) {
         <div className={cn("text-[12.5px] font-medium", t.text)}>{STATE_COPY[r.state].title}</div>
       </div>
       <div className="text-right ds-num text-[11.5px] text-txt-secondary leading-[1.4]">
-        <div><span className={t.text}>{band(r)}</span> expected</div>
+        <div title={bandTip(r, "1h")}><span className={t.text}>{mid(r)}</span> expected</div>
         <div>{fmtPrice(r.rangeLo)} – {fmtPrice(r.rangeHi)}</div>
       </div>
     </div>
