@@ -127,10 +127,19 @@ export function stateFor(pct: number): RegimeState {
 }
 
 export const STATE_COPY: Record<RegimeState, { title: string; line: string }> = {
-  compressed: { title: "Compressed", line: "Tight for this coin. Ranges this quiet usually get taken out, but the move tends to be small." },
+  compressed: { title: "Breakout likely", line: "Range is compressed for this coin. Edges usually get taken out, and breaks run further than usual for the range's size." },
   normal: { title: "Normal", line: "Usual conditions for this coin." },
   expanded: { title: "Expanded", line: "Wide for this coin. The next range is usually narrower, but moves stay large." },
 };
+
+/**
+ * 4h only: P(price runs ≥ ½ the range's width past an edge in the next 4h), by state.
+ * Live 21 Nov–2 Dec, same in both halves: compressed 49/49%, normal 30/42%,
+ * expanded 27/25%; all reads 37%. Range-relative, so it's what a breakout
+ * trader sizes targets/stops on — in % of price the moves stay small.
+ */
+export const RUN_HALF_4H: Record<RegimeState, number> = { compressed: 0.49, normal: 0.36, expanded: 0.26 };
+export const RUN_HALF_4H_BASE = 0.37;
 
 /**
  * Time-of-day factor on the 4h band, by the UTC hour the window starts.
