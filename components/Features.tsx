@@ -15,9 +15,9 @@ const FEATURES: Feature[] = [
     title: "Know the range before you trade it.",
     body: "Mako reads volatility on any Hyperliquid perp, tells you how far price is likely to travel in the next 4 hours, and flags quiet ranges, where breakouts have run further than usual.",
     img: "/f-regime.webp",
-    w: 348,
+    w: 342,
     h: 389,
-    alt: "Mako range card reading Breakout likely: about 2.4% expected range over the next 4 hours against a usual 2.6%, with breaks running at least half a range 49% of the time against a usual 37%",
+    alt: "Mako range card on a volatile coin reading Expanded: about 12.4% expected range over the next 4 hours against a usual 13.1%, with volatility in the 82nd percentile",
   },
   {
     title: "Read the flow, not just the price.",
@@ -38,7 +38,7 @@ const FEATURES: Feature[] = [
     wide: true,
   },
   {
-    title: "The numbers behind the move.",
+    title: "Know who's behind the move.",
     body: "A move is only as strong as the positions behind it. See who's crowded, who's underwater, what volatility is pricing in, and where the big levels sit.",
     img: "/f-analytics.webp",
     w: 1120,
