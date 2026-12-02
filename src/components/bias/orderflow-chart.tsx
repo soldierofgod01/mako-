@@ -1448,7 +1448,16 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       case "bubbles": return `≥ ${fmtUsd(settings.bubbles.min || of.whaleMin).replace("+", "")}`;
       case "liqs": return `${nearLiqs} within ±${settings.liqs.range}%`;
       case "delta": return deltaAt != null ? fmtUsd(deltaAt) : "—";
-      case "cvd": return of.chart?.deltaSource === "live" ? "since tab opened" : "";
+      case "cvd": {
+        // Value at the hovered bar (or the latest), read back from whichever CVD series is drawn.
+        const ser = (settings.cvd.plot === "candles" ? cvdCandleRef.current : cvdRef.current) as ISeriesApi<SeriesType> | null;
+        const data = (ser?.data() ?? []) as { time: Time; value?: number; close?: number }[];
+        let pt = data[data.length - 1];
+        if (atT != null) { const want = ts(atT); for (let k = data.length - 1; k >= 0; k--) if ((data[k].time as number) <= want) { pt = data[k]; break; } }
+        const v = pt?.value ?? pt?.close;
+        const note = of.chart?.deltaSource === "live" ? " · since tab opened" : settings.cvd.reset === "daily" ? " · today" : settings.cvd.reset === "window" ? ` · last ${settings.cvd.window} bars` : "";
+        return v != null ? `${fmtUsd(v)}${note}` : note.replace(" · ", "");
+      }
       case "dvol": {
         if (!vol || vol.coverage === "none" || (coin !== "BTC" && coin !== "ETH")) return `n/a for ${coin} · BTC & ETH only`;
         const at = atT != null ? dvolAligned.find((x) => x.t === atT)?.v : undefined;
@@ -1513,9 +1522,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     settingsOpen: settingsFor === id,
     dot: SWATCH[id],
   });
-  const paneLegend = (id: IndicatorId, top: number | null | undefined) =>
+  const paneLegend = (id: IndicatorId, top: number | null | undefined, left = 6) =>
     drawn(id) && top != null ? (
-      <div className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-[#070709]/80 px-1.5" style={{ top: top + 4 }}>
+      <div style={{ top: top + 4, left }} className="absolute z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-[#070709]/80 px-1.5">
         <LegendRow {...rowProps(id)} />
       </div>
     ) : null;
@@ -1697,6 +1706,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         </div>
       )}
       {paneLegend("funding", paneTops.funding)}
+      {/* Bar statistics: to the right of its own row labels (52px). */}
+      {paneLegend("barstats", paneTops.stats, 58)}
       {lowerInds.length > 0 && paneTops.delta != null && (
         <div className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-[#070709]/80 px-1.5" style={{ top: paneTops.delta + 4 }}>
           {lowerInds.map((i) => (
