@@ -1204,6 +1204,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const p = profRef.current;
     if (p) {
       p.enabled = !!active && !on(indicators.footprint);
+      p.owner = active ? (useVp ? "vpvr" : "profile") : null;
       p.side = ps.side;
       p.display = ps.display;
       p.up = rgbOf(ps.up);
@@ -1584,6 +1585,13 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const usable = (k: string) => (studies.some((x) => x.uid === k) || (SETTING_FIELDS[k as IndicatorId] && rawIndicators[k as IndicatorId] !== "off")) ? k : null;
     let key: string | null = null;
     if (p.hoveredSeries) key = usable(owners.find(([sr]) => sr === p.hoveredSeries)?.[1] ?? "");
+    // Volume profile rows (a drawn layer, not a series), price pane only.
+    const prof = profRef.current;
+    if (!key && p.point && (p.paneIndex ?? 0) === 0 && prof?.owner) {
+      let w = 0;
+      try { w = chartRef.current?.paneSize(0).width ?? 0; } catch { /* ignore */ }
+      if (w && prof.hit(p.point.x, p.point.y, w)) key = usable(prof.owner);
+    }
     // Our own hit test: the line whose value at the clicked bar is within 6px of the cursor.
     if (!key && p.point) {
       let best = 7;

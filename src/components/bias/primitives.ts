@@ -160,8 +160,26 @@ export class ProfileLayer extends Layer {
   display: "split" | "total" | "delta" = "split";
   up = "31,184,128";
   down = "239,68,68";
+  /** Which indicator these rows belong to (for double-click → settings). */
+  owner: "vpvr" | "profile" | null = null;
   private view = new View("normal", (target) => this.drawProfile(target));
   paneViews() { return this.enabled ? [this.view] : []; }
+  /** Is (x, y) — pane pixels — on a drawn row? Rows thinner than 12px count as 12px wide. */
+  hit(x: number, y: number, paneWidth: number): boolean {
+    const s = this.series;
+    if (!this.enabled || !s || !this.bins.length) return false;
+    const delta = this.display === "delta";
+    let maxV = 1;
+    for (const b of this.bins) { const m = delta ? Math.abs(b.buy - b.sell) : b.vol; if (m > maxV) maxV = m; }
+    const maxW = paneWidth * this.widthFrac;
+    for (const b of this.bins) {
+      const ya = s.priceToCoordinate(b.hi), yb = s.priceToCoordinate(b.lo);
+      if (ya == null || yb == null || y < Math.min(ya, yb) - 1 || y > Math.max(ya, yb) + 1) continue;
+      const w = Math.max(12, (((delta ? Math.abs(b.buy - b.sell) : b.vol) / maxV) * maxW));
+      return this.side === "left" ? x <= 2 + w : x >= paneWidth - 2 - w;
+    }
+    return false;
+  }
 
   // Rows are split buy (left part, green) | sell (right part, red), anchored to the
   // right edge. Value area brighter, outside dimmer, POC row brightest.
