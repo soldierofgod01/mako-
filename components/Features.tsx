@@ -78,14 +78,33 @@ function useIsPhone() {
 }
 
 function CardBody({ f }: { f: Feature }) {
+  // Wide cards: the screenshot is centred, so line the copy up with the screenshot's left edge
+  // (its width depends on the card height, so measure it and follow resizes).
+  const box = useRef<HTMLDivElement>(null)
+  const copy = useRef<HTMLDivElement>(null)
+  const img = useRef<HTMLImageElement>(null)
+  useEffect(() => {
+    if (!f.wide) return
+    const b = box.current, c = copy.current, i = img.current
+    if (!b || !c || !i) return
+    const align = () => {
+      const pad = parseFloat(getComputedStyle(b).paddingLeft) || 0
+      c.style.marginLeft = `${Math.max(0, i.offsetLeft - pad)}px`
+    }
+    align()
+    const ro = new ResizeObserver(align)
+    ro.observe(b)
+    ro.observe(i)
+    return () => ro.disconnect()
+  }, [f.wide])
   return (
-    <div className={`fcard ${f.wide ? "fcard-wide" : "fcard-tall"}`}>
-      <div className="fcard-copy">
+    <div ref={box} className={`fcard ${f.wide ? "fcard-wide" : "fcard-tall"}`}>
+      <div ref={copy} className="fcard-copy">
         <h3 className="fcard-title">{f.title}</h3>
         <p className="fcard-body">{f.body}</p>
       </div>
       <figure className="fcard-shot">
-        <img src={f.img} alt={f.alt} width={f.w} height={f.h} loading="lazy" decoding="async" />
+        <img ref={img} src={f.img} alt={f.alt} width={f.w} height={f.h} loading="lazy" decoding="async" />
       </figure>
     </div>
   )
