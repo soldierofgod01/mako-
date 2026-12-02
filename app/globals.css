@@ -139,9 +139,9 @@ button, input { font: inherit; }
 .fcard-copy { max-width: 560px; }
 .fcard-title { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(28px, 3vw, 40px); line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; }
 .fcard-body { margin: 14px 0 0; font-size: 17px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
-.fcard-shot { margin: 0; min-height: 0; display: flex; align-items: flex-start; justify-content: flex-start; }
+.fcard-shot { margin: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .fcard-wide .fcard-shot img { width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: 12px; }
-.fcard-tall .fcard-shot { align-items: center; justify-content: flex-end; }
+.fcard-tall .fcard-shot { align-items: center; justify-content: center; }
 .fcard-tall .fcard-shot img { max-width: 100%; max-height: 100%; height: auto; border-radius: 16px; box-shadow: 0 30px 60px -24px rgba(11, 18, 32, 0.45); }
 /* phones: plain stacked list */
 .features-list { display: grid; gap: 20px; padding: 24px 14px 24px; }
