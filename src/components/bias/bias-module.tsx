@@ -813,9 +813,10 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
   const oi = bias.signals.find((s) => s.id === "oi");
   // Green/red glow follows who is aggressing (net taker volume), stronger past 20% net.
   const head = flowHeadline(ratio, of.mtf, active);
-  // Glow only when the headline is one-sided; stronger past 20% net.
+  // Green/red when one-sided (stronger past 20% net); low grey for mixed or balanced.
   const glow =
-    ratio == null || head.side === 0 ? undefined
+    ratio == null ? undefined
+      : head.side === 0 ? "radial-gradient(120% 70% at 85% -10%, rgba(150,150,160,0.07), transparent 65%)"
       : `radial-gradient(120% 70% at 85% -10%, ${head.side > 0 ? "rgba(31,184,128," : "rgba(239,68,68,"}${Math.abs(ratio) >= 0.2 ? 0.16 : 0.08}), transparent 65%)`;
   return (
     <div className="ds-panel ds-panel-signature p-4 relative overflow-hidden">

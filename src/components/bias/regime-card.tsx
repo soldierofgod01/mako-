@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 
 const TONE: Record<RState, { text: string; glow: string | null }> = {
   compressed: { text: "text-txt-primary", glow: "rgba(255,255,255," },
-  normal: { text: "text-txt-secondary", glow: null },
+  normal: { text: "text-txt-secondary", glow: "rgba(150,150,160," },
   expanded: { text: "text-[#A9C7EC]", glow: "rgba(169,199,236," },
 };
 
@@ -60,7 +60,8 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
   }
   const t = TONE[r.state];
   const copy = STATE_COPY[r.state];
-  const glow = t.glow ? `radial-gradient(120% 70% at 85% -10%, ${t.glow}0.12), transparent 65%)` : undefined;
+  // Normal gets a low grey glow so the card never looks unlit.
+  const glow = t.glow ? `radial-gradient(120% 70% at 85% -10%, ${t.glow}${r.state === "normal" ? 0.07 : 0.12}), transparent 65%)` : undefined;
   const broke = brokeLine(r, livePx, "4h");
 
   return (
