@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 // ════════════════════════════════════════════════════════════════
 
 const ROW_H = 20;
+/** Mid price + spread line, then the imbalance bar. */
+const MID_H = 52;
 
 type Unit = "coin" | "usd";
 
@@ -41,7 +43,13 @@ function fmtSz(v: number, unit: Unit) {
   return v.toFixed(4);
 }
 
-export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin: string; whaleMin: number }) {
+export function OrderBookPanel({ feed, coin, whaleMin, controls, collapsed = false }: {
+  feed: LiveFeed; coin: string; whaleMin: number;
+  /** Dock buttons (collapse / close) shown at the end of the header. */
+  controls?: React.ReactNode;
+  /** Header only. */
+  collapsed?: boolean;
+}) {
   const [tab, setTab] = useState<"book" | "trades">("book");
   const [unit, setUnit] = useState<Unit>("coin");
   useEffect(() => {
@@ -60,8 +68,8 @@ export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin:
   };
 
   return (
-    <section className="ds-card-panel flex-1 flex flex-col overflow-hidden min-h-0">
-      <div className="h-9 shrink-0 flex items-center gap-1 px-2 border-b border-border">
+    <section className={cn("ds-card-panel flex flex-col overflow-hidden min-h-0", collapsed ? "shrink-0" : "flex-1")}>
+      <div className={cn("h-9 shrink-0 flex items-center gap-1 pl-2 pr-1.5", !collapsed && "border-b border-border")}>
         <TabBtn active={tab === "book"} onClick={() => pickTab("book")}>Order book</TabBtn>
         <TabBtn active={tab === "trades"} onClick={() => pickTab("trades")}>Trades</TabBtn>
         <div className="ml-auto min-w-0 flex items-center rounded-full bg-void border border-border p-0.5">
@@ -78,8 +86,9 @@ export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin:
             </button>
           ))}
         </div>
+        {controls && <div className="flex items-center shrink-0">{controls}</div>}
       </div>
-      {tab === "book" ? <Book feed={feed} coin={coin} unit={unit} /> : <Tape feed={feed} coin={coin} unit={unit} whaleMin={whaleMin} />}
+      {collapsed ? null : tab === "book" ? <Book feed={feed} coin={coin} unit={unit} /> : <Tape feed={feed} coin={coin} unit={unit} whaleMin={whaleMin} />}
     </section>
   );
 }
@@ -118,7 +127,7 @@ function useRowsPerSide(reserve: number) {
 function Book({ feed, coin, unit }: { feed: LiveFeed; coin: string; unit: Unit }) {
   useLive(feed);
   const book = feed.book;
-  const { ref, rows } = useRowsPerSide(ROW_H * 2 + 8); // header + spread row
+  const { ref, rows } = useRowsPerSide(ROW_H + 4 + MID_H + 4); // header + mid/imbalance block
   const prevRef = useRef<{ coin: string; sizes: Map<number, number> }>({ coin: "", sizes: new Map() });
 
   const view = useMemo(() => {
@@ -136,7 +145,12 @@ function Book({ feed, coin, unit }: { feed: LiveFeed; coin: string; unit: Unit }
     const bidCum = cumulative(bids);
     const max = Math.max(askCum[askCum.length - 1] ?? 0, bidCum[bidCum.length - 1] ?? 0, 1e-12);
     const spread = book.asks[0].px - book.bids[0].px;
-    return { mid, asks, bids, askCum, bidCum, max, spread, dec: priceDecimals(mid, book.sigFigs), val };
+    // Imbalance over every level the feed holds (not just the rows on screen), in USD,
+    // so it doesn't change when the panel is resized.
+    const notional = (side: LiveLevel[]) => side.reduce((a, l) => a + l.px * l.sz, 0);
+    const bidUsd = notional(book.bids), askUsd = notional(book.asks);
+    const bidShare = bidUsd + askUsd > 0 ? bidUsd / (bidUsd + askUsd) : 0.5;
+    return { mid, asks, bids, askCum, bidCum, max, spread, dec: priceDecimals(mid, book.sigFigs), val, bidShare, depthLevels: Math.min(book.bids.length, book.asks.length) };
   }, [book, rows, unit]);
 
   // Which levels changed size since the previous push → flash them.
@@ -174,17 +188,40 @@ function Book({ feed, coin, unit }: { feed: LiveFeed; coin: string; unit: Unit }
           {view.asks.map((l, i) => ({ l, cum: view.askCum[i] })).reverse().map(({ l, cum }) => (
             <Row key={`a${l.px}`} side="ask" l={l} cum={cum} max={view.max} dec={view.dec} unit={unit} val={view.val(l)} flash={changed.has(l.px)} />
           ))}
-          <div className="h-7 my-0.5 shrink-0 flex items-center justify-between px-3 bg-white/[0.025] border-y border-border">
-            <span className="ds-num text-[13px] font-semibold text-txt-primary">{fmtPx(view.mid, view.dec + 1)}</span>
-            <span className="ds-num text-[11px] text-txt-muted">
-              Spread {fmtPx(view.spread, view.dec)} · {((view.spread / view.mid) * 100).toFixed(3)}%
-            </span>
+          <div className="my-0.5 shrink-0 flex flex-col justify-center gap-1.5 px-3 bg-white/[0.025] border-y border-border" style={{ height: MID_H }}>
+            <div className="flex items-center justify-between">
+              <span className="ds-num text-[13px] font-semibold text-txt-primary">{fmtPx(view.mid, view.dec + 1)}</span>
+              <span className="ds-num text-[11px] text-txt-muted">
+                Spread {fmtPx(view.spread, view.dec)} · {((view.spread / view.mid) * 100).toFixed(3)}%
+              </span>
+            </div>
+            <Imbalance bidShare={view.bidShare} levels={view.depthLevels} />
           </div>
           {view.bids.map((l, i) => (
             <Row key={`b${l.px}`} side="bid" l={l} cum={view.bidCum[i]} max={view.max} dec={view.dec} unit={unit} val={view.val(l)} flash={changed.has(l.px)} />
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Bid vs ask resting size near the price: a split bar plus the two shares. */
+function Imbalance({ bidShare, levels }: { bidShare: number; levels: number }) {
+  const bid = Math.round(bidShare * 100);
+  const ask = 100 - bid;
+  const lean = bid >= 60 ? "text-positive" : ask >= 60 ? "text-negative" : "text-txt-secondary";
+  return (
+    <div title={`Resting size on each side across the top ${levels} levels of the book (USD). Spoofed or pulled orders can swing it fast.`}>
+      <div className="flex h-[3px] rounded-full overflow-hidden bg-elevated">
+        <div className="bg-positive/80 transition-[width] duration-300 ease-out" style={{ width: `${bid}%` }} />
+        <div className="flex-1 bg-negative/80" />
+      </div>
+      <div className="mt-1 flex items-center justify-between ds-num text-[11px]">
+        <span className={cn(bid >= 60 ? lean : "text-txt-muted")}>Bids {bid}%</span>
+        <span className="text-txt-muted">Imbalance</span>
+        <span className={cn(ask >= 60 ? lean : "text-txt-muted")}>Asks {ask}%</span>
+      </div>
     </div>
   );
 }

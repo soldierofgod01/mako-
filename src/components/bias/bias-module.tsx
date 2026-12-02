@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Plus, Search } from "lucide-react";
-import { ArrowCounterClockwise, CaretDown, CaretRight, ChartBar, Info, ListDashes, SidebarSimple } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CaretDown, CaretRight, ChartBar, Info, ListDashes, SidebarSimple, X } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { useOrderflow, CHART_INTERVALS, INTERVAL_LABEL, horizonForInterval, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
 import { CHART_TYPES, DEFAULT_INDICATORS, INDICATORS, OrderflowChart, PARKED_INDICATORS, type ChartType, type IndicatorId, type Indicators, type ScaleMode, type ViewCmd } from "./orderflow-chart";
@@ -62,6 +62,7 @@ export function BiasModule() {
   const [indicators, setIndicatorsState] = useState<Indicators>(DEFAULT_INDICATORS);
   const [panelOpen, setPanelOpen] = useState(true);
   const [bookOpen, setBookOpen] = useState(true);
+  const [biasCollapsed, setBiasCollapsedState] = useState(false);
   const [chartType, setChartTypeState] = useState<ChartType>("candles");
   const [scaleMode, setScaleModeState] = useState<ScaleMode>("normal");
   const [viewCmd, setViewCmd] = useState<ViewCmd>({ n: 0, kind: "fit" });
@@ -91,6 +92,7 @@ export function BiasModule() {
       }
       if (localStorage.getItem("mako:terminal:panel") === "0") setPanelOpen(false);
       if (localStorage.getItem("mako:terminal:book") === "0") setBookOpen(false);
+      if (localStorage.getItem("mako:terminal:bias-collapsed") === "1") setBiasCollapsedState(true);
       // A shared chart link has done its job; drop it from the address bar.
       if (shared || new URLSearchParams(window.location.search).has("chart")) window.history.replaceState(null, "", window.location.pathname);
     } catch { /* ignore */ }
@@ -131,6 +133,10 @@ export function BiasModule() {
       try { localStorage.setItem("mako:terminal:panel", v ? "0" : "1"); } catch { /* ignore */ }
       return !v;
     });
+  const setBiasCollapsed = (v: boolean) => {
+    setBiasCollapsedState(v);
+    try { localStorage.setItem("mako:terminal:bias-collapsed", v ? "1" : "0"); } catch { /* ignore */ }
+  };
   const toggleBook = () =>
     setBookOpen((v) => {
       try { localStorage.setItem("mako:terminal:book", v ? "0" : "1"); } catch { /* ignore */ }
@@ -144,51 +150,171 @@ export function BiasModule() {
 
   return (
     <div className="flex-1 flex flex-col gap-2 overflow-hidden">
-      <MarketBar coin={biasCoin} onPick={setBiasCoin} of={of} vol={vol} panelOpen={panelOpen} onTogglePanel={togglePanel} bookOpen={bookOpen} onToggleBook={toggleBook} />
+      <TopBar
+        coin={biasCoin} onPick={setBiasCoin} of={of} vol={vol}
+        biasOpen={panelOpen} onToggleBias={togglePanel} bookOpen={bookOpen} onToggleBook={toggleBook}
+        tools={
+          <ChartTools
+            interval={interval} onInterval={setInterval_} indicators={indicators} setIndicators={setIndicators} coin={biasCoin}
+            studies={studies} setStudies={setStudies} settings={settings}
+            chartType={chartType} onChartType={setChartType} scaleMode={scaleMode} onScaleMode={setScaleMode} onView={fireView}
+            snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen && !biasCollapsed} setSnapWide={setSnapWide}
+          />
+        }
+      />
       <div className="flex-1 flex gap-2 min-h-0">
-        <div className="flex-1 min-w-0 flex flex-col gap-2">
-          <div className="flex-1 min-h-0 flex gap-2">
-            <section className="flex-1 min-w-0 ds-card-panel overflow-hidden flex flex-col">
-              <ChartToolbar
-                interval={interval} onInterval={setInterval_} indicators={indicators} setIndicators={setIndicators} coin={biasCoin}
-                studies={studies} setStudies={setStudies} settings={settings}
-                chartType={chartType} onChartType={setChartType} scaleMode={scaleMode} onScaleMode={setScaleMode} onView={fireView}
-                snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide}
-              />
-              <div className="flex-1 min-h-0 relative">
-                <OrderflowChart
-                  of={of} coin={biasCoin} interval={interval} indicators={indicators} setIndicators={setIndicators}
-                  liqLevels={liqLevels} vol={vol} chartType={chartType} scaleMode={scaleMode} viewCmd={viewCmd} onNeedOlder={of.loadOlder}
-                  settings={settings} setSettings={setSettings} studies={studies} setStudies={setStudies} snapRef={snapRef}
-                />
-              </div>
-            </section>
-            {bookOpen && (
-              <div className="hidden lg:flex w-[248px] xl:w-[272px] shrink-0 flex-col min-h-0">
-                <OrderBookPanel feed={of.live} coin={biasCoin} whaleMin={of.whaleMin} />
-              </div>
-            )}
+        <section className="flex-1 min-w-0 ds-card-panel overflow-hidden flex flex-col">
+          <div className="flex-1 min-h-0 relative">
+            <OrderflowChart
+              of={of} coin={biasCoin} interval={interval} indicators={indicators} setIndicators={setIndicators}
+              liqLevels={liqLevels} vol={vol} chartType={chartType} scaleMode={scaleMode} viewCmd={viewCmd} onNeedOlder={of.loadOlder}
+              settings={settings} setSettings={setSettings} studies={studies} setStudies={setStudies} snapRef={snapRef}
+            />
           </div>
-        </div>
-        {panelOpen && (
-          <aside className={cn("terminal-side w-[320px] xl:w-[340px] shrink-0 overflow-y-auto rounded-xl", snapWide && "hidden")}>
+        </section>
+        <TerminalDock
+          hidden={snapWide}
+          biasOpen={panelOpen} bookOpen={bookOpen} onCloseBias={togglePanel} onCloseBook={toggleBook}
+          biasCollapsed={biasCollapsed} setBiasCollapsed={setBiasCollapsed}
+          bias={
             <div ref={biasRef} className="flex flex-col gap-2">
               <RegimeCard regime={regime} livePx={of.lastPx ?? null} />
               <BiasCard bias={of.bias} of={of} active={horizonForInterval(interval)} />
               <EvidenceList bias={of.bias} />
             </div>
-          </aside>
-        )}
+          }
+          book={(controls, collapsed) => <OrderBookPanel feed={of.live} coin={biasCoin} whaleMin={of.whaleMin} controls={controls} collapsed={collapsed} />}
+        />
       </div>
     </div>
   );
 }
 
-// ─── Market bar ─────────────────────────────────────────────────
+// ─── Right dock: Bias and Book stacked in one column (OpenMarket-style) ──
+// One column instead of two gives the chart ~280px more width. Each panel
+// collapses to its header or closes (reopen from the top bar); the gap between
+// two open panels drags to resize. All of it is remembered in the browser.
 
-function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, onToggleBook }: {
+const DOCK_SPLIT_KEY = "mako:terminal:dock-split";
+const DOCK_BOOK_COLLAPSED_KEY = "mako:terminal:book-collapsed";
+
+function TerminalDock({ hidden, biasOpen, bookOpen, onCloseBias, onCloseBook, biasCollapsed, setBiasCollapsed, bias, book }: {
+  hidden: boolean;
+  biasOpen: boolean; bookOpen: boolean; onCloseBias: () => void; onCloseBook: () => void;
+  biasCollapsed: boolean; setBiasCollapsed: (v: boolean) => void;
+  bias: React.ReactNode;
+  book: (controls: React.ReactNode, collapsed: boolean) => React.ReactNode;
+}) {
+  const [bookCollapsed, setBookCollapsedState] = useState(false);
+  const [split, setSplit] = useState(0.56); // Bias share of the height when both are expanded
+  const [dragging, setDragging] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(DOCK_BOOK_COLLAPSED_KEY) === "1") setBookCollapsedState(true);
+      const s = Number(localStorage.getItem(DOCK_SPLIT_KEY));
+      if (s >= 0.2 && s <= 0.8) setSplit(s);
+    } catch { /* ignore */ }
+  }, []);
+  const setBookCollapsed = (v: boolean) => {
+    setBookCollapsedState(v);
+    try { localStorage.setItem(DOCK_BOOK_COLLAPSED_KEY, v ? "1" : "0"); } catch { /* ignore */ }
+  };
+
+  if (!biasOpen && !bookOpen) return null;
+  const bothExpanded = biasOpen && bookOpen && !biasCollapsed && !bookCollapsed;
+
+  const startDrag = (e: React.PointerEvent) => {
+    const box = ref.current?.getBoundingClientRect();
+    if (!box) return;
+    e.preventDefault();
+    setDragging(true);
+    let last = split;
+    const move = (ev: PointerEvent) => {
+      last = Math.min(0.8, Math.max(0.2, (ev.clientY - box.top) / box.height));
+      setSplit(last);
+    };
+    const up = () => {
+      setDragging(false);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      try { localStorage.setItem(DOCK_SPLIT_KEY, last.toFixed(3)); } catch { /* ignore */ }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  // Flex sizing: a collapsed panel is just its header; an expanded one takes its share.
+  const biasFlex = biasCollapsed ? "0 0 auto" : bothExpanded ? `${split} 1 0px` : "1 1 0px";
+  const bookFlex = bookCollapsed ? "0 0 auto" : bothExpanded ? `${1 - split} 1 0px` : "1 1 0px";
+  // Below lg the book has no room; a dock holding only the book hides with it.
+  const onlyBook = !biasOpen && bookOpen;
+
+  return (
+    <div
+      ref={ref}
+      className={cn(
+        "terminal-side w-[320px] xl:w-[340px] shrink-0 min-h-0 flex-col",
+        onlyBook ? "hidden lg:flex" : "flex",
+        hidden && "!hidden",
+        dragging && "select-none cursor-row-resize"
+      )}
+    >
+      {biasOpen && (
+        <div className="min-h-0 flex flex-col" style={{ flex: biasFlex, minHeight: biasCollapsed ? undefined : 160 }}>
+          <div className="ds-card-panel h-9 shrink-0 flex items-center gap-1 pl-3 pr-1.5 mb-2">
+            <button onClick={() => setBiasCollapsed(!biasCollapsed)} className="flex-1 min-w-0 h-full flex items-center gap-1.5 text-left">
+              <CaretDown size={12} className={cn("text-txt-muted transition-transform", biasCollapsed && "-rotate-90")} />
+              <span className="text-[12.5px] font-semibold text-txt-primary">Bias</span>
+            </button>
+            <PanelBtn onClick={onCloseBias} title="Close bias panel (reopen from the top bar)"><X size={14} /></PanelBtn>
+          </div>
+          {!biasCollapsed && <div className="flex-1 min-h-0 overflow-y-auto rounded-xl">{bias}</div>}
+        </div>
+      )}
+      {biasOpen && bookOpen && (
+        bothExpanded ? (
+          <div
+            onPointerDown={startDrag}
+            onDoubleClick={() => { setSplit(0.56); try { localStorage.removeItem(DOCK_SPLIT_KEY); } catch { /* ignore */ } }}
+            title="Drag to resize · double-click to reset"
+            className="hidden lg:flex h-2 shrink-0 cursor-row-resize items-center justify-center group"
+          >
+            <span className={cn("h-[3px] w-10 rounded-full transition-colors", dragging ? "bg-txt-muted" : "bg-transparent group-hover:bg-border-strong")} />
+          </div>
+        ) : <div className="hidden lg:block h-2 shrink-0" />
+      )}
+      {bookOpen && (
+        <div className="hidden lg:flex min-h-0 flex-col" style={{ flex: bookFlex, minHeight: bookCollapsed ? undefined : 200 }}>
+          {book(
+            <>
+              <PanelBtn onClick={() => setBookCollapsed(!bookCollapsed)} title={bookCollapsed ? "Expand order book" : "Collapse order book"}>
+                <CaretDown size={12} className={cn("transition-transform", bookCollapsed && "-rotate-90")} />
+              </PanelBtn>
+              <PanelBtn onClick={onCloseBook} title="Close order book (reopen from the top bar)"><X size={14} /></PanelBtn>
+            </>,
+            bookCollapsed
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PanelBtn({ onClick, title, children }: { onClick: () => void; title: string; children: React.ReactNode }) {
+  return (
+    <button onClick={onClick} title={title} className="h-6 w-6 shrink-0 rounded-md flex items-center justify-center text-txt-muted hover:text-txt-primary hover:bg-white/[0.06] transition-colors">
+      {children}
+    </button>
+  );
+}
+
+// ─── Top bar: market stats + chart tools in one row ─────────────
+
+function TopBar({ coin, onPick, of, vol, biasOpen, onToggleBias, bookOpen, onToggleBook, tools }: {
   coin: string; onPick: (c: string) => void; of: OrderflowState; vol: VolState;
-  panelOpen: boolean; onTogglePanel: () => void; bookOpen: boolean; onToggleBook: () => void;
+  biasOpen: boolean; onToggleBias: () => void; bookOpen: boolean; onToggleBook: () => void;
+  tools: React.ReactNode;
 }) {
   const ctx = of.ctx;
   const countdown = useFundingCountdown();
@@ -198,58 +324,133 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
   // Shown per 8h, like the Screener's default (Hyperliquid pays hourly at 1/8 of this).
   const funding8h = ctx ? ctx.fundingHourly * 8 * 100 : null;
   const tone = chg >= 0 ? "text-positive" : "text-negative";
+  const stats: { key: string; node: React.ReactNode }[] = [
+    { key: "chg", node: <Stat label="24h change" value={ctx && chgAbs != null ? `${chgAbs >= 0 ? "+" : "−"}${Math.abs(chgAbs) >= 1 ? Math.abs(chgAbs).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : fmtPrice(Math.abs(chgAbs))}` : "—"} tone={ctx ? (chg >= 0 ? "pos" : "neg") : undefined} /> },
+    { key: "mark", node: <Stat label="Mark" value={ctx ? fmtPrice(ctx.markPx) : "—"} /> },
+    { key: "vol24", node: <Stat label="24h volume" value={ctx ? usd(ctx.volume24hUsd) : "—"} /> },
+    { key: "oi", node: <Stat label="Open interest" value={ctx ? usd(ctx.oiUsd) : "—"} /> },
+    {
+      key: "funding",
+      node: <Stat
+        label="Funding 8h / countdown"
+        value={funding8h == null ? "—" : `${funding8h >= 0 ? "+" : ""}${funding8h.toFixed(4)}%  ${countdown}`}
+        tone={funding8h == null ? undefined : funding8h > 0.03 ? "neg" : funding8h < -0.01 ? "pos" : undefined}
+      />,
+    },
+    ...(hasVol(vol) ? [{ key: "vol", node: <VolStat vol={vol} /> }] : []),
+  ];
   return (
-    <div className="h-16 shrink-0 ds-card-panel flex items-center gap-6 pl-2 pr-3">
-      <div className="flex items-center gap-2">
-        <CoinPicker coin={coin} onPick={onPick} />
-      </div>
-      <div className="flex flex-col leading-[1.15] min-w-[112px]">
-        <span className="ds-num text-[20px] font-semibold text-txt-primary">{fmtPrice(px)}</span>
+    <div className="h-14 shrink-0 ds-card-panel flex items-center gap-3 pl-2 pr-2">
+      <CoinPicker coin={coin} onPick={onPick} />
+      <div className="flex flex-col leading-[1.15] min-w-[104px] shrink-0">
+        <span className="ds-num text-[19px] font-semibold text-txt-primary">{fmtPrice(px)}</span>
         <span className={cn("ds-num text-[12.5px]", ctx ? tone : "text-txt-muted")}>
           {ctx ? `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%` : "—"}
         </span>
       </div>
       <Sep />
-      <Stat wide label="24h change" value={ctx && chgAbs != null ? `${chgAbs >= 0 ? "+" : "−"}${Math.abs(chgAbs) >= 1 ? Math.abs(chgAbs).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : fmtPrice(Math.abs(chgAbs))}` : "—"} tone={ctx ? (chg >= 0 ? "pos" : "neg") : undefined} />
-      <Stat label="Mark" value={ctx ? fmtPrice(ctx.markPx) : "—"} />
-      <Stat label="24h volume" value={ctx ? usd(ctx.volume24hUsd) : "—"} />
-      <Stat label="Open interest" value={ctx ? usd(ctx.oiUsd) : "—"} />
-      <Stat
-        label="Funding 8h / countdown"
-        value={funding8h == null ? "—" : `${funding8h >= 0 ? "+" : ""}${funding8h.toFixed(4)}%  ${countdown}`}
-        tone={funding8h == null ? undefined : funding8h > 0.03 ? "neg" : funding8h < -0.01 ? "pos" : undefined}
-      />
-      <VolStat vol={vol} />
-      <div className="ml-auto flex items-center gap-2">
+      <StatsOverflow items={stats} />
+      <Sep />
+      {tools}
+      <Sep />
+      <div className="flex items-center gap-1 shrink-0">
         {/* The book only shows from lg up, so its toggle does too. */}
-        <button
-          onClick={onToggleBook}
-          title={bookOpen ? "Hide order book" : "Show order book"}
-          className={cn(
-            "hidden lg:flex h-8 px-3 rounded-full text-[12.5px] font-medium whitespace-nowrap items-center gap-1.5 transition-colors",
-            bookOpen ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
-          )}
-        >
+        <DockToggle on={bookOpen} onClick={onToggleBook} label="Book" title={bookOpen ? "Hide order book" : "Show order book"} className="hidden lg:flex">
           <ListDashes size={15} />
-          Book
-        </button>
-        <button
-          onClick={onTogglePanel}
-          title={panelOpen ? "Hide bias panel" : "Show bias panel"}
-          className={cn(
-            "h-8 px-3 rounded-full text-[12.5px] font-medium whitespace-nowrap flex items-center gap-1.5 transition-colors",
-            panelOpen ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
-          )}
-        >
+        </DockToggle>
+        <DockToggle on={biasOpen} onClick={onToggleBias} label="Bias" title={biasOpen ? "Hide bias panel" : "Show bias panel"} className="flex">
           <SidebarSimple size={15} mirrored />
-          Bias
-        </button>
+        </DockToggle>
       </div>
     </div>
   );
 }
 
+function DockToggle({ on, onClick, label, title, className, children }: {
+  on: boolean; onClick: () => void; label: string; title: string; className: string; children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      title={title}
+      className={cn(
+        "h-8 px-2.5 xl:px-3 rounded-full text-[12.5px] font-medium whitespace-nowrap items-center gap-1.5 transition-colors",
+        className,
+        on ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
+      )}
+    >
+      {children}
+      <span className="hidden xl:inline">{label}</span>
+    </button>
+  );
+}
+
+/**
+ * Stats in a row; whatever doesn't fit folds into a "More" menu (OpenMarket's
+ * "Market stats" pattern), so the bar never wraps or squashes on laptops.
+ * A hidden copy measures every stat's real width.
+ */
+function StatsOverflow({ items }: { items: { key: string; node: React.ReactNode }[] }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(items.length);
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current, measure = measureRef.current;
+    if (!wrap || !measure) return;
+    const GAP = 20, MORE = 84;
+    const calc = () => {
+      const avail = wrap.clientWidth;
+      const widths = Array.from(measure.children).map((c) => (c as HTMLElement).offsetWidth);
+      const total = widths.reduce((a, w, i) => a + w + (i ? GAP : 0), 0);
+      if (total <= avail) { setFit(widths.length); return; }
+      let used = 0, n = 0;
+      for (let i = 0; i < widths.length; i++) {
+        const next = used + (i ? GAP : 0) + widths[i];
+        if (next + GAP + MORE > avail) break;
+        used = next; n = i + 1;
+      }
+      setFit(n);
+    };
+    calc();
+    const ro = new ResizeObserver(calc);
+    ro.observe(wrap);
+    ro.observe(measure);
+    return () => ro.disconnect();
+  }, [items.length]);
+  const shown = items.slice(0, fit);
+  const rest = items.slice(fit);
+  return (
+    <div ref={wrapRef} className="relative flex-1 min-w-0 flex items-center gap-5">
+      {/* Zero-size clip box so the measuring copy never adds scroll width. */}
+      <div aria-hidden className="absolute left-0 top-0 w-0 h-0 overflow-hidden invisible pointer-events-none">
+        <div ref={measureRef} className="w-max flex items-center gap-5">
+          {items.map((s) => <div key={s.key} className="shrink-0">{s.node}</div>)}
+        </div>
+      </div>
+      {shown.map((s) => <div key={s.key} className="shrink-0">{s.node}</div>)}
+      {rest.length > 0 && (
+        <Dropdown
+          title="More market stats"
+          trigger={(open) => (
+            <span className={cn("h-8 px-3 rounded-full text-[12.5px] font-medium whitespace-nowrap flex items-center gap-1 transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-elevated")}>
+              {shown.length === 0 ? "Stats" : "More"}
+              <CaretDown size={12} />
+            </span>
+          )}
+        >
+          {() => (
+            <div className="p-3 grid grid-cols-2 gap-x-6 gap-y-3 w-max max-w-[420px]">
+              {rest.map((s) => <div key={s.key}>{s.node}</div>)}
+            </div>
+          )}
+        </Dropdown>
+      )}
+    </div>
+  );
+}
+
 /** Implied vs realised vol at a glance; click for the full read in Analytics. */
+const hasVol = (vol: VolState) => (vol.dvolNow ?? vol.surface?.atm30 ?? null) != null || (vol.rv?.d30 ?? null) != null;
 function VolStat({ vol }: { vol: VolState }) {
   const setActiveModule = useAppStore((s) => s.setActiveModule);
   const iv = vol.dvolNow ?? vol.surface?.atm30 ?? null;
@@ -260,7 +461,7 @@ function VolStat({ vol }: { vol: VolState }) {
     <button
       onClick={() => setActiveModule("analytics")}
       title="Implied vol (options) vs 30-day realised vol, and the daily move options price in. Full read in Analytics."
-      className="hidden xl:flex flex-col leading-[1.2] shrink-0 text-left rounded-md px-1.5 -mx-1.5 hover:bg-elevated"
+      className="flex flex-col leading-[1.2] shrink-0 text-left rounded-md px-1.5 -mx-1.5 hover:bg-elevated"
     >
       <span className="text-[11.5px] text-txt-muted whitespace-nowrap">Vol · IV / RV</span>
       <span className="ds-num text-[14.5px] font-medium text-txt-primary mt-0.5 whitespace-nowrap">
@@ -273,9 +474,9 @@ function VolStat({ vol }: { vol: VolState }) {
 
 const Sep = () => <span className="w-px h-7 bg-border shrink-0" />;
 
-function Stat({ label, value, tone, wide }: { label: string; value: string; tone?: "pos" | "neg"; wide?: boolean }) {
+function Stat({ label, value, tone }: { label: string; value: string; tone?: "pos" | "neg" }) {
   return (
-    <div className={cn("hidden flex-col leading-[1.2] shrink-0", wide ? "xl:flex" : "lg:flex")}>
+    <div className="flex flex-col leading-[1.2] shrink-0">
       <span className="text-[11.5px] text-txt-muted whitespace-nowrap">{label}</span>
       <span className={cn("ds-num text-[14.5px] font-medium whitespace-pre mt-0.5", tone === "pos" ? "text-positive" : tone === "neg" ? "text-negative" : "text-txt-primary")}>{value}</span>
     </div>
@@ -284,13 +485,14 @@ function Stat({ label, value, tone, wide }: { label: string; value: string; tone
 
 /** Timeframes shown as pills; the rest live in the ▾ menu (TradingView-style favourites). */
 const PINNED_INTERVALS: ChartInterval[] = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"];
+const COMPACT_INTERVALS: ChartInterval[] = ["1m", "5m", "15m", "1h", "4h"];
 const INTERVAL_GROUPS: { label: string; items: ChartInterval[] }[] = [
   { label: "Minutes", items: ["1m", "3m", "5m", "15m", "30m"] },
   { label: "Hours", items: ["1h", "2h", "4h", "8h", "12h"] },
   { label: "Days", items: ["1d", "3d", "1w", "1M"] },
 ];
 
-function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies, setStudies, settings, coin, chartType, onChartType, scaleMode, onScaleMode, onView, snapRef, biasRef, panelOpen, setSnapWide }: {
+function ChartTools({ interval, onInterval, indicators, setIndicators, studies, setStudies, settings, coin, chartType, onChartType, scaleMode, onScaleMode, onView, snapRef, biasRef, panelOpen, setSnapWide }: {
   panelOpen: boolean;
   setSnapWide: (v: boolean) => void;
   snapRef: React.MutableRefObject<Pick<SnapApi, "chart" | "shot" | "prepare"> | null>;
@@ -304,14 +506,16 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
 }) {
   const shown = PINNED_INTERVALS.includes(interval) ? PINNED_INTERVALS : [...PINNED_INTERVALS, interval];
   return (
-    <div className="h-10 shrink-0 flex items-center gap-2 px-2 border-b border-border">
+    <div className="shrink-0 flex items-center gap-1.5">
       <div className="flex items-center gap-0.5">
         {shown.map((i) => (
           <button
             key={i}
             onClick={() => onInterval(i)}
             className={cn(
-              "h-8 px-2.5 rounded-full text-[12.5px] font-medium ds-num whitespace-nowrap transition-colors",
+              "h-8 px-2 2xl:px-2.5 rounded-full text-[12.5px] font-medium ds-num whitespace-nowrap transition-colors",
+              // Below 1536px only the core five stay pinned (plus the active one); the rest are in the ▾ menu.
+              !COMPACT_INTERVALS.includes(i) && interval !== i && "hidden 2xl:inline-flex items-center",
               interval === i ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary"
             )}
           >
@@ -376,8 +580,9 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
       <span className="w-px h-5 bg-border" />
       <IndicatorsMenu indicators={indicators} setIndicators={setIndicators} studies={studies} setStudies={setStudies} settings={settings} interval={interval} coin={coin} />
 
-      {/* Price scale — right side, like TradingView's bottom-right controls */}
-      <div className="ml-auto flex items-center gap-0.5">
+      {/* Price scale */}
+      <span className="w-px h-5 bg-border" />
+      <div className="flex items-center gap-0.5">
         <ScaleBtn on={scaleMode === "pct"} onClick={() => onScaleMode(scaleMode === "pct" ? "normal" : "pct")} title="Percentage scale">%</ScaleBtn>
         <ScaleBtn on={scaleMode === "log"} onClick={() => onScaleMode(scaleMode === "log" ? "normal" : "log")} title="Logarithmic scale">log</ScaleBtn>
         <ScaleBtn on={false} onClick={() => onView("fit")} title="Auto-fit the price axis">auto</ScaleBtn>
@@ -388,7 +593,6 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
         >
           <ArrowCounterClockwise size={18} />
         </button>
-        <span className="w-px h-5 bg-border mx-1" />
         <ShareButton snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide} coin={coin} interval={interval} label={INTERVAL_LABEL[interval] ?? interval} />
       </div>
     </div>
@@ -401,7 +605,7 @@ function ScaleBtn({ on, onClick, title, children }: { on: boolean; onClick: () =
     <button
       onClick={onClick}
       title={title}
-      className={cn("h-8 px-2.5 rounded-lg text-[12.5px] font-medium ds-num transition-colors", on ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
+      className={cn("h-8 px-2 rounded-lg text-[12.5px] font-medium ds-num transition-colors", on ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
     >
       {children}
     </button>
