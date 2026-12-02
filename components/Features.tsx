@@ -80,30 +80,13 @@ function CardBody({ f }: { f: Feature }) {
   return (
     <div className={`fcard ${f.wide ? "fcard-wide" : "fcard-tall"}`}>
       <div className="fcard-copy">
+        <span className="fcard-eyebrow">{f.tag}</span>
         <h3 className="fcard-title">{f.title}</h3>
         <p className="fcard-body">{f.body}</p>
       </div>
       <figure className="fcard-shot">
         <img src={f.img} alt={f.alt} width={f.w} height={f.h} loading="lazy" decoding="async" />
       </figure>
-      <Tag label={f.tag} />
-    </div>
-  )
-}
-
-/** The label, set into a corner cut out of the card (filled with the page colour). */
-function Tag({ label }: { label: string }) {
-  const R = 18
-  const corner = (
-    <svg aria-hidden width={R} height={R} viewBox={`0 0 ${R} ${R}`} className="fcard-corner-svg">
-      <path d={`M${R} 0 V${R} H0 A${R} ${R} 0 0 0 ${R} 0 Z`} fill="var(--paper)" />
-    </svg>
-  )
-  return (
-    <div className="fcard-tag-wrap">
-      <div className="fcard-corner fcard-corner-top">{corner}</div>
-      <div className="fcard-corner fcard-corner-left">{corner}</div>
-      <span className="fcard-tag">{label}</span>
     </div>
   )
 }
@@ -119,7 +102,7 @@ function Card({ f, i, count, progress, still }: { f: Feature; i: number; count: 
   const rotateX = useTransform(progress, (v) => -(1 - arrived(i, v, count)) * 30 + above(v) * 5)
   const scale = useTransform(progress, (v) => 0.9 + 0.1 * arrived(i, v, count) - above(v) * 0.05)
   const filter = useTransform(progress, (v) => `blur(${((1 - arrived(i, v, count)) ** 2 * 12 + above(v) * 1.1).toFixed(2)}px)`)
-  const dim = useTransform(progress, (v) => above(v) * 0.18)
+  const dim = useTransform(progress, (v) => above(v) * 0.07)
   const stillY = useTransform(progress, (v) => (arrived(i, v, count) >= 0.5 ? "0svh" : "110svh"))
 
   return (
