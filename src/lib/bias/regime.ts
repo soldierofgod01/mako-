@@ -128,9 +128,11 @@ export function stateFor(pct: number): RegimeState {
 }
 
 export const STATE_COPY: Record<RegimeState, { title: string; line: string }> = {
-  compressed: { title: "Breakout likely", line: "Range is compressed for this coin. Edges usually get taken out, and breaks run further than usual for the range's size." },
-  normal: { title: "Normal", line: "Usual conditions for this coin." },
-  expanded: { title: "Expanded", line: "Wide for this coin. The next range is usually narrower, but moves stay large." },
+  // States come from recent volatility vs this coin's last 10 days — not from how wide the range is
+  // (a steady trend can draw a wide range on quiet volatility).
+  compressed: { title: "Breakout likely", line: "Volatility is low for this coin. Edges usually get taken out, and breaks tend to run." },
+  normal: { title: "Normal", line: "Usual volatility for this coin." },
+  expanded: { title: "Expanded", line: "Volatility is high for this coin. The next range is usually narrower, but moves stay large." },
 };
 
 /**

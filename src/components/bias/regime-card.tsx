@@ -71,11 +71,6 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
           <div className="min-w-0">
             <div className="ds-label mb-1">Next 4h · range</div>
             <div className={cn("text-[24px] font-semibold tracking-[-0.02em] leading-[1.05]", t.text)}>{copy.title}</div>
-            {r.state !== "normal" && (
-              <div className="ds-num text-[12px] text-txt-secondary mt-1.5" title="Odds price runs at least half the range's width past an edge in the next 4h (graded on live data).">
-                Runs ≥ ½ range: <span className={t.text}>{pctTxt(RUN_HALF_4H[r.state])}</span> · usual {pctTxt(RUN_HALF_4H_BASE)}
-              </div>
-            )}
           </div>
           <div className="text-right shrink-0">
             <div className={cn("ds-num text-[24px] font-semibold leading-none", t.text)}>{band(r)}</div>
@@ -83,6 +78,11 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
             <div className="ds-micro mt-0.5">usual ≈ {rng(r.usualPct)}%</div>
           </div>
         </div>
+        {r.state !== "normal" && (
+          <div className="ds-num text-[12px] text-txt-secondary mt-1.5 whitespace-nowrap" title="Odds price runs at least half the range's width past an edge in the next 4h (graded on live data).">
+            Runs ≥ ½ range past an edge: <span className={t.text}>{pctTxt(RUN_HALF_4H[r.state])}</span> · usual {pctTxt(RUN_HALF_4H_BASE)}
+          </div>
+        )}
         <p className="text-[13px] text-txt-primary mt-2 leading-[1.45]">{copy.line}</p>
 
         <RangeBar r={r} px={livePx} />
