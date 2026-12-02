@@ -24,8 +24,8 @@ const FEATURES: Feature[] = [
     body: "CVD, open interest, funding, absorption and large-trade bubbles alongside EMAs, RSI and volume profiles, each with full settings. 50+ drawing tools, and a clean snapshot to share in one click.",
     img: "/f-chart.webp",
     w: 1120,
-    h: 647,
-    alt: "The Mako chart on BTC-PERP 15m with the drawing toolbar, timeframes, indicators menu and price scale",
+    h: 524,
+    alt: "The Mako chart on BTC-PERP 15m with VWAP bands, a volume profile marking POC, VAH and VAL, options gamma strikes at 58,000, 60,000 and 62,000, and a delta pane below",
     wide: true,
   },
   {
