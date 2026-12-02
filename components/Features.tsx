@@ -12,16 +12,25 @@ type Feature = { title: string; body: string; img: string; w: number; h: number;
 
 const FEATURES: Feature[] = [
   {
-    title: "Will the range break or hold?",
-    body: "Mako reads price and volatility on any Hyperliquid perp and tells you how likely the range is to break, against how often it usually does.",
+    title: "Know the range before you trade it.",
+    body: "Mako reads volatility on any Hyperliquid perp, tells you how far price is likely to travel in the next 4 hours, and flags quiet ranges, where breakouts have run further than usual.",
     img: "/f-regime.webp",
-    w: 336,
-    h: 327,
-    alt: "Mako range regime card on BTC reading Range likely holds: 41% chance the 4h range breaks, against a usual 72%",
+    w: 332,
+    h: 384,
+    alt: "Mako range card on BTC reading Breakout likely: about 1.4% expected range over the next 4 hours against a usual 1.5%, with breaks running at least half a range 49% of the time against a usual 37%",
+  },
+  {
+    title: "A chart built for order flow.",
+    body: "CVD, open interest, funding, absorption and large-trade bubbles alongside EMAs, RSI and volume profiles, each with full settings. 50+ drawing tools, and a clean snapshot to share in one click.",
+    img: "/f-chart.webp",
+    w: 1120,
+    h: 647,
+    alt: "The Mako chart on BTC-PERP 15m with the drawing toolbar, timeframes, indicators menu and price scale",
+    wide: true,
   },
   {
     title: "Every perp, screened for the setups that matter.",
-    body: "Price, volume, open interest and funding across every Hyperliquid perp, sortable in one place. Presets surface squeezes, crowded longs and unusual volume for you.",
+    body: "Price, volume, open interest and funding across every Hyperliquid perp in one table. Or flip to the Positioning map to see which coins are rising into a short crowd or falling on a long one.",
     img: "/f-screener.webp",
     w: 1120,
     h: 559,
@@ -30,11 +39,11 @@ const FEATURES: Feature[] = [
   },
   {
     title: "The numbers behind the move.",
-    body: "See whether a move has real positioning behind it. Market pulse shows what's unusual right now, Volatility tracks implied and realised vol, and Cost basis shows where top Hyperliquid traders break even and how many are underwater.",
+    body: "See whether a move has real positioning behind it. Market pulse shows what's unusual right now, Volatility tracks implied and realised vol, Cost basis shows where top traders break even, and Key levels ranks the gamma, cost-basis and liquidation levels that matter most.",
     img: "/f-analytics.webp",
     w: 1120,
     h: 424,
-    alt: "Mako Analytics for BTC with Overview, Market pulse, Volatility and Cost basis tabs: price, open interest, funding, volume, sharps vs donors and cumulative returns by session",
+    alt: "Mako Analytics for BTC with Overview, Key levels, Market pulse, Volatility and Cost basis tabs: price, open interest, funding, volume, sharps vs donors and cumulative returns by session",
     wide: true,
   },
 ]
