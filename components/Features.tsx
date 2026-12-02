@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import { MotionConfig, motion, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "framer-motion"
 
 // Scroll-stacking feature cards, adapted from "Project Deck" by Aakash Mehra (21st.dev).
-// The section is one screen of scroll per card with a sticky stage. As you scroll, the next card
+// The section is STEP svh of scroll per card with a sticky stage. As you scroll, the next card
 // rises from below leaning toward you in 3D and out of focus, then flattens and sharpens as it
 // lands; the cards beneath lean back, sink and dim. One spring-smoothed scroll value drives every
 // card. Reduced motion: cards just swap in place. Phones (< 768px): a plain stacked list, since a
@@ -55,6 +55,7 @@ const FEATURES: Feature[] = [
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
 const easeOut = (t: number) => 1 - (1 - t) ** 3
+const STEP = 58 // svh of scroll per card (was a full screen; Sid wanted it faster)
 const ENTER = 0.72 // share of each card's screen spent arriving; the rest it rests in place
 
 /** How far card `j` has arrived (0 below the window, 1 landed) at deck progress `v`. */
@@ -80,7 +81,6 @@ function CardBody({ f }: { f: Feature }) {
   return (
     <div className={`fcard ${f.wide ? "fcard-wide" : "fcard-tall"}`}>
       <div className="fcard-copy">
-        <span className="fcard-eyebrow">{f.tag}</span>
         <h3 className="fcard-title">{f.title}</h3>
         <p className="fcard-body">{f.body}</p>
       </div>
@@ -140,8 +140,8 @@ export default function Features() {
 
   return (
     <MotionConfig reducedMotion="user">
-      {/* one screen of scroll per card; the stage stays pinned while they are dealt onto it */}
-      <section ref={deck} className="deck" style={{ height: `${count * 100}svh` }} aria-label="What Mako does">
+      {/* STEP svh of scroll per card; the stage stays pinned while they are dealt onto it */}
+      <section ref={deck} className="deck" style={{ height: `${100 + (count - 1) * STEP}svh` }} aria-label="What Mako does">
         <div className="deck-stage">
           {FEATURES.map((f, i) => (
             <Card key={f.img} f={f} i={i} count={count} progress={progress} still={reduce} />
