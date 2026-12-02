@@ -102,6 +102,7 @@ export interface RegimeRead {
   usualPct: number;        // model range at this coin's normal vol (rv = lrv), % of price
   pUp: number;             // P(upper edge taken out), 0..1
   pDown: number;           // P(lower edge taken out), 0..1
+  pAny: number;            // P(either edge taken out), position-aware, 0..1
   lastClose: number;
   asOf: number;            // close time of the last closed bar
   nextAt: number;          // when the read can next change
@@ -154,10 +155,16 @@ export function todFactor(t: number): number {
 /** Pooled 4h: share of windows where each edge was taken out, by position in range (0 = at low). */
 const EDGE_UP: [number, number][] = [[0.1, 0.165], [0.3, 0.235], [0.5, 0.33], [0.7, 0.47], [0.9, 0.685]];
 const EDGE_DN: [number, number][] = [[0.1, 0.735], [0.3, 0.535], [0.5, 0.385], [0.7, 0.27], [0.9, 0.14]];
-export function edgeOdds(pos: number, pBreak: number, base: number): { up: number; down: number } {
+/** Both edges taken out in the same window: ~6–9% of 4h windows live (pooled). */
+const EDGE_BOTH = 0.07;
+export function edgeOdds(pos: number, pBreak: number, base: number): { up: number; down: number; any: number } {
   const k = pBreak / base;
   const x = Math.max(0, Math.min(1, pos));
-  return { up: Math.min(0.97, interpAsc(EDGE_UP, x) * k), down: Math.min(0.97, interpAsc(EDGE_DN, x) * k) };
+  const up = Math.min(0.97, interpAsc(EDGE_UP, x) * k);
+  const down = Math.min(0.97, interpAsc(EDGE_DN, x) * k);
+  // Either edge, from the per-side odds so the tile and the range bar agree.
+  // Price near an edge raises it (live: ~83% near an edge vs ~63% mid-range).
+  return { up, down, any: Math.min(0.97, up + down - Math.min(up, down, EDGE_BOTH * k)) };
 }
 function interpAsc(t: [number, number][], x: number): number {
   if (x <= t[0][0]) return t[0][1];
@@ -243,6 +250,7 @@ export function computeRegime(candles: RCandle[], cfg: RegimeConfig, now: number
     usualPct: Math.exp(b0 + (b1 + b2) * Math.log(lrv[last])) * 100,
     pUp: edges.up,
     pDown: edges.down,
+    pAny: edges.any,
     lastClose,
     asOf,
     nextAt: asOf + cfg.barMs,

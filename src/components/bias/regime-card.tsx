@@ -71,9 +71,11 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
           <div className="min-w-0">
             <div className="ds-label mb-1">Next 4h · range</div>
             <div className={cn("text-[24px] font-semibold tracking-[-0.02em] leading-[1.05]", t.text)}>{copy.title}</div>
-            <div className="ds-num text-[12px] text-txt-secondary mt-1.5" title="Odds price runs at least half the range's width past an edge in the next 4h (graded on live data).">
-              Runs ≥ ½ range: <span className={t.text}>{pctTxt(RUN_HALF_4H[r.state])}</span> · usual {pctTxt(RUN_HALF_4H_BASE)}
-            </div>
+            {r.state !== "normal" && (
+              <div className="ds-num text-[12px] text-txt-secondary mt-1.5" title="Odds price runs at least half the range's width past an edge in the next 4h (graded on live data).">
+                Runs ≥ ½ range: <span className={t.text}>{pctTxt(RUN_HALF_4H[r.state])}</span> · usual {pctTxt(RUN_HALF_4H_BASE)}
+              </div>
+            )}
           </div>
           <div className="text-right shrink-0">
             <div className={cn("ds-num text-[24px] font-semibold leading-none", t.text)}>{band(r)}</div>
@@ -87,7 +89,7 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
         {broke && <p className="mt-2 text-[12px] text-txt-primary">{broke}</p>}
 
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <Mini label="An edge taken out" value={`${pctTxt(r.pBreak)} · usual ${pctTxt(r.base)}`} />
+          <Mini label="An edge taken out" value={`${pctTxt(r.pAny)} · usual ${pctTxt(r.base)}`} />
           <Mini label="Recent vol" value={`${volWord(r.pct)} · ${ordinal(Math.round(r.pct * 100))} pct`} />
         </div>
 

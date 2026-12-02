@@ -463,9 +463,15 @@ function EvidenceList({ bias }: { bias: BiasResult | null }) {
         <span className="text-[13px] font-semibold text-txt-primary">Flow readings</span>
         <span className="text-[11px] text-txt-muted">tap for detail</span>
       </div>
-      {bias.signals.map((s) => (
-        <EvidenceRow key={s.id} s={s} open={openId === s.id} onToggle={() => setOpenId((v) => (v === s.id ? null : s.id))} />
-      ))}
+      {bias.source === "recorder" ? (
+        <div data-snap-row className="px-4 py-3 text-[12px] text-txt-muted leading-[1.45]">
+          Readings fill in once this tab has a few minutes of live tape.
+        </div>
+      ) : (
+        bias.signals.map((s) => (
+          <EvidenceRow key={s.id} s={s} open={openId === s.id} onToggle={() => setOpenId((v) => (v === s.id ? null : s.id))} />
+        ))
+      )}
       <div data-snap-row className="px-4 py-2.5 border-t border-border flex items-center gap-1.5 text-[11px] text-txt-muted"
         title="Order flow is read live from Hyperliquid from the moment this tab opens. HL has no public historical tape, so delta, prints and OI change build up over the session. Cohorts come from Hyperliquid's public leaderboard; past PnL doesn't guarantee future skill.">
         <Info size={13} />
@@ -771,10 +777,28 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
 
 const deltaOf = (b: BiasResult | null | undefined) => b?.signals.find((s) => s.id === "delta");
 
-function aggressorText(ratio: number) {
-  if (ratio > 0.05) return "Buyers aggressing";
-  if (ratio < -0.05) return "Sellers aggressing";
-  return "Balanced aggression";
+/** Net share of taker volume needed before we call a side "aggressing". */
+const SIDE_T = 0.1;
+const sideOf = (r: number | null) => (r == null ? 0 : r >= SIDE_T ? 1 : r <= -SIDE_T ? -1 : 0);
+const ratioOf = (b: BiasResult | null | undefined) => {
+  const d = deltaOf(b);
+  return d?.available && d.meta ? d.meta.ratio : null;
+};
+
+/** Headline: one side only when no other window clearly points the other way. */
+function flowHeadline(ratio: number | null, mtf: OrderflowState["mtf"], active: "5m" | "15m" | "1h"): { text: string; side: number } {
+  if (ratio == null) return { text: "Reading the tape", side: 0 };
+  const side = sideOf(ratio);
+  if (mtf) {
+    const others = (["5m", "15m", "1h"] as const).filter((h) => h !== active).map((h) => ({ h, s: sideOf(ratioOf(mtf[h])) }));
+    const against = others.filter((o) => o.s !== 0 && o.s !== side);
+    if (against.length) {
+      const word = (x: number) => (x > 0 ? "buying" : x < 0 ? "selling" : "balanced");
+      if (against.some((o) => o.s !== against[0].s)) return { text: "Mixed across timeframes", side: 0 };
+      return { text: `Mixed: ${active} ${word(side)}, ${against.map((o) => o.h).join("/")} ${word(against[0].s)}`, side: 0 };
+    }
+  }
+  return { text: side > 0 ? "Buyers aggressing" : side < 0 ? "Sellers aggressing" : "Balanced", side };
 }
 
 function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: OrderflowState; active: "5m" | "15m" | "1h" }) {
@@ -788,9 +812,11 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
   const markerLeft = ratio == null ? "50%" : `${50 + Math.max(-1, Math.min(1, ratio / 0.4)) * 50}%`;
   const oi = bias.signals.find((s) => s.id === "oi");
   // Green/red glow follows who is aggressing (net taker volume), stronger past 20% net.
+  const head = flowHeadline(ratio, of.mtf, active);
+  // Glow only when the headline is one-sided; stronger past 20% net.
   const glow =
-    ratio == null || Math.abs(ratio) <= 0.05 ? undefined
-      : `radial-gradient(120% 70% at 85% -10%, ${ratio > 0 ? "rgba(31,184,128," : "rgba(239,68,68,"}${Math.abs(ratio) >= 0.2 ? 0.16 : 0.08}), transparent 65%)`;
+    ratio == null || head.side === 0 ? undefined
+      : `radial-gradient(120% 70% at 85% -10%, ${head.side > 0 ? "rgba(31,184,128," : "rgba(239,68,68,"}${Math.abs(ratio) >= 0.2 ? 0.16 : 0.08}), transparent 65%)`;
   return (
     <div className="ds-panel ds-panel-signature p-4 relative overflow-hidden">
       {glow && <div className="absolute inset-0 pointer-events-none" style={{ background: glow }} />}
@@ -799,13 +825,13 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
         <div>
           <div className="ds-label mb-1" title="What the tape is doing right now. A description, not a trade call.">Flow · last {win}</div>
           <div className="text-[15px] font-semibold tracking-[-0.01em] leading-none text-txt-primary">
-            {ratio == null ? "Reading the tape" : aggressorText(ratio)}
+            {head.text}
           </div>
         </div>
         {ratio != null && d?.meta && (
           <div className="text-right">
-            <div className={cn("ds-num text-[15px] font-semibold leading-none", ratio > 0.05 ? "text-positive" : ratio < -0.05 ? "text-negative" : "text-txt-secondary")}>
-              {Number.isFinite(d.meta.net) ? fmtUsdSigned(d.meta.net) : `${ratio > 0 ? "+" : ratio < 0 ? "−" : ""}${shareTxt(ratio, true)}`}
+            <div className={cn("ds-num text-[15px] font-semibold leading-none", sideOf(ratio) > 0 ? "text-positive" : sideOf(ratio) < 0 ? "text-negative" : "text-txt-secondary")}>
+              {Number.isFinite(d.meta.net) ? fmtUsdSigned(d.meta.net) : signedShare(ratio, true)}
             </div>
             <div className="ds-label mt-1">
               {Number.isFinite(d.meta.net) ? `${shareTxt(ratio)} of volume net ${ratio >= 0 ? "buy" : "sell"}` : `of volume net ${ratio >= 0 ? "buy" : "sell"}`}
@@ -861,10 +887,15 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
   );
 }
 
-/** Net share of volume. Recorder reads cap at ±30% (score is stored clamped), so show "30%+". */
+/** Net share of volume. Recorder reads cap at ±30% (score is stored clamped), so show "≥ 30%". */
 function shareTxt(r: number, capped = false): string {
   const p = Math.abs(Math.round(r * 100));
-  return capped && p >= 30 ? "30%+" : `${p}%`;
+  return capped && p >= 30 ? "≥30%" : `${p}%`;
+}
+function signedShare(r: number, capped = false): string {
+  const p = Math.abs(Math.round(r * 100));
+  const sg = r > 0 && p > 0 ? "+" : r < 0 && p > 0 ? "−" : "";
+  return capped && p >= 30 ? `≥${sg}30%` : `${sg}${p}%`;
 }
 
 function fmtUsdSigned(x: number): string {
@@ -886,17 +917,17 @@ function MtfRow({ mtf, active }: { mtf: NonNullable<OrderflowState["mtf"]>; acti
         {items.map((b) => {
           const d = deltaOf(b);
           const r = d?.available && d.meta ? d.meta.ratio : null;
-          const tone = r == null ? "text-txt-dim" : r > 0.05 ? "text-positive" : r < -0.05 ? "text-negative" : "text-txt-secondary";
+          const tone = r == null ? "text-txt-dim" : sideOf(r) > 0 ? "text-positive" : sideOf(r) < 0 ? "text-negative" : "text-txt-secondary";
           return (
             <div key={b.horizon} className={cn("rounded-[8px] border px-2.5 py-2", b.horizon === active ? "border-border-strong bg-elevated/40" : "border-border bg-void")}>
               <div className="flex items-baseline justify-between">
                 <span className="ds-num text-[11px] text-txt-muted">{b.horizon}{b.source === "recorder" && <span className="ml-1 text-txt-dim" title="From the 24/7 recorder until this tab's tape warms up">rec</span>}</span>
                 <span className={cn("ds-num text-[12.5px] font-semibold", tone)}>
-                  {r == null ? "…" : `${r > 0 ? "+" : r < 0 ? "−" : ""}${shareTxt(r, b.source === "recorder")}`}
+                  {r == null ? "…" : signedShare(r, b.source === "recorder")}
                 </span>
               </div>
               <div className={cn("text-[11.5px] font-medium mt-0.5", r == null ? "text-txt-dim" : "text-txt-secondary")}>
-                {r == null ? "Warming up" : r > 0.05 ? "Net buying" : r < -0.05 ? "Net selling" : "Balanced"}
+                {r == null ? "Warming up" : sideOf(r) > 0 ? "Net buying" : sideOf(r) < 0 ? "Net selling" : "Balanced"}
               </div>
             </div>
           );
