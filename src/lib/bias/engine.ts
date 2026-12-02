@@ -69,7 +69,7 @@ export interface Signal {
   why?: string;       // shown when unavailable
   pre?: number;       // score before the absorption discount (logged for re-tuning)
   /** Raw numbers for descriptive display (delta: net aggressive share of volume + net USD over the long window). */
-  meta?: { ratio: number; net: number; total: number };
+  meta?: { ratio: number; net: number; total: number; capped?: boolean };
 }
 
 export interface BiasResult {

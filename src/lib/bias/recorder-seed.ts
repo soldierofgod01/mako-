@@ -30,9 +30,14 @@ export function fromRecorder(local: BiasResult, rec: RecorderRead, now: number):
       score: v,
       value: "From recorder",
       read: "",
-      // The recorder stores delta's score (= net share of volume / 0.3, capped at ±1),
-      // so the share is recoverable up to ±30%. USD net isn't stored (NaN = unknown).
-      ...(s.id === "delta" ? { meta: { ratio: v * 0.3, net: NaN, total: NaN } } : {}),
+      // Net share of volume: the raw value (sig.dr) when the recorder logged it; older rows only
+      // have the score (= share / 0.3, clipped at ±1), so the share is known up to ±30%.
+      // USD net isn't stored (NaN = unknown).
+      ...(s.id === "delta"
+        ? typeof rec.sig.dr === "number"
+          ? { meta: { ratio: rec.sig.dr, net: NaN, total: NaN } }
+          : { meta: { ratio: v * 0.3, net: NaN, total: NaN, capped: Math.abs(v) >= 0.999 } }
+        : {}),
     };
   });
   const score = rec.score;

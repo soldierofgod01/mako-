@@ -282,6 +282,9 @@ function tick() {
       // Per-signal scores, BEFORE the absorption discount (null = no data).
       const sig: Record<string, number | null> = {};
       for (const s of b.signals) sig[SIG_KEYS[s.id] ?? s.id] = s.available ? Math.round((s.pre ?? s.score) * 100) / 100 : null;
+      // Raw net share of taker volume (the delta score is clipped at ±30%, so the Terminal can't recover it).
+      const dm = b.signals.find((s) => s.id === "delta")?.meta;
+      if (dm) sig.dr = Math.round(dm.ratio * 1000) / 1000;
       st.latest[h.id] = { raw: b.score, score: sm.score, direction: sm.direction, coverage: b.coverage, warming: b.warmingUp, sig };
     }
   }

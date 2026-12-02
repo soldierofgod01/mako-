@@ -832,7 +832,7 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
         {ratio != null && d?.meta && (
           <div className="text-right">
             <div className={cn("ds-num text-[15px] font-semibold leading-none", sideOf(ratio) > 0 ? "text-positive" : sideOf(ratio) < 0 ? "text-negative" : "text-txt-secondary")}>
-              {Number.isFinite(d.meta.net) ? fmtUsdSigned(d.meta.net) : signedShare(ratio, true)}
+              {Number.isFinite(d.meta.net) ? fmtUsdSigned(d.meta.net) : signedShare(ratio, d.meta.capped)}
             </div>
             <div className="ds-label mt-1">
               {Number.isFinite(d.meta.net) ? `${shareTxt(ratio)} of volume net ${ratio >= 0 ? "buy" : "sell"}` : `of volume net ${ratio >= 0 ? "buy" : "sell"}`}
@@ -928,7 +928,7 @@ function MtfRow({ mtf, active }: { mtf: NonNullable<OrderflowState["mtf"]>; acti
                     <span className="ml-1 text-txt-dim" title={`Only ${Math.floor(b.tapeMinutes)} min of tape so far`}>{Math.max(1, Math.floor(b.tapeMinutes))}m</span>
                   )}</span>
                 <span className={cn("ds-num text-[12.5px] font-semibold", tone)}>
-                  {r == null ? "…" : signedShare(r, b.source === "recorder")}
+                  {r == null ? "…" : signedShare(r, deltaOf(b)?.meta?.capped)}
                 </span>
               </div>
               <div className={cn("text-[11.5px] font-medium mt-0.5", r == null ? "text-txt-dim" : "text-txt-secondary")}>
