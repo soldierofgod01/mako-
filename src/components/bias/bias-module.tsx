@@ -787,8 +787,13 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
   const win = { "5m": "5m", "15m": "15m", "1h": "1h" }[active];
   const markerLeft = ratio == null ? "50%" : `${50 + Math.max(-1, Math.min(1, ratio / 0.4)) * 50}%`;
   const oi = bias.signals.find((s) => s.id === "oi");
+  // Green/red glow follows who is aggressing (net taker volume), stronger past 20% net.
+  const glow =
+    ratio == null || Math.abs(ratio) <= 0.05 ? undefined
+      : `radial-gradient(120% 70% at 85% -10%, ${ratio > 0 ? "rgba(31,184,128," : "rgba(239,68,68,"}${Math.abs(ratio) >= 0.2 ? 0.16 : 0.08}), transparent 65%)`;
   return (
     <div className="ds-panel ds-panel-signature p-4 relative overflow-hidden">
+      {glow && <div className="absolute inset-0 pointer-events-none" style={{ background: glow }} />}
       <div className="relative">
       <div className="flex items-start justify-between">
         <div>
