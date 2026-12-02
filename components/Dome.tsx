@@ -2,12 +2,16 @@
 import { useEffect, useRef } from "react"
 
 // "Horizon Glow" (21st.dev, arch mode): a backlit radial dome rising from the bottom
-// centre over a parchment band, with grain. Animated: dome radius swells by
-// 1 + sin(spin*0.8)*amt*0.07 and the backlight by 1 + sin(spin*0.8)*amt*0.35,
-// both exactly 0 at t = 0 so nothing snaps when motion starts.
+// centre over a parchment band, with grain. Animated (all terms are 0 at t = 0 so
+// nothing snaps when motion starts):
+// - the dome breathes: radius 1 + sin(spin*0.8)*amt*0.07, backlight 1 + sin(spin*0.8)*amt*0.35
+// - the inner backlight drifts on a slow figure-of-eight and the halo drifts the other way,
+//   so the light moves across the dome instead of only pulsing in place
+// - the inner glow's hue shifts between violet and blue
+// - the grain shimmers (re-offset ~12 times a second), like film grain
 
 const PARCHMENT = "#FAFAF9"
-const AMT = 0.3
+const AMT = 0.6
 const DIR = 1
 const SPEED = 1.0
 
@@ -75,6 +79,12 @@ export default function Dome() {
       const spin = ph * DIR
       const swell = 1 + Math.sin(spin * 0.8) * AMT * 0.07
       const back = 1 + Math.sin(spin * 0.8) * AMT * 0.35
+      // drift of the inner light (fractions of width/height), figure-of-eight
+      const dx = Math.sin(spin * 0.31) * 0.07
+      const dy = Math.sin(spin * 0.62) * 0.025
+      // 0 → 1 → 0 hue mix for the inner glow (violet ↔ blue)
+      const mix = (1 - Math.cos(spin * 0.23)) / 2
+      const ir = Math.round(139 + (86 - 139) * mix), ig = Math.round(120 + (140 - 120) * mix), ib = Math.round(251 + (255 - 251) * mix)
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.globalCompositeOperation = "source-over"
@@ -84,13 +94,13 @@ export default function Dome() {
 
       const cx = w * 0.5, cy = h * 0.7
       // Soft halo, then the dome, then the backlight on top so its swell stays visible.
-      ellipse(ctx, w, h, cx, cy, w * 0.53 * swell, h * 0.29 * swell, [
+      ellipse(ctx, w, h, cx - dx * w * 0.6, cy - dy * h * 0.5, w * 0.53 * swell, h * 0.29 * swell, [
         [0, `rgba(86,103,255,${0.143 * back})`],
         [0.8, "rgba(86,103,255,0)"],
       ])
       ellipse(ctx, w, h, cx, cy, w * 1.0 * swell, h * 0.5 * swell, MAIN)
-      ellipse(ctx, w, h, cx, cy, w * 0.42 * swell, h * 0.19 * swell, [
-        [0, `rgba(139,120,251,${Math.min(1, 0.396 * back)})`],
+      ellipse(ctx, w, h, cx + dx * w, cy + dy * h, w * 0.42 * swell, h * 0.19 * swell, [
+        [0, `rgba(${ir},${ig},${ib},${Math.min(1, 0.396 * back)})`],
         [0.38, `rgba(77,47,249,${0.154 * back})`],
         [0.72, "rgba(77,47,249,0)"],
       ])
@@ -98,8 +108,12 @@ export default function Dome() {
       if (pattern) {
         ctx.globalCompositeOperation = "overlay"
         ctx.globalAlpha = 0.21
+        // shimmer: jump the grain to a new offset ~12 times a second
+        const step = Math.floor(t * 12)
+        const ox = reduce ? 0 : (step * 37) % 120, oy = reduce ? 0 : (step * 71) % 120
+        ctx.translate(-ox, -oy)
         ctx.fillStyle = pattern
-        ctx.fillRect(0, 0, w, h)
+        ctx.fillRect(0, 0, w + 120, h + 120)
       }
       if (!reduce) raf = requestAnimationFrame(draw)
     }
