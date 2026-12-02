@@ -43,13 +43,7 @@ function fmtSz(v: number, unit: Unit) {
   return v.toFixed(4);
 }
 
-export function OrderBookPanel({ feed, coin, whaleMin, controls, collapsed = false }: {
-  feed: LiveFeed; coin: string; whaleMin: number;
-  /** Dock buttons (collapse / close) shown at the end of the header. */
-  controls?: React.ReactNode;
-  /** Header only. */
-  collapsed?: boolean;
-}) {
+export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin: string; whaleMin: number }) {
   const [tab, setTab] = useState<"book" | "trades">("book");
   const [unit, setUnit] = useState<Unit>("coin");
   useEffect(() => {
@@ -68,8 +62,8 @@ export function OrderBookPanel({ feed, coin, whaleMin, controls, collapsed = fal
   };
 
   return (
-    <section className={cn("ds-card-panel flex flex-col overflow-hidden min-h-0", collapsed ? "shrink-0" : "flex-1")}>
-      <div className={cn("h-9 shrink-0 flex items-center gap-1 pl-2 pr-1.5", !collapsed && "border-b border-border")}>
+    <section className="ds-card-panel flex-1 flex flex-col overflow-hidden min-h-0">
+      <div className="h-9 shrink-0 flex items-center gap-1 px-2 border-b border-border">
         <TabBtn active={tab === "book"} onClick={() => pickTab("book")}>Order book</TabBtn>
         <TabBtn active={tab === "trades"} onClick={() => pickTab("trades")}>Trades</TabBtn>
         <div className="ml-auto min-w-0 flex items-center rounded-full bg-void border border-border p-0.5">
@@ -86,9 +80,8 @@ export function OrderBookPanel({ feed, coin, whaleMin, controls, collapsed = fal
             </button>
           ))}
         </div>
-        {controls && <div className="flex items-center shrink-0">{controls}</div>}
       </div>
-      {collapsed ? null : tab === "book" ? <Book feed={feed} coin={coin} unit={unit} /> : <Tape feed={feed} coin={coin} unit={unit} whaleMin={whaleMin} />}
+      {tab === "book" ? <Book feed={feed} coin={coin} unit={unit} /> : <Tape feed={feed} coin={coin} unit={unit} whaleMin={whaleMin} />}
     </section>
   );
 }
