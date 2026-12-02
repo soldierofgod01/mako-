@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Plus, Search } from "lucide-react";
-import { ArrowCounterClockwise, CaretDown, CaretRight, ChartBar, Info, SidebarSimple } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, CaretDown, CaretRight, ChartBar, Info, ListDashes, SidebarSimple } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { useOrderflow, CHART_INTERVALS, INTERVAL_LABEL, horizonForInterval, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
 import { CHART_TYPES, DEFAULT_INDICATORS, INDICATORS, OrderflowChart, PARKED_INDICATORS, type ChartType, type IndicatorId, type Indicators, type ScaleMode, type ViewCmd } from "./orderflow-chart";
@@ -61,6 +61,7 @@ export function BiasModule() {
   const [interval, setIntervalState] = useState<ChartInterval>("15m");
   const [indicators, setIndicatorsState] = useState<Indicators>(DEFAULT_INDICATORS);
   const [panelOpen, setPanelOpen] = useState(true);
+  const [bookOpen, setBookOpen] = useState(true);
   const [chartType, setChartTypeState] = useState<ChartType>("candles");
   const [scaleMode, setScaleModeState] = useState<ScaleMode>("normal");
   const [viewCmd, setViewCmd] = useState<ViewCmd>({ n: 0, kind: "fit" });
@@ -89,6 +90,7 @@ export function BiasModule() {
         setIndicatorsState(saved);
       }
       if (localStorage.getItem("mako:terminal:panel") === "0") setPanelOpen(false);
+      if (localStorage.getItem("mako:terminal:book") === "0") setBookOpen(false);
       // A shared chart link has done its job; drop it from the address bar.
       if (shared || new URLSearchParams(window.location.search).has("chart")) window.history.replaceState(null, "", window.location.pathname);
     } catch { /* ignore */ }
@@ -129,6 +131,11 @@ export function BiasModule() {
       try { localStorage.setItem("mako:terminal:panel", v ? "0" : "1"); } catch { /* ignore */ }
       return !v;
     });
+  const toggleBook = () =>
+    setBookOpen((v) => {
+      try { localStorage.setItem("mako:terminal:book", v ? "0" : "1"); } catch { /* ignore */ }
+      return !v;
+    });
 
   const of = useOrderflow(biasCoin, interval);
   const liqLevels = of.cohorts?.data?.liqLevels ?? [];
@@ -137,7 +144,7 @@ export function BiasModule() {
 
   return (
     <div className="flex-1 flex flex-col gap-2 overflow-hidden">
-      <MarketBar coin={biasCoin} onPick={setBiasCoin} of={of} vol={vol} panelOpen={panelOpen} onTogglePanel={togglePanel} />
+      <MarketBar coin={biasCoin} onPick={setBiasCoin} of={of} vol={vol} panelOpen={panelOpen} onTogglePanel={togglePanel} bookOpen={bookOpen} onToggleBook={toggleBook} />
       <div className="flex-1 flex gap-2 min-h-0">
         <div className="flex-1 min-w-0 flex flex-col gap-2">
           <div className="flex-1 min-h-0 flex gap-2">
@@ -156,9 +163,11 @@ export function BiasModule() {
                 />
               </div>
             </section>
-            <div className="hidden lg:flex w-[248px] xl:w-[272px] shrink-0 flex-col min-h-0">
-              <OrderBookPanel feed={of.live} coin={biasCoin} whaleMin={of.whaleMin} />
-            </div>
+            {bookOpen && (
+              <div className="hidden lg:flex w-[248px] xl:w-[272px] shrink-0 flex-col min-h-0">
+                <OrderBookPanel feed={of.live} coin={biasCoin} whaleMin={of.whaleMin} />
+              </div>
+            )}
           </div>
         </div>
         {panelOpen && (
@@ -177,8 +186,9 @@ export function BiasModule() {
 
 // ─── Market bar ─────────────────────────────────────────────────
 
-function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel }: {
-  coin: string; onPick: (c: string) => void; of: OrderflowState; vol: VolState; panelOpen: boolean; onTogglePanel: () => void;
+function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, onToggleBook }: {
+  coin: string; onPick: (c: string) => void; of: OrderflowState; vol: VolState;
+  panelOpen: boolean; onTogglePanel: () => void; bookOpen: boolean; onToggleBook: () => void;
 }) {
   const ctx = of.ctx;
   const countdown = useFundingCountdown();
@@ -211,6 +221,18 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel }: {
       />
       <VolStat vol={vol} />
       <div className="ml-auto flex items-center gap-2">
+        {/* The book only shows from lg up, so its toggle does too. */}
+        <button
+          onClick={onToggleBook}
+          title={bookOpen ? "Hide order book" : "Show order book"}
+          className={cn(
+            "hidden lg:flex h-8 px-3 rounded-full text-[12.5px] font-medium whitespace-nowrap items-center gap-1.5 transition-colors",
+            bookOpen ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
+          )}
+        >
+          <ListDashes size={15} />
+          Book
+        </button>
         <button
           onClick={onTogglePanel}
           title={panelOpen ? "Hide bias panel" : "Show bias panel"}
