@@ -100,6 +100,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
   private keepDrawing = false;
   private selectedId: string | null = null;
   private editing: DrawUiState["editing"] = null;
+  private settingsId: string | null = null;
 
   /** Drawing being placed. Its last point follows the mouse until the next click. */
   private draft: Drawing | null = null;
@@ -225,6 +226,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
       count: this.drawings.length,
       editing: this.editing,
       iv: this.iv,
+      settingsFor: sel && this.settingsId === sel.id ? this.settingsId : null,
     });
   }
 
@@ -334,7 +336,9 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     this.emit();
   }
   /** Deselect (used before taking a snapshot so handles don't show). */
-  deselect() { if (this.selectedId || this.editing) { this.selectedId = null; this.editing = null; this.emit(); this.refresh(); } }
+  /** Open (id) or close (null) a drawing's settings panel. */
+  setSettingsFor(id: string | null) { this.settingsId = id; this.emit(); }
+  deselect() { this.settingsId = null; if (this.selectedId || this.editing) { this.selectedId = null; this.editing = null; this.emit(); this.refresh(); } }
 
   /** New drawings of this fib kind start with these levels. */
   saveLevelsDefault(kind: DrawKind, levels: FibLevel[]) {
@@ -502,12 +506,22 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     if (!this.visible() || this.locked || !this.inPane(s)) return;
     const h = this.hit(s.x, s.y);
     if (!h) {
+      this.settingsId = null;
       if (this.selectedId) { this.selectedId = null; this.emit(); this.refresh(); }
       return; // let the chart pan
     }
     this.stop(e);
     const d = this.drawings.find((x) => x.id === h.id)!;
+    if (this.settingsId !== h.id) this.settingsId = null; // a different drawing closes the panel
     this.selectedId = h.id;
+    // Double-click a drawing = its settings (TradingView / MMT). No drag on the second click.
+    if (e.detail >= 2) {
+      this.drag = null;
+      this.settingsId = h.id;
+      this.emit();
+      this.refresh();
+      return;
+    }
     const start = this.ptAt(s.x, s.y, false);
     if (start && !d.locked) this.drag = { id: h.id, handle: h.handle, start, orig: d.pts.map((p) => ({ ...p })), sx: s.x, sy: s.y, moved: false };
     this.emit();

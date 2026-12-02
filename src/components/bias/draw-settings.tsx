@@ -31,13 +31,13 @@ const H_LINES = new Set<DrawKind>(["hline", "hray", "cross"]);
 // ═══════════════════════════════ floating bar ═══════════════════════════════
 export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingController | null }) {
   const d = ui.selected;
-  const [settingsFor, setSettingsFor] = useState<string | null>(null);
+  const setSettingsFor = (id: string | null) => ctrl?.setSettingsFor(id);
   const [moreFor, setMoreFor] = useState<string | null>(null);
   const more = !!d && moreFor === d.id;
   const setMore = (v: boolean) => setMoreFor(v && d ? d.id : null);
   if (!d || ui.editing) return null;
   const def = KINDS[d.kind];
-  const open = settingsFor === d.id;
+  const open = ui.settingsFor === d.id;
   const pos = d.kind === "long" || d.kind === "short";
   return (
     <div data-snap-skip className="absolute top-2 left-2 right-2 z-30 flex flex-col items-center gap-2 pointer-events-none">

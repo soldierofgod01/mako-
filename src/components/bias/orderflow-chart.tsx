@@ -224,7 +224,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const altRef = useRef<ISeriesApi<"Bar"> | ISeriesApi<"Line"> | ISeriesApi<"Area"> | null>(null);
   const countdownRef = useRef<CountdownLayer | null>(null);
   const drawRef = useRef<DrawingController | null>(null);
-  const [drawUi, setDrawUi] = useState<DrawUiState>({ tool: "cursor", magnet: false, locked: false, hidden: false, selected: null, count: 0, editing: null, keepDrawing: false, iv: 60_000 });
+  const [drawUi, setDrawUi] = useState<DrawUiState>({ tool: "cursor", magnet: false, locked: false, hidden: false, selected: null, count: 0, editing: null, keepDrawing: false, iv: 60_000, settingsFor: null });
   const intervalRef = useRef<ChartInterval>(interval);
   intervalRef.current = interval;
   const typeRef = useRef<ChartType>(chartType);
@@ -278,6 +278,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   // Settings panel (docked, top right): an indicator id or a study uid.
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const openSettings = (key: string) => setSettingsFor((cur) => (cur === key ? null : key));
+  /** Double-click on the chart (set every render so it sees current series + settings). */
+  const dblRef = useRef<(p: MouseEventParams<Time>) => void>(() => {});
   const [paneTops, setPaneTops] = useState<Record<string, number | null>>({});
 
   const chart = of.chart && of.chart.interval === interval && of.chart.coin === coin ? of.chart : null;
@@ -417,6 +419,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       setHover(d ? { o: d.open, h: d.high, l: d.low, c: d.close, v: v?.value, t: tMs } : null);
     };
     c.subscribeCrosshairMove(onMove);
+    const onDbl = (p: MouseEventParams<Time>) => dblRef.current(p);
+    c.subscribeDblClick(onDbl);
     chartRef.current = c;
 
     // Where each lower pane starts (for its legend). Panes stack top-down with a 1px separator.
@@ -445,6 +449,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       dc.unbind();
       drawRef.current = null;
       c.unsubscribeCrosshairMove(onMove);
+      c.unsubscribeDblClick(onDbl);
       c.remove();
       chartRef.current = null;
       candleRef.current = null;
@@ -1554,6 +1559,30 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const priceStudies = studies.filter((st) => STUDY_BY_TYPE.get(st.type)?.pane === "price" || !studyDrawn(st));
   const paneStudies = studies.filter((st) => STUDY_BY_TYPE.get(st.type)?.pane === "own" && studyDrawn(st));
 
+  // ── Double-click a plotted line (or anywhere in an indicator's own pane) = its settings,
+  //    like TradingView / MMT. Drawings handle their own double-click before the chart sees it.
+  dblRef.current = (p) => {
+    const owners: [ISeriesApi<SeriesType> | null, string][] = [
+      [vwapRef.current, "vwap"], ...vwapBandRefs.current.map((r) => [r, "vwap"] as [ISeriesApi<SeriesType> | null, string]),
+      [cvdRef.current, "cvd"], [cvdCandleRef.current, "cvd"], [deltaRef.current, "delta"],
+      [oiLineRef.current, "oi"], [oiLine2Ref.current, "oi"], [fundRef.current, "funding"],
+      [rvRef.current, "rv"], [dvolRef.current, "dvol"], [volRef.current, "volume"], [statsSeriesRef.current, "barstats"],
+    ];
+    for (const [uid, e] of studyRefs.current) {
+      if (e.hist) owners.push([e.hist, uid]);
+      for (const sr of e.lines.values()) owners.push([sr, uid]);
+    }
+    const usable = (k: string) => (studies.some((x) => x.uid === k) || (SETTING_FIELDS[k as IndicatorId] && rawIndicators[k as IndicatorId] !== "off")) ? k : null;
+    let key: string | null = null;
+    if (p.hoveredSeries) key = usable(owners.find(([sr]) => sr === p.hoveredSeries)?.[1] ?? "");
+    if (!key && p.paneIndex != null && p.paneIndex > 0) {
+      // Lower panes belong to one indicator (or CVD + delta: CVD first, it's the one on the axis).
+      const inPane = owners.filter(([sr]) => { try { return !!sr && sr.getPane().paneIndex() === p.paneIndex; } catch { return false; } }).map(([, k]) => k);
+      key = usable(inPane.includes("cvd") && on(indicators.cvd) ? "cvd" : inPane[0] ?? "");
+    }
+    if (key) setSettingsFor(key);
+  };
+
   // ── What the settings panel is editing ──
   const target: SettingsTarget | null = (() => {
     if (!settingsFor) return null;
@@ -1611,7 +1640,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
           </div>
         )}
         {priceInds.length + priceStudies.length > 0 && legendOpen && (
-          <div className="mt-1.5 flex flex-col gap-0.5">
+          <div className="mt-1 flex flex-col">
             {priceInds.map((i) => (
               <LegendRow key={i.id} {...rowProps(i.id)} />
             ))}
@@ -1624,11 +1653,11 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
             onClick={() => setLegend(!legendOpen)}
             title={legendOpen ? "Hide indicator list" : "Show indicator list"}
             className={cn(
-              "pointer-events-auto mt-1 flex items-center gap-1 h-[20px] rounded px-1 -ml-1 text-[12px] text-txt-muted hover:text-txt-primary hover:bg-white/[0.06]",
+              "pointer-events-auto mt-1 flex items-center gap-1 h-6 min-w-6 justify-center rounded-md px-1 -ml-1 text-[12px] text-txt-muted hover:text-txt-primary hover:bg-white/[0.08]",
               !legendOpen && "border border-border bg-[#0F0F12]/90 px-1.5 ml-0",
             )}
           >
-            {legendOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+            {legendOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
             {!legendOpen && <span className="ds-num">{priceInds.length + priceStudies.length}</span>}
           </button>
         )}
@@ -1698,26 +1727,33 @@ function LegendRow({ label, value, values, hidden, blocked, onHide, onRemove, on
   label: string; value: string; values?: { text: string; color: string }[]; hidden: boolean; blocked?: boolean; onHide: () => void; onRemove: () => void;
   onSettings?: () => void; settingsOpen?: boolean; dot?: string;
 }) {
+  // TradingView-style row: the whole row is a target (double-click = settings), and the
+  // hover buttons are 24px squares rather than bare 14px icons.
+  const btn = "h-6 w-6 rounded-md flex items-center justify-center text-[#A6A6AD] hover:text-white hover:bg-white/[0.1] transition-colors";
   return (
     <div
       onDoubleClick={onSettings}
-      className="group flex items-center gap-2 h-[20px] text-[12.5px] pointer-events-auto w-fit pr-1 rounded hover:bg-white/[0.04]"
+      title={onSettings ? "Double-click for settings" : undefined}
+      className={cn(
+        "group flex items-center gap-2 h-[26px] pl-1.5 pr-0.5 -ml-1.5 text-[12.5px] pointer-events-auto w-fit rounded-md border border-transparent cursor-default transition-colors",
+        settingsOpen ? "bg-white/[0.07] border-white/[0.1]" : "hover:bg-white/[0.05] hover:border-white/[0.08]",
+      )}
     >
       {dot && <span className={cn("w-2.5 h-[3px] rounded-full shrink-0", blocked && "opacity-40")} style={{ background: dot }} />}
       <span className={cn(hidden || blocked ? "text-txt-dim" : "text-txt-secondary")}>{label}</span>
       {value && <span className={cn(blocked ? "text-txt-muted" : "ds-num", !blocked && (hidden ? "text-txt-dim" : "text-txt-primary"))}>{value}</span>}
       {!hidden && values?.map((v, i) => <span key={i} className="ds-num" style={{ color: v.color }}>{v.text}</span>)}
-      <span className={cn("items-center gap-1.5 ml-0.5", settingsOpen ? "flex" : "hidden group-hover:flex")}>
+      <span className={cn("items-center gap-0.5", settingsOpen ? "flex" : "hidden group-hover:flex")}>
         {onSettings && (
-          <button onClick={onSettings} className={cn("hover:text-txt-primary", settingsOpen ? "text-txt-primary" : "text-txt-muted")} title="Settings (or double-click the row)">
-            <Settings2 className="w-3.5 h-3.5" />
+          <button onClick={onSettings} className={cn(btn, settingsOpen && "text-white bg-white/[0.1]")} title="Settings">
+            <Settings2 className="w-[15px] h-[15px]" />
           </button>
         )}
-        <button onClick={onHide} className="text-txt-muted hover:text-txt-primary" title={hidden ? "Show" : "Hide"}>
-          {hidden ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+        <button onClick={onHide} className={btn} title={hidden ? "Show" : "Hide"}>
+          {hidden ? <EyeOff className="w-[15px] h-[15px]" /> : <Eye className="w-[15px] h-[15px]" />}
         </button>
-        <button onClick={onRemove} className="text-txt-muted hover:text-txt-primary" title="Remove">
-          <X className="w-3.5 h-3.5" />
+        <button onClick={onRemove} className={btn} title="Remove">
+          <X className="w-[15px] h-[15px]" />
         </button>
       </span>
     </div>

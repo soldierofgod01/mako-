@@ -141,6 +141,8 @@ export interface DrawUiState {
   editing: { id: string; x: number; y: number; text: string } | null;
   /** Current bar size (ms), for "Show on". */
   iv: number;
+  /** Drawing whose settings panel is open (gear on the bar, or double-click the drawing). */
+  settingsFor: string | null;
 }
 
 export interface Scr { x: number; y: number }
