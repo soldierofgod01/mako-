@@ -8,7 +8,7 @@ import { useEffect, useRef } from "react"
 // - the inner backlight drifts on a slow figure-of-eight and the halo drifts the other way,
 //   so the light moves across the dome instead of only pulsing in place
 // - the inner glow's hue shifts between violet and blue
-// - the grain shimmers (re-offset ~12 times a second), like film grain
+// Grain is static and light (overlay at 12%); a shimmering version read as too grainy.
 
 const PARCHMENT = "#FAFAF9"
 const AMT = 0.6
@@ -44,7 +44,7 @@ export default function Dome() {
     const ctx = cv.getContext("2d")
     if (!ctx) return
 
-    // grain tile (120px fractal-ish noise), blended with overlay at 21%
+    // grain tile (120px fractal-ish noise), blended with overlay at 12%
     const tile = document.createElement("canvas")
     tile.width = tile.height = 120
     const tctx = tile.getContext("2d")!
@@ -107,13 +107,9 @@ export default function Dome() {
 
       if (pattern) {
         ctx.globalCompositeOperation = "overlay"
-        ctx.globalAlpha = 0.21
-        // shimmer: jump the grain to a new offset ~12 times a second
-        const step = Math.floor(t * 12)
-        const ox = reduce ? 0 : (step * 37) % 120, oy = reduce ? 0 : (step * 71) % 120
-        ctx.translate(-ox, -oy)
+        ctx.globalAlpha = 0.12
         ctx.fillStyle = pattern
-        ctx.fillRect(0, 0, w + 120, h + 120)
+        ctx.fillRect(0, 0, w, h)
       }
       if (!reduce) raf = requestAnimationFrame(draw)
     }
