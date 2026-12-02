@@ -488,7 +488,7 @@ function EvidenceRow({ s, open, onToggle }: { s: Signal; open: boolean; onToggle
           <span className={cn("block ds-num text-[11.5px] leading-snug", tone)}>{s.available ? <Phrases text={s.value} /> : "—"}</span>
         </span>
       </button>
-      {open && <p className="px-4 pl-[33px] pb-2.5 -mt-0.5 text-[12px] text-txt-secondary leading-[1.5]">{s.available ? s.read : s.why}</p>}
+      {open && (s.available ? s.read : s.why) && <p className="px-4 pl-[33px] pb-2.5 -mt-0.5 text-[12px] text-txt-secondary leading-[1.5]">{s.available ? s.read : s.why}</p>}
     </div>
   );
 }
@@ -805,9 +805,11 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
         {ratio != null && d?.meta && (
           <div className="text-right">
             <div className={cn("ds-num text-[15px] font-semibold leading-none", ratio > 0.05 ? "text-positive" : ratio < -0.05 ? "text-negative" : "text-txt-secondary")}>
-              {fmtUsdSigned(d.meta.net)}
+              {Number.isFinite(d.meta.net) ? fmtUsdSigned(d.meta.net) : `${ratio > 0 ? "+" : ratio < 0 ? "−" : ""}${shareTxt(ratio, true)}`}
             </div>
-            <div className="ds-label mt-1">{Math.abs(Math.round(ratio * 100))}% of volume net {ratio >= 0 ? "buy" : "sell"}</div>
+            <div className="ds-label mt-1">
+              {Number.isFinite(d.meta.net) ? `${shareTxt(ratio)} of volume net ${ratio >= 0 ? "buy" : "sell"}` : `of volume net ${ratio >= 0 ? "buy" : "sell"}`}
+            </div>
           </div>
         )}
       </div>
@@ -859,6 +861,12 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
   );
 }
 
+/** Net share of volume. Recorder reads cap at ±30% (score is stored clamped), so show "30%+". */
+function shareTxt(r: number, capped = false): string {
+  const p = Math.abs(Math.round(r * 100));
+  return capped && p >= 30 ? "30%+" : `${p}%`;
+}
+
 function fmtUsdSigned(x: number): string {
   const a = Math.abs(x);
   const s = x < 0 ? "−" : "+";
@@ -884,7 +892,7 @@ function MtfRow({ mtf, active }: { mtf: NonNullable<OrderflowState["mtf"]>; acti
               <div className="flex items-baseline justify-between">
                 <span className="ds-num text-[11px] text-txt-muted">{b.horizon}{b.source === "recorder" && <span className="ml-1 text-txt-dim" title="From the 24/7 recorder until this tab's tape warms up">rec</span>}</span>
                 <span className={cn("ds-num text-[12.5px] font-semibold", tone)}>
-                  {r == null ? "…" : `${r > 0 ? "+" : r < 0 ? "−" : ""}${Math.abs(Math.round(r * 100))}%`}
+                  {r == null ? "…" : `${r > 0 ? "+" : r < 0 ? "−" : ""}${shareTxt(r, b.source === "recorder")}`}
                 </span>
               </div>
               <div className={cn("text-[11.5px] font-medium mt-0.5", r == null ? "text-txt-dim" : "text-txt-secondary")}>

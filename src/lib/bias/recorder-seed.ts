@@ -29,7 +29,10 @@ export function fromRecorder(local: BiasResult, rec: RecorderRead, now: number):
       available: true,
       score: v,
       value: "From recorder",
-      read: "Read by Mako's 24/7 recorder on its full tape. Live detail fills in once this tab has read enough of the tape itself.",
+      read: "",
+      // The recorder stores delta's score (= net share of volume / 0.3, capped at ±1),
+      // so the share is recoverable up to ±30%. USD net isn't stored (NaN = unknown).
+      ...(s.id === "delta" ? { meta: { ratio: v * 0.3, net: NaN, total: NaN } } : {}),
     };
   });
   const score = rec.score;
