@@ -59,7 +59,8 @@ const toPts = (k: Candle[], xs: number[]): StudyPt[] => {
   for (let i = 0; i < k.length; i++) if (Number.isFinite(xs[i])) out.push({ t: k[i].t, v: xs[i] });
   return out;
 };
-const plain = (v: number) => (Math.abs(v) >= 100 ? v.toFixed(1) : v.toFixed(2));
+/** Price-unit values: 1 dp from 100, 2 dp from 1, else 3 significant figures (sub-cent coins). */
+const plain = (v: number) => { const a = Math.abs(v); return a >= 100 ? v.toFixed(1) : a >= 1 ? v.toFixed(2) : a === 0 ? "0" : Number(v.toPrecision(3)).toString(); };
 
 /** Picker colours (#RRGGBB / #RRGGBBAA) as rgba() for the chart library. */
 export function css(c: string) {

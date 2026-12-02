@@ -1319,7 +1319,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       }
       const entry = e;
       const fmt = out.fmt
-        ? { type: "custom" as const, formatter: out.fmt, minMove: 0.0001 }
+        ? { type: "custom" as const, formatter: out.fmt, minMove: 1e-10 }
         : { type: "price" as const, precision: prec, minMove: Math.pow(10, -prec) };
       // Where new series go: the study's own pane (made on first series), or the price pane.
       const paneIdx = () => {
