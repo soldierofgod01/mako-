@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react"
 // 1 + sin(spin*0.8)*amt*0.07 and the backlight by 1 + sin(spin*0.8)*amt*0.35,
 // both exactly 0 at t = 0 so nothing snaps when motion starts.
 
-const PARCHMENT = "#F7F4EC"
+const PARCHMENT = "#FAFAF9"
 const AMT = 0.3
 const DIR = 1
 const SPEED = 1.0

@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   icons: { icon: "/mako-star.webp" },
 }
 
-export const viewport: Viewport = { themeColor: "#F7F4EC" }
+export const viewport: Viewport = { themeColor: "#FAFAF9" }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
