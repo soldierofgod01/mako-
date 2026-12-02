@@ -1575,6 +1575,24 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const usable = (k: string) => (studies.some((x) => x.uid === k) || (SETTING_FIELDS[k as IndicatorId] && rawIndicators[k as IndicatorId] !== "off")) ? k : null;
     let key: string | null = null;
     if (p.hoveredSeries) key = usable(owners.find(([sr]) => sr === p.hoveredSeries)?.[1] ?? "");
+    // Our own hit test: the line whose value at the clicked bar is within 6px of the cursor.
+    if (!key && p.point) {
+      let best = 7;
+      for (const [sr, k] of owners) {
+        if (!sr || !usable(k)) continue;
+        let pane = -1;
+        try { pane = sr.getPane().paneIndex(); } catch { continue; }
+        if (pane !== (p.paneIndex ?? 0)) continue;
+        const d = p.seriesData.get(sr) as { value?: number; close?: number } | undefined;
+        const v = d?.value ?? d?.close;
+        if (v == null || !Number.isFinite(v)) continue;
+        const y = sr.priceToCoordinate(v);
+        if (y == null) continue;
+        // Lower panes also fall back to "whole pane" below, so the price pane is what this is for.
+        const dist = Math.abs(y - p.point.y);
+        if (dist < best) { best = dist; key = k; }
+      }
+    }
     if (!key && p.paneIndex != null && p.paneIndex > 0) {
       // Lower panes belong to one indicator (or CVD + delta: CVD first, it's the one on the axis).
       const inPane = owners.filter(([sr]) => { try { return !!sr && sr.getPane().paneIndex() === p.paneIndex; } catch { return false; } }).map(([, k]) => k);
