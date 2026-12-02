@@ -39,11 +39,11 @@ const FEATURES: Feature[] = [
   },
   {
     title: "The numbers behind the move.",
-    body: "See whether a move has real positioning behind it. Market pulse shows what's unusual right now, Volatility tracks implied and realised vol, Cost basis shows where top traders break even, and Key levels ranks the gamma, cost-basis and liquidation levels that matter most.",
+    body: "A move is only as strong as the positions behind it. See who's crowded, who's underwater, what volatility is pricing in, and where the big levels sit.",
     img: "/f-analytics.webp",
     w: 1120,
     h: 424,
-    alt: "Mako Analytics for BTC with Overview, Key levels, Market pulse, Volatility and Cost basis tabs: price, open interest, funding, volume, sharps vs donors and cumulative returns by session",
+    alt: "Mako Analytics for BTC with Overview, Market pulse, Volatility and Cost basis tabs: price, open interest, funding, volume, sharps vs donors and cumulative returns by session",
     wide: true,
   },
 ]
