@@ -282,7 +282,8 @@ export function absorptionSignal(trades: Trade[], candles: Candle[], now: number
     ...base,
     available: true,
     score,
-    value: `${pct(ret * 100)} on ${effort >= 0 ? "+" : "−"}${Math.abs(Math.round(effort * 100))}% delta`,
+    // Display the same hard-window net share the flow card shows (score still uses the smoothed effort).
+    value: `${pct(ret * 100)} on ${d.ratio >= 0 ? "+" : "−"}${Math.abs(Math.round(d.ratio * 100))}% delta`,
     read,
   };
 }

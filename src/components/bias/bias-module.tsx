@@ -808,7 +808,10 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
   const d = deltaOf(bias);
   const ratio = d?.available && d.meta ? d.meta.ratio : null;
   const warm = Math.min(1, bias.tapeMinutes / warmupFor(bias));
-  const win = { "5m": "5m", "15m": "15m", "1h": "1h" }[active];
+  // Until this tab's tape covers the window, the live read covers only what's been seen.
+  const winMin = { "5m": 5, "15m": 15, "1h": 60 }[active];
+  const seen = bias.source === "recorder" ? winMin : Math.floor(Math.min(winMin, bias.tapeMinutes));
+  const win = seen >= winMin ? active : `${Math.max(1, seen)}m (of ${active})`;
   const markerLeft = ratio == null ? "50%" : `${50 + Math.max(-1, Math.min(1, ratio / 0.4)) * 50}%`;
   const oi = bias.signals.find((s) => s.id === "oi");
   // Green/red glow follows who is aggressing (net taker volume), stronger past 20% net.
@@ -921,7 +924,11 @@ function MtfRow({ mtf, active }: { mtf: NonNullable<OrderflowState["mtf"]>; acti
           return (
             <div key={b.horizon} className={cn("rounded-[8px] border px-2.5 py-2", b.horizon === active ? "border-border-strong bg-elevated/40" : "border-border bg-void")}>
               <div className="flex items-baseline justify-between">
-                <span className="ds-num text-[11px] text-txt-muted">{b.horizon}{b.source === "recorder" && <span className="ml-1 text-txt-dim" title="From the 24/7 recorder until this tab's tape warms up">rec</span>}</span>
+                <span className="ds-num text-[11px] text-txt-muted">{b.horizon}{b.source === "recorder"
+                  ? <span className="ml-1 text-txt-dim" title="From the 24/7 recorder until this tab's tape warms up">rec</span>
+                  : b.tapeMinutes < ({ "5m": 5, "15m": 15, "1h": 60 } as const)[b.horizon] && (
+                    <span className="ml-1 text-txt-dim" title={`Only ${Math.floor(b.tapeMinutes)} min of tape so far`}>{Math.max(1, Math.floor(b.tapeMinutes))}m</span>
+                  )}</span>
                 <span className={cn("ds-num text-[12.5px] font-semibold", tone)}>
                   {r == null ? "…" : signedShare(r, b.source === "recorder")}
                 </span>
