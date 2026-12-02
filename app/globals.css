@@ -13,6 +13,7 @@
   --up: #0f8a5f;
   --down: #c53b2c;
   --serif: "Newsreader Variable", Georgia, serif;
+  --display: "Inter Tight Variable", "Inter Variable", system-ui, sans-serif;
   --sans: "Inter Variable", system-ui, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, monospace;
 }
@@ -76,9 +77,8 @@ button, input { font: inherit; }
 .hero-in { position: relative; z-index: 1; max-width: 1080px; margin: 0 auto; padding: 0 24px; text-align: center; display: flex; flex-direction: column; align-items: center; }
 
 .headline {
-  margin: 0; font-family: var(--serif); font-weight: 400; font-size: clamp(40px, 5.3vw, 76px);
-  line-height: 1.04; letter-spacing: -0.02em; color: var(--text); text-wrap: balance;
-  font-variation-settings: "opsz" 72;
+  margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(40px, 5.3vw, 76px);
+  line-height: 1.04; letter-spacing: -0.035em; color: var(--text); text-wrap: balance;
 }
 .sub { margin: 22px auto 0; max-width: 560px; font-size: 17px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
 .join { margin-top: 32px; width: 100%; display: flex; justify-content: center; scroll-margin-top: 120px; }
@@ -136,7 +136,7 @@ button, input { font: inherit; }
 .fcard-wide { grid-template-rows: auto minmax(0, 1fr); padding: 44px 48px 40px; gap: 28px; }
 .fcard-tall { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; padding: 48px 64px; gap: 64px; }
 .fcard-copy { max-width: 560px; }
-.fcard-title { margin: 0; font-family: var(--serif); font-weight: 400; font-size: clamp(28px, 3vw, 42px); line-height: 1.1; letter-spacing: -0.015em; text-wrap: balance; font-variation-settings: "opsz" 48; }
+.fcard-title { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(28px, 3vw, 40px); line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; }
 .fcard-body { margin: 14px 0 0; font-size: 17px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
 .fcard-shot { margin: 0; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .fcard-wide .fcard-shot img { width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: 12px; }
@@ -157,7 +157,7 @@ button, input { font: inherit; }
 
 /* markets */
 .markets { padding: 120px 0 120px; text-align: center; background: var(--paper); }
-.h2 { margin: 0; padding: 0 24px; font-family: var(--serif); font-weight: 400; font-size: clamp(36px, 4.6vw, 60px); line-height: 1.06; letter-spacing: -0.02em; text-wrap: balance; font-variation-settings: "opsz" 60; }
+.h2 { margin: 0; padding: 0 24px; font-family: var(--display); font-weight: 600; font-size: clamp(34px, 4.4vw, 56px); line-height: 1.04; letter-spacing: -0.035em; text-wrap: balance; }
 .sub-sm { padding: 0 24px; font-size: 16px; }
 .wall {
   margin-top: 56px; display: grid; gap: 12px;
