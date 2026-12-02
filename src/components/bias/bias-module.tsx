@@ -792,11 +792,8 @@ function flowHeadline(ratio: number | null, mtf: OrderflowState["mtf"], active: 
   if (mtf) {
     const others = (["5m", "15m", "1h"] as const).filter((h) => h !== active).map((h) => ({ h, s: sideOf(ratioOf(mtf[h])) }));
     const against = others.filter((o) => o.s !== 0 && o.s !== side);
-    if (against.length) {
-      const word = (x: number) => (x > 0 ? "buying" : x < 0 ? "selling" : "balanced");
-      if (against.some((o) => o.s !== against[0].s)) return { text: "Mixed across timeframes", side: 0 };
-      return { text: `Mixed: ${active} ${word(side)}, ${against.map((o) => o.h).join("/")} ${word(against[0].s)}`, side: 0 };
-    }
+    // Windows disagree: say so plainly; the 5m/15m/1h tiles below show which way each leans.
+    if (against.length) return { text: "Mixed flow", side: 0 };
   }
   return { text: side > 0 ? "Buyers aggressing" : side < 0 ? "Sellers aggressing" : "Balanced", side };
 }
