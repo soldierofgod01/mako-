@@ -143,13 +143,21 @@ button, input { font: inherit; }
 .fcard-wide .fcard-shot img { width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: 12px; }
 .fcard-tall .fcard-shot { align-items: center; justify-content: center; }
 .fcard-tall .fcard-shot img { max-width: 100%; max-height: 100%; height: auto; border-radius: 16px; box-shadow: 0 30px 60px -24px rgba(11, 18, 32, 0.45); }
-/* phones: plain stacked list */
-.features-list { display: grid; gap: 20px; padding: 24px 14px 24px; }
-.deck-card-static { grid-area: auto; margin: 0; width: 100%; will-change: auto; transform: none; }
-.deck-card-static .fcard { height: auto; }
-.deck-card-static .fcard-wide { padding: 28px 22px 22px; gap: 22px; }
-.deck-card-static .fcard-tall { grid-template-columns: 1fr; padding: 28px 22px 28px; gap: 24px; }
-.deck-card-static .fcard-wide .fcard-shot img { height: auto; }
+/* phones: same deck, compact cards (lite motion is set in Features.tsx) */
+@media (max-width: 767px) {
+  .deck-stage { padding: 0 14px; perspective: none; }
+  .deck-card { margin-top: 2svh; }
+  .fcard { height: auto; max-height: 80svh; border-radius: 20px; }
+  .deck-dim { border-radius: 20px; }
+  .deck-veil { background: #ececee; }
+  .fcard-wide { padding: 24px 20px 20px; gap: 18px; }
+  .fcard-tall { grid-template-columns: 1fr; padding: 24px 20px 20px; gap: 18px; }
+  .fcard-title { font-size: 26px; }
+  .fcard-body { margin-top: 10px; font-size: 15px; line-height: 1.55; }
+  .fcard-shot img { max-height: 42svh; }
+  .fcard-wide .fcard-shot img { width: auto; height: auto; max-width: 100%; max-height: 42svh; border-radius: 10px; }
+  .fcard-tall .fcard-shot img { width: auto; max-width: 100%; max-height: 34svh; border-radius: 12px; }
+}
 @media (max-width: 1100px) {
   .fcard-wide { padding: 36px 36px 32px; }
   .fcard-tall { padding: 40px 36px; gap: 40px; }

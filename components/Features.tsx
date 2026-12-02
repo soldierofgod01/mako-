@@ -6,8 +6,9 @@ import { MotionConfig, motion, useReducedMotion, useScroll, useSpring, useTransf
 // The section is STEP svh of scroll per card with a sticky stage. As you scroll, the next card
 // rises from below leaning toward you in 3D and out of focus, then flattens and sharpens as it
 // lands; the cards beneath lean back, sink and dim. One spring-smoothed scroll value drives every
-// card. Reduced motion: cards just swap in place. Phones (< 768px): a plain stacked list, since a
-// pinned card with copy + screenshot doesn't fit a phone screen.
+// card. Reduced motion: cards just swap in place. Phones (< 768px): the same deck in a lighter mode
+// (slide + scale + dim, no 3D tilt or blur, which stutter on phone GPUs) with compact cards
+// capped at 80svh.
 
 type Feature = { tag: string; title: string; body: string; img: string; w: number; h: number; alt: string; wide?: boolean }
 
@@ -110,7 +111,7 @@ function CardBody({ f }: { f: Feature }) {
   )
 }
 
-function Card({ f, i, count, progress, still }: { f: Feature; i: number; count: number; progress: MotionValue<number>; still: boolean }) {
+function Card({ f, i, count, progress, still, lite }: { f: Feature; i: number; count: number; progress: MotionValue<number>; still: boolean; lite: boolean }) {
   // cards now lying on top of this one, counted smoothly
   const above = (v: number) => {
     let n = 0
@@ -122,16 +123,22 @@ function Card({ f, i, count, progress, still }: { f: Feature; i: number; count: 
   const scale = useTransform(progress, (v) => 0.9 + 0.1 * arrived(i, v, count) - above(v) * 0.05)
   const filter = useTransform(progress, (v) => `blur(${((1 - arrived(i, v, count)) ** 2 * 12 + above(v) * 1.1).toFixed(2)}px)`)
   const dim = useTransform(progress, (v) => above(v) * 0.07)
+  // phones: cards differ in height, so a covered card fades to a plain grey panel (no text peeking out)
+  const veil = useTransform(progress, (v) => Math.min(1, above(v) * 1.25))
   const stillY = useTransform(progress, (v) => (arrived(i, v, count) >= 0.5 ? "0svh" : "110svh"))
 
   return (
     <motion.article
       className="deck-card"
       aria-label={f.title}
-      style={{ zIndex: i + 1, ...(still ? { y: stillY } : { y, rotateX, scale, filter }) }}
+      style={{ zIndex: i + 1, ...(still ? { y: stillY } : lite ? { y, scale, rotateX: 0, filter: "none" } : { y, rotateX, scale, filter }) }}
     >
       <CardBody f={f} />
-      <motion.div aria-hidden className="deck-dim" style={{ opacity: still ? 0 : dim }} />
+      {lite ? (
+        <motion.div aria-hidden className="deck-dim deck-veil" style={{ opacity: still ? 0 : veil }} />
+      ) : (
+        <motion.div aria-hidden className="deck-dim" style={{ opacity: still ? 0 : dim }} />
+      )}
     </motion.article>
   )
 }
@@ -145,25 +152,13 @@ export default function Features() {
   // light, critically damped smoothing: follows the wheel closely and never overshoots
   const progress = useSpring(scrollYProgress, { stiffness: 380, damping: 48, mass: 0.35 })
 
-  if (phone) {
-    return (
-      <section className="features-list" aria-label="What Mako does">
-        {FEATURES.map((f) => (
-          <article key={f.img} className="deck-card deck-card-static" aria-label={f.title}>
-            <CardBody f={f} />
-          </article>
-        ))}
-      </section>
-    )
-  }
-
   return (
     <MotionConfig reducedMotion="user">
       {/* STEP svh of scroll per card; the stage stays pinned while they are dealt onto it */}
       <section ref={deck} className="deck" style={{ height: `${100 + (count - 1) * STEP}svh` }} aria-label="What Mako does">
         <div className="deck-stage">
           {FEATURES.map((f, i) => (
-            <Card key={f.img} f={f} i={i} count={count} progress={progress} still={reduce} />
+            <Card key={f.img} f={f} i={i} count={count} progress={progress} still={reduce} lite={phone} />
           ))}
         </div>
       </section>
