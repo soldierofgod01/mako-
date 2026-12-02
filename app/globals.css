@@ -56,6 +56,11 @@ button, input { font: inherit; }
   color: var(--ink); font-size: 14px; font-weight: 600; transition: background 0.15s;
 }
 .nav-login:hover { background: rgba(11, 18, 32, 0.06); }
+.nav-icon {
+  width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px;
+  color: var(--ink); transition: background 0.15s, color 0.15s;
+}
+.nav-icon:hover { background: rgba(11, 18, 32, 0.06); color: #5865f2; }
 
 /* hero */
 .hero { position: relative; padding-top: 148px; overflow: hidden; background: var(--paper); }
@@ -162,6 +167,9 @@ button, input { font: inherit; }
 .foot-in p { margin: 0; }
 .foot .brand { color: var(--text); }
 .foot .wordmark { font-size: 22px; }
+.foot-right { display: flex; align-items: center; gap: 20px; }
+.foot-link { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 500; transition: color 0.15s; }
+.foot-link:hover { color: var(--ink); }
 
 @media (max-width: 640px) {
   .hero { padding-top: 120px; }
@@ -180,6 +188,7 @@ button, input { font: inherit; }
   .brand img { width: 28px; height: 28px; }
   .nav-right { gap: 2px; }
   .nav-login { padding: 0 10px; font-size: 13px; height: 34px; }
+  .nav-icon { width: 34px; height: 34px; }
   .nav-cta { padding: 0 12px; font-size: 13px; height: 34px; }
 }
 @media (max-width: 360px) {
