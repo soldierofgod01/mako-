@@ -20,8 +20,8 @@ const FEATURES: Feature[] = [
     alt: "Mako range card reading Breakout likely: about 2.4% expected range over the next 4 hours against a usual 2.6%, with breaks running at least half a range 49% of the time against a usual 37%",
   },
   {
-    title: "A chart built for order flow.",
-    body: "Delta, VWAP bands, volume profiles and options gamma strikes, with open interest, funding, absorption and large-trade bubbles a click away. Every indicator has full settings, plus 50+ drawing tools and one-click snapshots to share.",
+    title: "Read the flow, not just the price.",
+    body: "Price tells you what happened. Order flow tells you why: who was aggressive, where size actually traded, and which levels the market is leaning on.",
     img: "/f-chart.webp",
     w: 1120,
     h: 526,
