@@ -14,7 +14,7 @@ export default function Shot() {
   if (state !== "ok") return null
   return (
     <figure className="shot">
-      <img src="/terminal.webp" alt="The Mako terminal on BTC 15m: live chart with the drawing toolbar, and the Bias panel reading Breakout likely with buyers aggressing" width={1861} height={951} />
+      <img src="/terminal.webp" alt="The Mako terminal on BTC 15m: live chart, real-time order book with bid/ask imbalance, and the Bias panel reading Breakout likely with buyers aggressing" width={1920} height={951} />
     </figure>
   )
 }
