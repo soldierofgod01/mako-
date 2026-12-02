@@ -134,7 +134,7 @@ function LineStylePicker({ value, onChange }: { value: LineStyle; onChange: (l: 
     </div>
   );
 }
-function Menu({ onClose, className, children }: { onClose: () => void; className?: string; children: React.ReactNode }) {
+function Menu({ onClose, className, style, children }: { onClose: () => void; className?: string; style?: React.CSSProperties; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const down = (e: MouseEvent) => { if (!ref.current?.parentElement?.contains(e.target as Node)) onClose(); };
@@ -143,7 +143,7 @@ function Menu({ onClose, className, children }: { onClose: () => void; className
     document.addEventListener("keydown", key);
     return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
   }, [onClose]);
-  return <div ref={ref} onMouseDown={(e) => e.stopPropagation()} className={cn("absolute z-50 rounded-xl border border-white/[0.1] bg-[#1A1A1E] shadow-2xl py-1", className)}>{children}</div>;
+  return <div ref={ref} style={style} onMouseDown={(e) => e.stopPropagation()} className={cn("absolute z-50 rounded-xl border border-white/[0.1] bg-[#1A1A1E] shadow-2xl py-1", className)}>{children}</div>;
 }
 function MenuItem({ icon, on, onClick, children, sub }: { icon?: React.ReactNode; on?: boolean; onClick: () => void; children: React.ReactNode; sub?: string }) {
   return (
@@ -197,18 +197,43 @@ export function Seg<T extends string | number | boolean>({ value, options, onCha
   );
 }
 export function Select<T extends string | number>({ value, options, onChange, width = 132 }: { value: T; options: { v: T; label: string; sub?: string }[]; onChange: (v: T) => void; width?: number }) {
-  const [open, setOpen] = useState(false);
+  // The list is position: fixed, placed from the button, so a scrolling settings panel
+  // can't clip it; it opens upward when there isn't room below.
+  const [pos, setPos] = useState<React.CSSProperties | null>(null);
+  const btn = useRef<HTMLButtonElement>(null);
   const cur = options.find((o) => o.v === value);
+  const wide = options.some((o) => o.sub);
+  const toggle = () => {
+    if (pos) { setPos(null); return; }
+    const r = btn.current?.getBoundingClientRect();
+    if (!r) return;
+    const listH = Math.min(280, options.length * (wide ? 46 : 32) + 10);
+    const up = r.bottom + 4 + listH > window.innerHeight - 8 && r.top - 4 - listH > 8;
+    const w = Math.max(width, wide ? 260 : 0);
+    setPos({ position: "fixed", left: Math.max(8, r.right - w), width: w, ...(up ? { top: r.top - 4 - listH } : { top: r.bottom + 4 }) });
+  };
+  useEffect(() => {
+    if (!pos) return;
+    // Scrolling anything else moves the button away from the list: close it.
+    const close = (e: Event) => {
+      const t = e.target as HTMLElement | null;
+      const inList = !!t && typeof t.closest === "function" && (!!t.closest("[data-select-list]") || !!t.querySelector?.(":scope > [data-select-list]"));
+      if (!inList) setPos(null);
+    };
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
+  }, [pos]);
   return (
     <div className="relative">
-      <button onClick={() => setOpen(!open)} style={{ width }} className="h-8 px-2.5 rounded-lg bg-white/[0.04] border border-white/[0.1] flex items-center justify-between gap-2 text-[12.5px] font-medium text-white hover:border-white/[0.2]">
+      <button ref={btn} onClick={toggle} style={{ width }} className="h-8 px-2.5 rounded-lg bg-white/[0.04] border border-white/[0.1] flex items-center justify-between gap-2 text-[12.5px] font-medium text-white hover:border-white/[0.2]">
         <span className="truncate">{cur?.label ?? String(value)}</span>
         <span className="text-[#8E8E96] text-[9px]">▼</span>
       </button>
-      {open && (
-        <Menu onClose={() => setOpen(false)} className={cn("right-0 top-8 max-h-[280px] overflow-y-auto", options.some((o) => o.sub) ? "w-[260px]" : "")}>
-          <div style={{ minWidth: width }}>
-            {options.map((o) => <MenuItem key={String(o.v)} on={o.v === value} sub={o.sub} onClick={() => { onChange(o.v); setOpen(false); }}>{o.label}</MenuItem>)}
+      {pos && (
+        <Menu onClose={() => setPos(null)} style={pos} className="max-h-[280px] overflow-y-auto">
+          <div data-select-list>
+            {options.map((o) => <MenuItem key={String(o.v)} on={o.v === value} sub={o.sub} onClick={() => { onChange(o.v); setPos(null); }}>{o.label}</MenuItem>)}
           </div>
         </Menu>
       )}

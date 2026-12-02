@@ -541,7 +541,8 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!open) return;
-    requestAnimationFrame(() => inputRef.current?.focus());
+    // preventScroll: focusing must not scroll the chart panel sideways.
+    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
     const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("mousedown", close);
@@ -573,7 +574,7 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
         {active > 0 && <span className="ds-num text-[11px] text-txt-muted">{active}</span>}
       </button>
       {open && (
-        <div onWheel={(e) => e.stopPropagation()} className="absolute left-0 top-9 z-50 w-[388px] rounded-xl border border-border-strong bg-elevated shadow-2xl flex flex-col max-h-[min(600px,calc(100vh-170px))]">
+        <div onWheel={(e) => e.stopPropagation()} className="absolute right-0 top-9 z-50 w-[388px] rounded-xl border border-border-strong bg-elevated shadow-2xl flex flex-col max-h-[min(600px,calc(100vh-170px))]">
           <div className="p-2 border-b border-border">
             <div className="h-8 flex items-center gap-2 px-2.5 rounded-full bg-panel border border-border">
               <Search className="w-3.5 h-3.5 text-txt-muted shrink-0" />

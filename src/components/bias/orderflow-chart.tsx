@@ -93,7 +93,7 @@ export type Indicators = Record<IndicatorId, IndicatorState>;
 
 const ALL_INDICATORS: { id: IndicatorId; label: string; desc: string }[] = [
   { id: "volume", label: "Volume", desc: "Traded volume per candle, in USD" },
-  { id: "vwap", label: "VWAP", desc: "Daily volume-weighted average price, with σ bands" },
+  { id: "vwap", label: "VWAP", desc: "Volume-weighted average price from the start of each day (or week / month), with σ bands" },
   { id: "vpvr", label: "Volume profile", desc: "Visible range · POC and value area" },
   { id: "profile", label: "Session volume profile", desc: "Today (UTC) · POC and value area" },
   { id: "heatmap", label: "Order book heatmap", desc: "Resting liquidity over time · live session" },
@@ -1338,6 +1338,17 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
           entry.dataKey = "";
         }
         sr.applyOptions({ color: css(l.color), lineWidth: l.width as 1, lineStyle: LINE_STYLE[l.style], priceFormat: fmt });
+        // Own-pane studies keep their guide levels (RSI 70/30, Stoch 80/20) in view.
+        if (own && out.levels?.length) {
+          const lvMin = Math.min(...out.levels.map((x) => x.v)), lvMax = Math.max(...out.levels.map((x) => x.v));
+          sr.applyOptions({
+            autoscaleInfoProvider: (orig: () => { priceRange: { minValue: number; maxValue: number } | null } | null) => {
+              const r = orig();
+              const lo = Math.min(lvMin, r?.priceRange?.minValue ?? lvMin), hi = Math.max(lvMax, r?.priceRange?.maxValue ?? lvMax);
+              return { priceRange: { minValue: lo, maxValue: hi }, margins: { above: 6, below: 6 } };
+            },
+          });
+        }
       }
       entry.hist?.applyOptions({ priceFormat: fmt });
       // Data: full set when anything but the newest bar changed, else just the newest bar.
