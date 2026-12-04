@@ -60,6 +60,11 @@ const WRITE_EVERY_MS = 2 * 60_000;
 // History for the heatmap: one coarse frame per coin every 5 min, biggest coins only.
 const HIST_EVERY_MS = 5 * 60_000;
 const HIST_COINS = 30;
+// Order-book heatmap history: these coins' books (a fine one near price + a
+// coarse wide one), averaged every 5s; one frame a minute (kept 3 days) and
+// 15-min rollups (kept 14 days) in Supabase book_heat.
+const HEAT_COINS = (process.env.HEAT_COINS ?? "BTC,ETH,SOL,HYPE").split(",").map((x) => x.trim()).filter(Boolean);
+const START_MINUTE = Math.floor(Date.now() / 60_000) * 60_000;
 
 if (!TOKEN && !DRY_RUN) {
   console.warn("TRACK_TOKEN not set — skipping.");
@@ -333,11 +338,13 @@ function connect(attempt = 0) {
     wsOpen = true;
     log(`ws open — subscribing trades for ${perpCoins.length} coins`);
     for (const c of perpCoins) ws?.send(JSON.stringify({ method: "subscribe", subscription: { type: "trades", coin: c } }));
+    subscribeBooks();
   };
   ws.onmessage = (ev) => {
     try {
       const msg = JSON.parse(String(ev.data));
       if (msg.channel === "trades") onTrades(msg.data);
+      else if (msg.channel === "l2Book") onBook(msg.data);
     } catch { /* ignore */ }
   };
   ws.onclose = () => {
@@ -364,6 +371,105 @@ async function pollCtx() {
     perpCoins = coins;
     if (wsOpen && fresh.length) for (const c of fresh) ws?.send(JSON.stringify({ method: "subscribe", subscription: { type: "trades", coin: c } }));
   } catch (e) { log("ctx poll failed", String(e).slice(0, 100)); }
+}
+
+// ── Order-book heatmap recording ─────────────────────────────────
+type Lv = [number, number];
+interface BookHeat {
+  sig: number | null;
+  fine: { tick: number; lv: Lv[]; t: number } | null;
+  coarse: { tick: number; lv: Lv[]; t: number } | null;
+  acc: { min: number; n: number; fine: Map<number, number>; coarse: Map<number, number>; fineTick: number; coarseTick: number } | null;
+  q: { slot: number; n: number; fine: Map<number, number>; coarse: Map<number, number>; fineTick: number; coarseTick: number } | null;
+}
+const BH = new Map<string, BookHeat>(HEAT_COINS.map((c) => [c, { sig: null, fine: null, coarse: null, acc: null, q: null }]));
+const pendingHeat: object[] = [];
+
+// Same aggregation as the Terminal's book (≈0.2% of price per 20 levels, 3–5 sig figs).
+function pickSigFigs(price: number): number {
+  const mag = Math.floor(Math.log10(price));
+  for (const n of [5, 4, 3]) if ((20 * Math.pow(10, mag - n + 1)) / price >= 0.002) return n;
+  return 3;
+}
+const heatSig = (fine: number) => Math.max(2, fine - 1);
+
+function subscribeBooks() {
+  for (const [coin, b] of BH) {
+    const mark = ctx.get(coin)?.mark;
+    if (!mark) continue;
+    b.sig ??= pickSigFigs(mark);
+    ws?.send(JSON.stringify({ method: "subscribe", subscription: { type: "l2Book", coin, nSigFigs: b.sig } }));
+    ws?.send(JSON.stringify({ method: "subscribe", subscription: { type: "l2Book", coin, nSigFigs: heatSig(b.sig) } }));
+  }
+}
+
+function onBook(d: { coin: string; levels: { px: string; sz: string }[][] }) {
+  const b = BH.get(d.coin);
+  if (!b || b.sig === null || !Array.isArray(d.levels) || d.levels.length < 2) return;
+  const bids = d.levels[0], asks = d.levels[1];
+  if (!bids.length || !asks.length) return;
+  const mid = (+bids[0].px + +asks[0].px) / 2;
+  if (!(mid > 0)) return;
+  const fineTick = Math.pow(10, Math.floor(Math.log10(mid)) - b.sig + 1);
+  let spacing = Infinity;
+  for (let i = 1; i < bids.length; i++) { const g = Math.abs(+bids[i - 1].px - +bids[i].px); if (g > 0) spacing = Math.min(spacing, g); }
+  const lv: Lv[] = [];
+  for (const l of [...bids, ...asks]) { const px = +l.px, usd = px * +l.sz; if (px > 0 && usd > 0) lv.push([px, usd]); }
+  // Two books share the channel: the coarse one has ~10× the level spacing.
+  if (spacing > fineTick * 3) b.coarse = { tick: fineTick * 10, lv, t: Date.now() };
+  else b.fine = { tick: fineTick, lv, t: Date.now() };
+}
+
+const avgOf = (m: Map<number, number>, n: number): Lv[] => [...m].map(([px, u]) => [px, Math.round(u / n)] as Lv).filter(([, u]) => u > 0);
+
+function closeMinute(coin: string, b: BookHeat, a: NonNullable<BookHeat["acc"]>) {
+  if (a.min <= START_MINUTE || a.n < 3) return; // partial first minute / too few samples
+  pendingHeat.push({ coin, res: "1m", t: new Date(a.min).toISOString(), data: { fineTick: a.fineTick, coarseTick: a.coarseTick, fine: avgOf(a.fine, a.n), coarse: avgOf(a.coarse, a.n) } });
+  const slot = Math.floor(a.min / 900_000) * 900_000;
+  if (b.q && b.q.slot !== slot) {
+    const q = b.q;
+    if (q.n >= 10) pendingHeat.push({ coin, res: "15m", t: new Date(q.slot).toISOString(), data: { fineTick: q.fineTick, coarseTick: q.coarseTick, fine: avgOf(q.fine, q.n), coarse: avgOf(q.coarse, q.n) } });
+    b.q = null;
+  }
+  b.q ??= { slot, n: 0, fine: new Map(), coarse: new Map(), fineTick: a.fineTick, coarseTick: a.coarseTick };
+  const q = b.q;
+  q.n++;
+  // 15-min rows snap to their tick so a drifting price doesn't scatter them.
+  const into = (src: Map<number, number>, dst: Map<number, number>, tick: number) => {
+    for (const [px, u] of src) { const k = tick > 0 ? Number((Math.round(px / tick) * tick).toPrecision(8)) : px; dst.set(k, (dst.get(k) ?? 0) + u / a.n); }
+  };
+  into(a.fine, q.fine, a.fineTick);
+  into(a.coarse, q.coarse, a.coarseTick);
+  q.fineTick = a.fineTick; q.coarseTick = a.coarseTick;
+}
+
+/** Every 5s: add each heat coin's latest books (if fresh) to this minute's average. */
+function sampleBooks() {
+  const now = Date.now();
+  const min = Math.floor(now / 60_000) * 60_000;
+  for (const [coin, b] of BH) {
+    if (!b.acc || b.acc.min !== min) {
+      if (b.acc) closeMinute(coin, b, b.acc);
+      b.acc = { min, n: 0, fine: new Map(), coarse: new Map(), fineTick: b.fine?.tick ?? 0, coarseTick: b.coarse?.tick ?? 0 };
+    }
+    const a = b.acc;
+    const fresh = (x: BookHeat["fine"]) => (x && now - x.t < 15_000 ? x : null);
+    const f = fresh(b.fine), c = fresh(b.coarse);
+    if (!f && !c) continue;
+    a.n++;
+    for (const [px, u] of f?.lv ?? []) a.fine.set(px, (a.fine.get(px) ?? 0) + u);
+    for (const [px, u] of c?.lv ?? []) a.coarse.set(px, (a.coarse.get(px) ?? 0) + u);
+    if (f) a.fineTick = f.tick;
+    if (c) a.coarseTick = c.tick;
+  }
+}
+
+async function flushHeat() {
+  if (!pendingHeat.length) return;
+  const batch = pendingHeat.splice(0);
+  if (DRY_RUN) { log("DRY heat", batch.length); return; }
+  try { await supabaseRpc("book_heat_ingest", { p_token: TOKEN, p_rows: batch }); }
+  catch (e) { log("heat write failed (will retry)", String(e).slice(0, 120)); if (pendingHeat.length < 2_000) pendingHeat.unshift(...batch); }
 }
 
 // ── Build + write the map ────────────────────────────────────────
@@ -482,6 +588,8 @@ async function main() {
   connect();
   const timers = [
     setInterval(schedulerTick, 100),
+    setInterval(sampleBooks, 5_000),
+    setInterval(() => { void flushHeat(); }, 60_000),
     setInterval(pollCtx, 60_000),
     setInterval(() => { void loadUniverse().catch((e) => log("universe refresh failed", String(e).slice(0, 100))); }, LEADERBOARD_TTL),
     setInterval(() => { void write(); }, WRITE_EVERY_MS),

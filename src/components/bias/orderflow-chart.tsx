@@ -30,7 +30,7 @@ import { ChevronDown, ChevronUp, Eye, EyeOff, Settings2, X } from "lucide-react"
 import type { FieldValue, Values } from "./chart-settings";
 import { absorptionMarks, heikinAshi, volumeProfile, vwapSeries, type VolumeProfile } from "@/lib/bias/chart-math";
 import { fmtUsd } from "@/lib/bias/engine";
-import { buildFootprint, niceStep } from "@/lib/bias/footprint";
+import { buildFootprint, niceStep, type HeatFrame } from "@/lib/bias/footprint";
 import type { LiqLevel } from "@/lib/cohorts/cohorts";
 import type { VolState } from "@/lib/vol/use-vol";
 import { rollingRv } from "@/lib/vol/options";
@@ -98,7 +98,7 @@ const ALL_INDICATORS: { id: IndicatorId; label: string; desc: string }[] = [
   { id: "vwap", label: "VWAP", desc: "Volume-weighted average price from the start of each day (or week / month), with σ bands" },
   { id: "vpvr", label: "Volume profile", desc: "Visible range · POC and value area" },
   { id: "profile", label: "Session volume profile", desc: "Today (UTC) · POC and value area" },
-  { id: "heatmap", label: "Order book heatmap", desc: "Resting liquidity over time · live session" },
+  { id: "heatmap", label: "Order book heatmap", desc: "Resting liquidity over time · recorded for BTC, ETH, SOL, HYPE" },
   { id: "footprint", label: "Footprint", desc: "Buy × sell volume per price inside each candle" },
   { id: "bubbles", label: "Large trades", desc: "Big market orders as bubbles · since the tab opened" },
   { id: "liqs", label: "Liquidation map", desc: "Where ~10k tracked wallets get force-closed" },
@@ -117,7 +117,7 @@ const ALL_INDICATORS: { id: IndicatorId; label: string; desc: string }[] = [
 // Parked Nov 2026: browser-only tape/book made these far weaker than dedicated
 // order-flow terminals (MMT). Code and layers are kept so they can return,
 // e.g. Large trades bubbles once prints are served from stored history.
-export const PARKED_INDICATORS: IndicatorId[] = ["heatmap", "footprint"];
+export const PARKED_INDICATORS: IndicatorId[] = ["footprint"];
 export const INDICATORS = ALL_INDICATORS.filter((i) => !PARKED_INDICATORS.includes(i.id));
 
 export const DEFAULT_INDICATORS: Indicators = {
@@ -194,6 +194,8 @@ interface Props {
   liqMap?: LiqMapResponse | null;
   /** Liquidation map history (heatmap behind the candles). */
   liqHeat?: LiqHeatResponse | null;
+  /** Recorded order-book heatmap frames (before the live session). */
+  bookHeat?: HeatFrame[] | null;
   vol?: VolState;
   chartType?: ChartType;
   scaleMode?: ScaleMode;
@@ -213,7 +215,7 @@ interface Hover {
   o: number; h: number; l: number; c: number; v?: number; t: number;
 }
 
-export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, setIndicators, liqLevels, liqMap, liqHeat, vol, chartType = "candles", scaleMode = "normal", viewCmd, onNeedOlder, settings, setSettings, studies, setStudies, snapRef }: Props) {
+export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, setIndicators, liqLevels, liqMap, liqHeat, bookHeat, vol, chartType = "candles", scaleMode = "normal", viewCmd, onNeedOlder, settings, setSettings, studies, setStudies, snapRef }: Props) {
   // An indicator that can't work on this coin / timeframe stays listed (with the reason)
   // but draws nothing: treat it as off for drawing.
   const indicators = useMemo(() => {
@@ -1200,7 +1202,10 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     for (const l of [heat, fp, bub]) { l.times = times; l.iv = ivMs; }
 
     heat.enabled = on(indicators.heatmap);
-    heat.frames = of.layers.heat;
+    // Recorded history first, then the live book from where it starts.
+    const live = of.layers.heat;
+    const liveStart = live[0]?.t ?? Infinity;
+    heat.frames = bookHeat?.length ? [...bookHeat.filter((f) => f.t < liveStart), ...live] : live;
 
     fp.enabled = on(indicators.footprint);
     if (fp.enabled) {
@@ -1225,7 +1230,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     }
     candleRef.current?.applyOptions(candleStyle(chartType, fp.enabled));
     for (const l of [heat, fp, bub]) l.refresh();
-  }, [chart, of.layers, of.allPrints, of.whaleMin, interval, chartType, indicators.heatmap, indicators.footprint, indicators.bubbles, settings.bubbles.min]);
+  }, [chart, of.layers, bookHeat, of.allPrints, of.whaleMin, interval, chartType, indicators.heatmap, indicators.footprint, indicators.bubbles, settings.bubbles.min]);
 
   // Liquidation map with levels price has traded through since the snapshot dropped (those positions are gone).
   const liqView = useMemo(() => {
@@ -1525,7 +1530,10 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       case "vwap": return vwapNow != null ? vwapNow.toFixed(prec) : "";
       case "profile": return profile ? `POC ${profile.poc.toFixed(prec)}` : "";
       case "vpvr": return vpvr ? `POC ${vpvr.poc.toFixed(prec)} · ${vpvr.measured >= 0.5 ? "buy/sell from trades" : "buy/sell estimated"}` : "";
-      case "heatmap": return `${heatMins}m recorded`;
+      case "heatmap": {
+        const rec = bookHeat?.length ? Math.round((Date.now() - bookHeat[0].t) / 3_600_000) : 0;
+        return rec >= 1 ? `${rec >= 48 ? `${Math.round(rec / 24)}d` : `${rec}h`} recorded + live` : ["BTC", "ETH", "SOL", "HYPE"].includes(coin) ? `${heatMins}m live · history recording` : `${heatMins}m live · history for BTC/ETH/SOL/HYPE only`;
+      }
       case "bubbles": return `≥ ${fmtUsd(settings.bubbles.min || of.whaleMin).replace("+", "")}`;
       case "liqs": return liqLegend ?? (liqMap?.stale ? `Map offline · ${nearLiqs} levels from 240 wallets` : `${nearLiqs} within ±${settings.liqs.range}%`);
       case "delta": return deltaAt != null ? fmtUsd(deltaAt) : "—";

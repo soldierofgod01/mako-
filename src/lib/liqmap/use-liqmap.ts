@@ -39,3 +39,26 @@ export function useLiqHeat(coin: string, from: number, enabled: boolean) {
   });
   return q.data && q.data.coin === coin ? q.data : null;
 }
+
+/** Recorded order-book heatmap frames (BTC/ETH/SOL/HYPE), converted to the chart's HeatFrame shape. */
+export function useBookHeat(coin: string, from: number, enabled: boolean) {
+  const qFrom = Math.floor(from / 900_000) * 900_000;
+  const q = useQuery({
+    queryKey: ["bookheat", coin, qFrom],
+    queryFn: async () => {
+      const res = await fetch(`/api/bookheat?coin=${encodeURIComponent(coin)}&from=${qFrom}`);
+      if (!res.ok) throw new Error("bookheat failed");
+      const j = (await res.json()) as { coin: string; frames: { t: number; fineTick: number; coarseTick: number; fine: [number, number][]; coarse: [number, number][] }[] };
+      const frames: import("@/lib/bias/footprint").HeatFrame[] = [];
+      for (const f of j.frames) {
+        if (f.coarse?.length) frames.push({ t: f.t, tick: f.coarseTick, levels: f.coarse, coarse: true });
+        if (f.fine?.length) frames.push({ t: f.t, tick: f.fineTick, levels: f.fine });
+      }
+      return { coin: j.coin, frames };
+    },
+    enabled: enabled && ["BTC", "ETH", "SOL", "HYPE"].includes(coin),
+    refetchInterval: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+  return q.data && q.data.coin === coin ? q.data.frames : null;
+}
