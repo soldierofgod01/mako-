@@ -1,0 +1,50 @@
+# Wallet recorder — tracks ~10k Hyperliquid wallets for the liquidation map.
+# Its own job (own runner, own IP, own Hyperliquid rate budget), separate
+# from the flow recorder. Same continuity pattern: each run lasts ~5h40m and
+# dispatches its successor 10 min before it ends; the hourly schedule is a
+# backup that exits at once if a recorder is already writing.
+# Pushes to preview/* branches start a short 45-min test run.
+name: wallet-recorder
+
+on:
+  schedule:
+    - cron: "41 * * * *"
+  push:
+    branches: ["preview/liq-map"]
+    paths: ["recorder/wallets.ts", "src/lib/liqmap/**", ".github/workflows/wallet-recorder.yml"]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "force = always record · handoff = successor of a running recorder · schedule = only if none is live"
+        required: false
+        default: force
+        type: choice
+        options: [force, handoff, schedule]
+
+# Test runs from a push replace each other; scheduled/handoff runs never queue.
+concurrency:
+  group: ${{ github.event_name == 'push' && format('wallets-{0}', github.ref) || format('wallets-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Record wallets
+        run: npx -y tsx@4 recorder/wallets.ts
+        env:
+          TRACK_TOKEN: ${{ secrets.TRACK_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_MODE: ${{ github.event_name == 'schedule' && 'schedule' || inputs.mode || 'force' }}
+          RUN_MINUTES: ${{ github.event_name == 'push' && '45' || '340' }}
+          UNIVERSE: "10000"
+          READS_PER_MIN: "500"

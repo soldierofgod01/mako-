@@ -1,0 +1,467 @@
+// ════════════════════════════════════════════════════════════════
+// Mako wallet recorder — runs on GitHub Actions (its own job, so its own IP
+// and its own Hyperliquid rate budget, separate from the flow recorder).
+//
+// Tracks ~10k Hyperliquid wallets and keeps the liquidation map current:
+//   • Universe: Hyperliquid leaderboard — biggest accounts + most active,
+//     market makers excluded (turnover), refreshed every 6h. Wallets that
+//     show up making big trades are added ("discovered").
+//   • Reads (`clearinghouseState`, weight 2 of HL's 1200/min per IP) are
+//     scheduled under READS_PER_MIN:
+//       1. Trade-triggered — the public trade feed carries buyer + seller
+//          addresses, so a tracked wallet that trades is re-read in seconds.
+//       2. Whales — the ~500 biggest positions, every ~4 min regardless.
+//       3. Background sweep — everyone else, round-robin.
+//     A wallet that isn't trading keeps the positions it had.
+//   • Every 2 min: one row per coin into Supabase `liq_map` (overwritten,
+//     no history) + a `__meta` row (universe size, read rate, sweep time).
+//
+// Usage:  TRACK_TOKEN=… npx tsx recorder/wallets.ts
+//   WALLETS_DRY_RUN=1 logs instead of writing.
+// ════════════════════════════════════════════════════════════════
+
+import { selectCohorts, MAX_MONTHLY_TURNOVER, type LeaderboardRow } from "../src/lib/cohorts/cohorts";
+import { bucketLiqs, type LiqMapCoin, type LiqMapMeta, type LiqPoint } from "../src/lib/liqmap/liqmap";
+import { supabaseRpc } from "../src/lib/track/supabase";
+
+const HL_INFO = process.env.HL_INFO_URL ?? "https://api.hyperliquid.xyz/info";
+const HL_WS = process.env.HL_WS_URL ?? "wss://api.hyperliquid.xyz/ws";
+const LEADERBOARD_URL = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard";
+const TOKEN = process.env.TRACK_TOKEN ?? "";
+const DRY_RUN = process.env.WALLETS_DRY_RUN === "1";
+const RUN_MS = Number(process.env.RUN_MINUTES ?? 340) * 60_000;
+const RUN_MODE = (process.env.RUN_MODE ?? "force") as "handoff" | "schedule" | "force";
+const HANDOFF_BEFORE_END_MS = 10 * 60_000;
+const GH_TOKEN = process.env.GITHUB_TOKEN ?? "";
+const GH_REPO = process.env.GITHUB_REPOSITORY ?? "";
+const WORKFLOW_FILE = "wallet-recorder.yml";
+
+const UNIVERSE = Number(process.env.UNIVERSE ?? 10_000);
+const BY_VOLUME = Math.round(UNIVERSE * 0.15);     // slots for active traders with smaller accounts
+const MAX_DISCOVERED = 2_000;
+const MIN_ACCOUNT = 10_000;
+const READS_PER_MIN = Number(process.env.READS_PER_MIN ?? 500); // ×2 weight = 1000 of 1200
+const MAX_INFLIGHT = 12;
+const WHALES = 500;
+const WHALE_EVERY_MS = 4 * 60_000;
+const TRIGGER_MIN_USD = 5_000;      // a trade this big re-reads the wallet
+const TRIGGER_GAP_MS = 20_000;      // …at most once per 20s per wallet
+const DISCOVER_MIN_USD = 100_000;   // an unknown wallet trading this much in 60s gets tracked
+const PRIORITY_SHARE = 0.6;         // trade-triggered reads may use up to 60% of the budget
+const LEADERBOARD_TTL = 6 * 60 * 60_000;
+const WRITE_EVERY_MS = 2 * 60_000;
+
+if (!TOKEN && !DRY_RUN) {
+  console.warn("TRACK_TOKEN not set — skipping.");
+  process.exit(0);
+}
+
+const log = (...a: unknown[]) => console.log(new Date().toISOString().slice(11, 19), ...a);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function info<T>(body: object): Promise<T> {
+  const r = await fetch(HL_INFO, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (r.status === 429) throw new RateLimited();
+  if (!r.ok) throw new Error(`HL ${r.status}`);
+  return r.json() as Promise<T>;
+}
+class RateLimited extends Error { constructor() { super("429"); } }
+
+// ── State ────────────────────────────────────────────────────────
+interface Pos { coin: string; usd: number; liq: number | null; entry: number | null; lev: number | null }
+interface Wallet {
+  addr: string;
+  tag: "sharp" | "donor" | null;
+  source: "leaderboard" | "discovered";
+  accountValue: number;
+  allTimePnl: number;
+  positions: Pos[];
+  gross: number;      // sum |usd|
+  readAt: number;     // 0 = never
+}
+const W = new Map<string, Wallet>();
+const excluded = new Set<string>();   // market makers / HFT (never discover them)
+let discovered = 0;
+let sweepOrder: string[] = [];
+let sweepIdx = 0;
+let sweepStartedAt = Date.now();
+let lastSweepMin: number | null = null;
+
+// Mark price + OI per coin, for coverage.
+const ctx = new Map<string, { mark: number; oi: number }>();
+let perpCoins: string[] = [];
+
+// ── Universe ─────────────────────────────────────────────────────
+async function loadUniverse() {
+  const res = await fetch(LEADERBOARD_URL);
+  if (!res.ok) throw new Error(`leaderboard ${res.status}`);
+  const rows = ((await res.json()) as { leaderboardRows: LeaderboardRow[] }).leaderboardRows ?? [];
+  const perf = (r: LeaderboardRow, w: string) => {
+    const x = r.windowPerformances.find(([k]) => k === w)?.[1];
+    return { pnl: x ? +x.pnl : 0, vlm: x ? +x.vlm : 0 };
+  };
+  const cand: { addr: string; av: number; mv: number; pnl: number }[] = [];
+  excluded.clear();
+  for (const r of rows) {
+    const addr = r.ethAddress.toLowerCase();
+    const av = +r.accountValue;
+    const mv = perf(r, "month").vlm;
+    if (!isFinite(av)) continue;
+    if (av > 0 && mv / av > MAX_MONTHLY_TURNOVER) { excluded.add(addr); continue; }
+    if (av < MIN_ACCOUNT) continue;
+    cand.push({ addr, av, mv, pnl: perf(r, "allTime").pnl });
+  }
+  const byAccount = [...cand].sort((a, b) => b.av - a.av).slice(0, UNIVERSE - BY_VOLUME);
+  const chosen = new Set(byAccount.map((c) => c.addr));
+  for (const c of [...cand].sort((a, b) => b.mv - a.mv)) {
+    if (chosen.size >= UNIVERSE) break;
+    if (c.mv > 0) chosen.add(c.addr);
+  }
+  const { sharps, donors } = selectCohorts(rows);
+  const tag = new Map<string, "sharp" | "donor">();
+  for (const s of sharps) tag.set(s.address, "sharp");
+  for (const d of donors) tag.set(d.address, "donor");
+  for (const a of tag.keys()) chosen.add(a); // cohorts are always tracked
+  const byAddr = new Map(cand.map((c) => [c.addr, c]));
+
+  // Keep discovered wallets; drop leaderboard wallets that fell out.
+  for (const [addr, w] of W) if (w.source === "leaderboard" && !chosen.has(addr)) W.delete(addr);
+  for (const addr of chosen) {
+    const c = byAddr.get(addr);
+    const w = W.get(addr);
+    if (w) {
+      w.tag = tag.get(addr) ?? null;
+      w.source = "leaderboard";
+      if (c) { w.accountValue = c.av; w.allTimePnl = c.pnl; }
+    } else {
+      W.set(addr, { addr, tag: tag.get(addr) ?? null, source: "leaderboard", accountValue: c?.av ?? 0, allTimePnl: c?.pnl ?? 0, positions: [], gross: 0, readAt: 0 });
+    }
+  }
+  discovered = [...W.values()].filter((w) => w.source === "discovered").length;
+  // Biggest accounts first, so the map fills in from the top on a cold start.
+  sweepOrder = [...W.values()].sort((a, b) => b.accountValue - a.accountValue).map((w) => w.addr);
+  sweepIdx = 0;
+  sweepStartedAt = Date.now();
+  log(`universe: ${W.size} wallets (${sharps.length} sharps, ${donors.length} donors, ${discovered} discovered) from ${rows.length} leaderboard rows; ${excluded.size} MM/HFT excluded`);
+}
+
+// ── Reading a wallet ─────────────────────────────────────────────
+interface ChState {
+  marginSummary?: { accountValue: string };
+  assetPositions: { position: { coin: string; szi: string; positionValue: string; liquidationPx: string | null; entryPx: string | null; leverage?: { value: number } } }[];
+}
+let reads: number[] = [];
+let readErrors = 0;
+let rateLimitedUntil = 0;
+
+async function readWallet(addr: string) {
+  const w = W.get(addr);
+  if (!w) return;
+  try {
+    const s = await info<ChState>({ type: "clearinghouseState", user: addr });
+    w.positions = (s.assetPositions ?? []).map(({ position: p }) => {
+      const v = Math.abs(+p.positionValue);
+      const liq = p.liquidationPx ? +p.liquidationPx : 0;
+      const entry = p.entryPx ? +p.entryPx : 0;
+      return { coin: p.coin, usd: +p.szi < 0 ? -v : v, liq: liq > 0 ? liq : null, entry: entry > 0 ? entry : null, lev: p.leverage?.value ?? null };
+    }).filter((p) => p.usd !== 0 && isFinite(p.usd));
+    w.gross = w.positions.reduce((t, p) => t + Math.abs(p.usd), 0);
+    const av = s.marginSummary ? +s.marginSummary.accountValue : NaN;
+    if (isFinite(av)) w.accountValue = av;
+    w.readAt = Date.now();
+    reads.push(w.readAt);
+    // A discovered wallet that turns out to be a market maker (positions in
+    // lots of coins) isn't a directional view: drop it.
+    if (w.source === "discovered" && w.positions.length > 20) { W.delete(addr); excluded.add(addr); discovered--; }
+  } catch (e) {
+    if (e instanceof RateLimited) {
+      rateLimitedUntil = Date.now() + 60_000;
+      log("429 from HL — slowing down for 60s");
+    } else readErrors++;
+  }
+}
+
+// ── Scheduler ────────────────────────────────────────────────────
+const priority = new Map<string, number>(); // addr → trade USD that triggered it
+const lastTriggered = new Map<string, number>();
+let inflight = 0;
+let tokens = 0;
+let lastRefill = Date.now();
+
+function nextWhale(now: number): string | null {
+  // Recomputed lazily: the biggest current positions (falls back to account value before first read).
+  if (now - whalesAt > 30_000) {
+    whales = [...W.values()]
+      .sort((a, b) => (b.gross || b.accountValue * 0.5) - (a.gross || a.accountValue * 0.5))
+      .slice(0, WHALES).map((w) => w.addr);
+    whalesAt = now;
+  }
+  let best: string | null = null, oldest = Infinity;
+  for (const a of whales) {
+    const w = W.get(a);
+    if (!w || inflightSet.has(a)) continue;
+    if (now - w.readAt >= WHALE_EVERY_MS && w.readAt < oldest) { oldest = w.readAt; best = a; }
+  }
+  return best;
+}
+let whales: string[] = [];
+let whalesAt = 0;
+const inflightSet = new Set<string>();
+let priorityUsed = 0, totalUsed = 0;
+
+function nextSweep(): string | null {
+  for (let n = 0; n < sweepOrder.length; n++) {
+    if (sweepIdx >= sweepOrder.length) {
+      lastSweepMin = (Date.now() - sweepStartedAt) / 60_000;
+      log(`background pass done in ${lastSweepMin.toFixed(1)} min`);
+      sweepIdx = 0;
+      sweepStartedAt = Date.now();
+    }
+    const a = sweepOrder[sweepIdx++];
+    if (W.has(a) && !inflightSet.has(a)) return a;
+  }
+  return null;
+}
+
+function pick(now: number): string | null {
+  // Trade-triggered first (largest trade first), within its share of the budget.
+  if (priority.size && (totalUsed === 0 || priorityUsed / totalUsed < PRIORITY_SHARE || !nextWhale(now))) {
+    let best: string | null = null, usd = -1;
+    for (const [a, u] of priority) if (u > usd && !inflightSet.has(a)) { best = a; usd = u; }
+    if (best) { priority.delete(best); priorityUsed++; return best; }
+  }
+  return nextWhale(now) ?? nextSweep();
+}
+
+function schedulerTick() {
+  const now = Date.now();
+  for (const [a, usd] of followUp) {
+    if (now - (lastTriggered.get(a) ?? 0) >= TRIGGER_GAP_MS) {
+      followUp.delete(a);
+      lastTriggered.set(a, now);
+      priority.set(a, (priority.get(a) ?? 0) + usd);
+    }
+  }
+  if (lastTriggered.size > 20_000) for (const [a, t] of lastTriggered) if (now - t > TRIGGER_GAP_MS) lastTriggered.delete(a);
+  const rate = now < rateLimitedUntil ? READS_PER_MIN * 0.4 : READS_PER_MIN;
+  tokens = Math.min(tokens + ((now - lastRefill) / 60_000) * rate, 8);
+  lastRefill = now;
+  while (tokens >= 1 && inflight < MAX_INFLIGHT) {
+    const a = pick(now);
+    if (!a) break;
+    tokens -= 1;
+    totalUsed++;
+    if (totalUsed > 5_000) { totalUsed /= 2; priorityUsed /= 2; }
+    inflight++;
+    inflightSet.add(a);
+    void readWallet(a).finally(() => { inflight--; inflightSet.delete(a); });
+  }
+}
+
+// ── Trade feed (every perp) ──────────────────────────────────────
+const followUp = new Map<string, number>();
+const unknownFlow = new Map<string, { usd: number; t0: number }>();
+let tradesSeen = 0, triggers = 0;
+
+function onTrades(data: { coin: string; px: string; sz: string; time: number; users?: [string, string] }[]) {
+  const now = Date.now();
+  for (const t of data) {
+    tradesSeen++;
+    if (!t.users) continue;
+    const usd = +t.px * +t.sz;
+    if (!(usd > 0)) continue;
+    for (const raw of t.users) {
+      const a = raw.toLowerCase();
+      const w = W.get(a);
+      if (w) {
+        if (usd < TRIGGER_MIN_USD) continue;
+        // Read again at most every TRIGGER_GAP_MS; trades inside the gap get
+        // one follow-up read once it passes (so the last fill is never missed).
+        if (now - (lastTriggered.get(a) ?? 0) < TRIGGER_GAP_MS) { followUp.set(a, (followUp.get(a) ?? 0) + usd); continue; }
+        lastTriggered.set(a, now);
+        priority.set(a, (priority.get(a) ?? 0) + usd);
+        triggers++;
+      } else if (!excluded.has(a) && discovered < MAX_DISCOVERED) {
+        const f = unknownFlow.get(a);
+        if (!f || now - f.t0 > 60_000) unknownFlow.set(a, { usd, t0: now });
+        else f.usd += usd;
+        if ((unknownFlow.get(a)?.usd ?? 0) >= DISCOVER_MIN_USD) {
+          unknownFlow.delete(a);
+          W.set(a, { addr: a, tag: null, source: "discovered", accountValue: 0, allTimePnl: 0, positions: [], gross: 0, readAt: 0 });
+          sweepOrder.push(a);
+          discovered++;
+          priority.set(a, usd);
+        }
+      }
+    }
+  }
+  if (unknownFlow.size > 50_000) {
+    for (const [a, f] of unknownFlow) if (now - f.t0 > 60_000) unknownFlow.delete(a);
+  }
+}
+
+let ws: WebSocket | null = null;
+let wsOpen = false;
+function connect(attempt = 0) {
+  ws = new WebSocket(HL_WS);
+  ws.onopen = () => {
+    wsOpen = true;
+    log(`ws open — subscribing trades for ${perpCoins.length} coins`);
+    for (const c of perpCoins) ws?.send(JSON.stringify({ method: "subscribe", subscription: { type: "trades", coin: c } }));
+  };
+  ws.onmessage = (ev) => {
+    try {
+      const msg = JSON.parse(String(ev.data));
+      if (msg.channel === "trades") onTrades(msg.data);
+    } catch { /* ignore */ }
+  };
+  ws.onclose = () => {
+    wsOpen = false;
+    const delay = Math.min(30_000, 1000 * 2 ** attempt);
+    log(`ws closed, reconnecting in ${delay}ms`);
+    setTimeout(() => connect(Math.min(attempt + 1, 6)), delay);
+  };
+  ws.onerror = () => { /* onclose handles it */ };
+}
+
+async function pollCtx() {
+  try {
+    const [meta, ctxs] = await info<[{ universe: { name: string; isDelisted?: boolean }[] }, { markPx: string; openInterest: string }[]]>({ type: "metaAndAssetCtxs" });
+    const coins: string[] = [];
+    meta.universe.forEach((a, i) => {
+      const c = ctxs[i];
+      if (!c || a.isDelisted) return;
+      ctx.set(a.name, { mark: +c.markPx, oi: +c.openInterest });
+      coins.push(a.name);
+    });
+    // New listings: subscribe without reconnecting.
+    const fresh = coins.filter((c) => !perpCoins.includes(c));
+    perpCoins = coins;
+    if (wsOpen && fresh.length) for (const c of fresh) ws?.send(JSON.stringify({ method: "subscribe", subscription: { type: "trades", coin: c } }));
+  } catch (e) { log("ctx poll failed", String(e).slice(0, 100)); }
+}
+
+// ── Build + write the map ────────────────────────────────────────
+function buildMaps(): LiqMapCoin[] {
+  const now = Date.now();
+  const pts = new Map<string, LiqPoint[]>();
+  const agg = new Map<string, { l: number; s: number; w: number }>();
+  for (const w of W.values()) {
+    for (const p of w.positions) {
+      const a = agg.get(p.coin) ?? { l: 0, s: 0, w: 0 };
+      if (p.usd > 0) a.l += p.usd; else a.s -= p.usd;
+      a.w++;
+      agg.set(p.coin, a);
+      if (p.liq) {
+        const arr = pts.get(p.coin) ?? [];
+        arr.push({ px: p.liq, usd: Math.abs(p.usd), long: p.usd > 0, sharp: w.tag === "sharp" });
+        pts.set(p.coin, arr);
+      }
+    }
+  }
+  const out: LiqMapCoin[] = [];
+  for (const [coin, a] of agg) {
+    const c = ctx.get(coin);
+    if (!c || !(c.mark > 0)) continue;
+    const oiUsd = c.oi * c.mark;
+    out.push({
+      coin, t: now, px: c.mark, wallets: a.w,
+      longUsd: Math.round(a.l), shortUsd: Math.round(a.s),
+      coverage: oiUsd > 0 ? Math.min(1, Math.round(((a.l + a.s) / (2 * oiUsd)) * 1000) / 1000) : null,
+      levels: bucketLiqs(pts.get(coin) ?? [], c.mark),
+    });
+  }
+  return out;
+}
+
+function meta(): LiqMapMeta {
+  const now = Date.now();
+  reads = reads.filter((t) => now - t < 5 * 60_000);
+  return {
+    t: now,
+    universe: W.size,
+    discovered,
+    reads1m: reads.filter((t) => now - t < 60_000).length,
+    fresh5m: [...W.values()].filter((w) => now - w.readAt < 5 * 60_000).length,
+    sweepMin: lastSweepMin !== null ? Math.round(lastSweepMin * 10) / 10 : null,
+  };
+}
+
+let writes = 0;
+async function write() {
+  const read = [...W.values()].filter((w) => w.readAt > 0).length;
+  // Don't publish a half-empty map on a cold start: wait until the biggest
+  // wallets (the first ~1,500 in the pass) are in.
+  if (read < Math.min(1_500, W.size * 0.15)) { log(`warming up: ${read}/${W.size} wallets read`); return; }
+  const maps = buildMaps();
+  const m = meta();
+  const rows = [
+    ...maps.map((x) => ({ coin: x.coin, t: new Date(x.t).toISOString(), data: x })),
+    { coin: "__meta", t: new Date(m.t).toISOString(), data: { ...m, read } },
+  ];
+  try {
+    if (DRY_RUN) {
+      const btc = maps.find((x) => x.coin === "BTC");
+      log("DRY", `coins=${maps.length}`, JSON.stringify(m), btc ? `BTC cov=${btc.coverage} wallets=${btc.wallets} levels=${btc.levels.length}` : "");
+    } else {
+      await supabaseRpc("liq_ingest", { p_token: TOKEN, p_rows: rows });
+    }
+    writes++;
+  } catch (e) { log("write failed", String(e).slice(0, 160)); }
+}
+
+// ── Continuity (same pattern as the flow recorder) ───────────────
+async function heartbeatAge(): Promise<number | null> {
+  try { return (await supabaseRpc<{ age_s: number | null }>("liq_heartbeat", {})).age_s; }
+  catch { return null; }
+}
+async function dispatchNext() {
+  if (!GH_TOKEN || !GH_REPO) return;
+  for (let i = 0; i < 5; i++) {
+    try {
+      const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${WORKFLOW_FILE}/dispatches`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${GH_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" },
+        body: JSON.stringify({ ref: process.env.GITHUB_REF_NAME ?? "main", inputs: { mode: "handoff" } }),
+      });
+      if (r.status === 204) { log("handoff: next run dispatched"); return; }
+      log(`handoff HTTP ${r.status}`);
+    } catch (e) { log("handoff failed", String(e).slice(0, 100)); }
+    await sleep(15_000 * (i + 1));
+  }
+}
+
+// ── Main ─────────────────────────────────────────────────────────
+async function main() {
+  const start = Date.now();
+  if (RUN_MODE === "schedule") {
+    const age = await heartbeatAge();
+    if (age !== null && age < 600) { log(`wallet recorder already live (${age}s) — exiting`); process.exit(0); }
+  }
+  await pollCtx();
+  await loadUniverse();
+  connect();
+  const timers = [
+    setInterval(schedulerTick, 100),
+    setInterval(pollCtx, 60_000),
+    setInterval(() => { void loadUniverse().catch((e) => log("universe refresh failed", String(e).slice(0, 100))); }, LEADERBOARD_TTL),
+    setInterval(() => { void write(); }, WRITE_EVERY_MS),
+    setInterval(() => {
+      const m = meta();
+      log(`wallets=${m.universe} disc=${m.discovered} reads/min=${m.reads1m} fresh5m=${m.fresh5m} sweep=${m.sweepMin ?? "-"}m queue=${priority.size} trades=${tradesSeen} triggers=${triggers} errors=${readErrors} writes=${writes}`);
+    }, 60_000),
+  ];
+  let handedOff = false;
+  const end = setInterval(() => {
+    if (!handedOff && RUN_MS >= 60 * 60_000 && Date.now() - start > RUN_MS - HANDOFF_BEFORE_END_MS) { handedOff = true; void dispatchNext(); }
+    if (Date.now() - start > RUN_MS) {
+      clearInterval(end);
+      timers.forEach(clearInterval);
+      try { ws?.close(); } catch { /* ignore */ }
+      log("run time reached — exit");
+      process.exit(0);
+    }
+  }, 5_000);
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

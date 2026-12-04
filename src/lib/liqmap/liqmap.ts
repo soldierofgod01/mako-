@@ -1,0 +1,122 @@
+// ════════════════════════════════════════════════════════════════
+// Liquidation map — where tracked Hyperliquid wallets get force-closed.
+//
+// Built by the wallet recorder (recorder/wallets.ts) from ~10k wallets'
+// live positions, written to Supabase `liq_map` (one row per coin,
+// overwritten), read by /api/liqmap and drawn on the Terminal chart.
+//
+// HONEST LIMITS
+//   • A large sample of wallets, not every wallet. `coverage` says how much
+//     of the coin's open interest the sample holds.
+//   • Cross-margin liquidation prices move as the account's other positions
+//     win or lose; a wallet is re-read when it trades, otherwise every ~40 min
+//     (biggest 500 every ~4 min).
+// Pure functions only.
+// ════════════════════════════════════════════════════════════════
+
+/** Compact level: [price, long USD, short USD, sharps USD, wallets]. */
+export type LiqRow = [number, number, number, number, number];
+
+export interface LiqMapCoin {
+  coin: string;
+  t: number;            // ms, when built
+  px: number;           // mark price when built
+  wallets: number;      // tracked wallets with a position in this coin
+  longUsd: number;      // tracked long notional
+  shortUsd: number;     // tracked short notional
+  coverage: number | null; // (long + short) / (2 × OI notional), 0..1
+  levels: LiqRow[];     // sorted high → low price
+}
+
+export interface LiqMapMeta {
+  t: number;
+  universe: number;     // wallets tracked
+  discovered: number;   // of which found from big trades
+  reads1m: number;      // wallet reads in the last minute
+  fresh5m: number;      // wallets read in the last 5 min
+  sweepMin: number | null; // minutes for one full background pass
+}
+
+export interface LiqPoint { px: number; usd: number; long: boolean; sharp: boolean }
+
+// Cluster width 0.1%: fine enough to bucket on the client at any zoom we use.
+export const LIQ_BUCKET = 0.001;
+export const LIQ_RANGE = 0.35;   // keep levels within ±35% of mark
+export const LIQ_MAX_LEVELS = 400;
+
+/** Bucket liquidation points on a log grid (0.1% steps) around the mark. */
+export function bucketLiqs(points: LiqPoint[], mark: number): LiqRow[] {
+  if (!(mark > 0)) return [];
+  const step = Math.log1p(LIQ_BUCKET);
+  const m = new Map<number, { px: number; l: number; s: number; sh: number; w: number }>();
+  for (const p of points) {
+    if (!(p.px > 0) || !(p.usd > 0)) continue;
+    if (Math.abs(p.px - mark) / mark > LIQ_RANGE) continue;
+    const k = Math.round(Math.log(p.px / mark) / step);
+    const b = m.get(k) ?? { px: 0, l: 0, s: 0, sh: 0, w: 0 };
+    b.px += p.px * p.usd;
+    if (p.long) b.l += p.usd; else b.s += p.usd;
+    if (p.sharp) b.sh += p.usd;
+    b.w++;
+    m.set(k, b);
+  }
+  let rows: LiqRow[] = [...m.values()].map((b) => {
+    const tot = b.l + b.s;
+    return [sig(b.px / tot), Math.round(b.l), Math.round(b.s), Math.round(b.sh), b.w];
+  });
+  if (rows.length > LIQ_MAX_LEVELS) {
+    rows = rows.sort((a, b) => b[1] + b[2] - (a[1] + a[2])).slice(0, LIQ_MAX_LEVELS);
+  }
+  return rows.sort((a, b) => b[0] - a[0]);
+}
+
+function sig(x: number) { return Number(x.toPrecision(6)); }
+
+/** Rows of the chart histogram: re-bucket levels into `n` equal price bands. */
+export interface LiqBand { lo: number; hi: number; longUsd: number; shortUsd: number; sharpsUsd: number; wallets: number }
+
+export function bandLevels(levels: LiqRow[], lo: number, hi: number, n: number): LiqBand[] {
+  if (!(hi > lo) || n < 1) return [];
+  const w = (hi - lo) / n;
+  const out: LiqBand[] = Array.from({ length: n }, (_, i) => ({ lo: lo + i * w, hi: lo + (i + 1) * w, longUsd: 0, shortUsd: 0, sharpsUsd: 0, wallets: 0 }));
+  for (const [px, l, s, sh, wl] of levels) {
+    if (px < lo || px >= hi) continue;
+    const b = out[Math.min(n - 1, Math.floor((px - lo) / w))];
+    b.longUsd += l; b.shortUsd += s; b.sharpsUsd += sh; b.wallets += wl;
+  }
+  return out;
+}
+
+/**
+ * The nearest meaningful cluster on each side of price: longs below (forced
+ * sells), shorts above (forced buys). "Meaningful" = the biggest 0.5% band
+ * within `maxDist` that holds at least `minShare` of that side's total.
+ */
+export interface LiqNearest { px: number; usd: number; dist: number }
+export function nearestClusters(levels: LiqRow[], price: number, maxDist = 0.1, minShare = 0.08): { below: LiqNearest | null; above: LiqNearest | null } {
+  if (!(price > 0)) return { below: null, above: null };
+  const pick = (side: "below" | "above"): LiqNearest | null => {
+    const rows = levels.filter(([px]) => side === "below" ? px < price && (price - px) / price <= maxDist : px > price && (px - price) / price <= maxDist);
+    const usdOf = (r: LiqRow) => side === "below" ? r[1] : r[2];
+    const total = rows.reduce((s, r) => s + usdOf(r), 0);
+    if (total <= 0) return null;
+    // Sweep 0.5% windows outward from price; take the first that clears minShare.
+    const bands = new Map<number, { usd: number; wpx: number }>();
+    for (const r of rows) {
+      const k = Math.floor(Math.abs(r[0] - price) / price / 0.005);
+      const b = bands.get(k) ?? { usd: 0, wpx: 0 };
+      b.usd += usdOf(r); b.wpx += r[0] * usdOf(r);
+      bands.set(k, b);
+    }
+    const ks = [...bands.keys()].sort((a, b) => a - b);
+    for (const k of ks) {
+      const b = bands.get(k)!;
+      if (b.usd / total >= minShare && b.usd > 0) {
+        const px = b.wpx / b.usd;
+        return { px, usd: b.usd, dist: (px - price) / price };
+      }
+    }
+    return null;
+  };
+  return { below: pick("below"), above: pick("above") };
+}

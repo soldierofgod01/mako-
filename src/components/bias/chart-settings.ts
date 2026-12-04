@@ -43,7 +43,7 @@ export interface ChartSettings {
   rv: { length: number; color: string; width: number };
   dvol: { color: string; width: number };
   gex: { count: number; range: number; color: string };
-  liqs: { count: number; range: number; longColor: string; shortColor: string };
+  liqs: { count: number; range: number; width: number; side: "auto" | "right" | "left"; longColor: string; shortColor: string };
   /** Timeframes (ms) an indicator shows on; missing = all. Keyed by indicator id or study uid. */
   showOn: Record<string, number[] | undefined>;
 }
@@ -64,7 +64,7 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   rv: { length: 30, color: "#38BDF8", width: 1 },
   dvol: { color: "#A78BFA", width: 2 },
   gex: { count: 4, range: 10, color: "#A78BFA" },
-  liqs: { count: 6, range: 15, longColor: "#F59E0B", shortColor: "#60A5FA" },
+  liqs: { count: 6, range: 10, width: 18, side: "auto", longColor: "#F59E0B", shortColor: "#60A5FA" },
   showOn: {},
 };
 
@@ -196,8 +196,9 @@ export const SETTING_FIELDS: Partial<Record<IndicatorId, SettingField[]>> = {
     color("color", "Lines"),
   ],
   liqs: [
-    { key: "count", label: "Levels shown", type: "number", min: 1, max: 20, step: 1 },
-    { key: "range", label: "Within", type: "number", min: 1, max: 30, step: 1, suffix: "% of price" },
+    { key: "range", label: "Nearest cluster within", type: "number", min: 1, max: 30, step: 1, suffix: "% of price", hint: "How far the legend looks for the next big cluster each side" },
+    style({ key: "width", label: "Width", type: "number", min: 5, max: 40, step: 1, suffix: "%", section: "Bars", hint: "Longest bar as a share of the chart width" }),
+    style({ key: "side", label: "Side", type: "select", section: "Bars", options: [{ v: "auto", label: "Auto", sub: "Right, or left when a volume profile is on the right" }, { v: "right", label: "Right" }, { v: "left", label: "Left" }] }),
     color("longColor", "Mostly longs", "Colours"),
     color("shortColor", "Mostly shorts", "Colours"),
   ],

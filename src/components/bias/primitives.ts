@@ -20,6 +20,7 @@ import type {
 } from "lightweight-charts";
 import type { Trade } from "@/lib/bias/engine";
 import { heatColor, heatScale, imbalanceAt, type FootprintBar, type HeatFrame } from "@/lib/bias/footprint";
+import { bandLevels, type LiqBand, type LiqRow } from "@/lib/liqmap/liqmap";
 
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -225,6 +226,127 @@ export class ProfileLayer extends Layer {
           ctx.fillStyle = "rgba(237,237,239,0.85)";
           ctx.fillRect(left ? x0 + w - 1.5 : x0, top, 1.5, h);
         }
+      }
+    });
+  }
+}
+
+// ─── Liquidation map (bars on the price-axis edge) ───────────────
+// Each row is a price band; its length is the USD that gets force-closed
+// there (longs = forced sells, shorts = forced buys), from ~10k tracked
+// wallets. Bands are rebuilt for the visible range on every draw, so the
+// map stays readable at any zoom.
+// Bar length ∝ usd^0.7: one giant cluster no longer flattens every other row
+// to a sliver. Labels and the hover card always show the real dollars.
+const barLen = (usd: number, max: number) => Math.pow(usd / max, 0.7);
+
+export class LiqMapLayer extends Layer {
+  levels: LiqRow[] = [];
+  side: "right" | "left" = "right";
+  widthFrac = 0.18;
+  longRgb = "245,158,11";
+  shortRgb = "96,165,250";
+  /** Cursor in pane pixels (null = off the chart). */
+  hover: { x: number; y: number } | null = null;
+  private bands: LiqBand[] = [];
+  private maxUsd = 1;
+  private view = new View("normal", (target) => this.drawMap(target));
+  paneViews() { return this.enabled ? [this.view] : []; }
+
+  /** The band under (x, y), if the cursor is on a drawn bar (thin bars count as 14px). */
+  bandAt(x: number, y: number, paneWidth: number): LiqBand | null {
+    const s = this.series;
+    if (!this.enabled || !s) return null;
+    const maxW = paneWidth * this.widthFrac;
+    for (const b of this.bands) {
+      const tot = b.longUsd + b.shortUsd;
+      if (tot <= 0) continue;
+      const ya = s.priceToCoordinate(b.hi), yb = s.priceToCoordinate(b.lo);
+      if (ya == null || yb == null || y < Math.min(ya, yb) || y > Math.max(ya, yb)) continue;
+      const w = Math.max(14, barLen(tot, this.maxUsd) * maxW);
+      return (this.side === "left" ? x <= 2 + w : x >= paneWidth - 2 - w) ? b : null;
+    }
+    return null;
+  }
+
+  private drawMap(target: Target) {
+    const s = this.series;
+    if (!s || !this.levels.length) { this.bands = []; return; }
+    target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+      const H = mediaSize.height, Wd = mediaSize.width;
+      const pTop = s.coordinateToPrice(0), pBot = s.coordinateToPrice(H);
+      if (pTop == null || pBot == null) return;
+      const hi = Math.max(pTop as number, pBot as number), lo = Math.min(pTop as number, pBot as number);
+      // ~5px rows; log-scale charts still read fine at this density.
+      const n = Math.max(20, Math.min(240, Math.floor(H / 5)));
+      this.bands = bandLevels(this.levels, lo, hi, n);
+      let max = 0;
+      for (const b of this.bands) max = Math.max(max, b.longUsd + b.shortUsd);
+      if (max <= 0) return;
+      this.maxUsd = max;
+      const maxW = Wd * this.widthFrac;
+      const left = this.side === "left";
+      // Label the 3 biggest rows.
+      const top3 = [...this.bands].sort((a, b) => b.longUsd + b.shortUsd - (a.longUsd + a.shortUsd)).slice(0, 3);
+      let hoverBand: LiqBand | null = null;
+      if (this.hover) hoverBand = this.bandAt(this.hover.x, this.hover.y, Wd);
+      ctx.font = "500 10px Inter, system-ui, sans-serif";
+      ctx.textBaseline = "middle";
+      for (const b of this.bands) {
+        const tot = b.longUsd + b.shortUsd;
+        if (tot <= 0) continue;
+        const ya = s.priceToCoordinate(b.hi), yb = s.priceToCoordinate(b.lo);
+        if (ya == null || yb == null) continue;
+        const top = Math.min(ya, yb);
+        const h = Math.max(1, Math.abs(yb - ya) - (Math.abs(yb - ya) > 3 ? 1 : 0));
+        const w = barLen(tot, max) * maxW;
+        if (w < 0.5) continue;
+        const v = tot / max;
+        const a = (hoverBand === b ? 0.95 : 0.22 + 0.6 * Math.sqrt(v));
+        const x0 = left ? 2 : Wd - 2 - w;
+        const wl = w * (b.longUsd / tot);
+        // Long part on the candle side, short part on the edge side.
+        ctx.fillStyle = `rgba(${this.longRgb},${a})`;
+        ctx.fillRect(left ? x0 + w - wl : x0, top, wl, h);
+        ctx.fillStyle = `rgba(${this.shortRgb},${a})`;
+        ctx.fillRect(left ? x0 : x0 + wl, top, w - wl, h);
+        if (top3.includes(b) && hoverBand !== b) {
+          const label = `$${k(tot)}`;
+          const tw = ctx.measureText(label).width;
+          const lx = left ? x0 + w + 4 : x0 - 4 - tw;
+          ctx.fillStyle = "rgba(237,237,239,0.85)";
+          ctx.fillText(label, lx, top + h / 2);
+        }
+      }
+      // Hover card next to the row.
+      if (hoverBand) {
+        const b = hoverBand;
+        const tot = b.longUsd + b.shortUsd;
+        const mid = s.priceToCoordinate((b.lo + b.hi) / 2) ?? 0;
+        const sh = tot > 0 ? Math.round((b.sharpsUsd / tot) * 100) : 0;
+        const lines = [
+          `$${k(tot)} liquidated here`,
+          b.longUsd >= b.shortUsd ? `$${k(b.longUsd)} longs${b.shortUsd > 0 ? ` · $${k(b.shortUsd)} shorts` : ""}` : `$${k(b.shortUsd)} shorts${b.longUsd > 0 ? ` · $${k(b.longUsd)} longs` : ""}`,
+          `${b.wallets} wallet${b.wallets === 1 ? "" : "s"}${sh > 0 ? ` · ${sh}% sharps` : ""}`,
+        ];
+        ctx.font = "500 11px Inter, system-ui, sans-serif";
+        const cw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16;
+        const ch = lines.length * 16 + 10;
+        const w = barLen(tot, max) * maxW;
+        let cx = left ? 2 + w + 8 : Wd - 2 - w - 8 - cw;
+        cx = Math.max(4, Math.min(Wd - cw - 4, cx));
+        const cy = Math.max(4, Math.min(H - ch - 4, mid - ch / 2));
+        ctx.fillStyle = "rgba(15,15,18,0.96)";
+        ctx.strokeStyle = "rgba(255,255,255,0.10)";
+        ctx.beginPath();
+        ctx.roundRect(cx, cy, cw, ch, 6);
+        ctx.fill();
+        ctx.stroke();
+        lines.forEach((l, i) => {
+          ctx.fillStyle = i === 0 ? "rgba(237,237,239,0.98)" : "rgba(237,237,239,0.66)";
+          ctx.font = i === 0 ? "600 11px Inter, system-ui, sans-serif" : "500 11px Inter, system-ui, sans-serif";
+          ctx.fillText(l, cx + 8, cy + 13 + i * 16);
+        });
       }
     });
   }

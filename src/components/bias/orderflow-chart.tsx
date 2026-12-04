@@ -35,7 +35,9 @@ import type { LiqLevel } from "@/lib/cohorts/cohorts";
 import type { VolState } from "@/lib/vol/use-vol";
 import { rollingRv } from "@/lib/vol/options";
 import { barEnd, CHART_INTERVALS, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
-import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, ProfileLayer } from "./primitives";
+import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqMapLayer, ProfileLayer } from "./primitives";
+import { nearestClusters } from "@/lib/liqmap/liqmap";
+import type { LiqMapResponse } from "@/lib/liqmap/use-liqmap";
 import { oiRegime, REGIME_STYLE, useFundingHistory, useOiHistory } from "@/lib/flow/use-positioning";
 import { cn } from "@/lib/utils";
 import { DEFAULT_SETTINGS, SETTING_FIELDS, unsupportedReason, visibleOn, type ChartSettings, type LineKind } from "./chart-settings";
@@ -99,7 +101,7 @@ const ALL_INDICATORS: { id: IndicatorId; label: string; desc: string }[] = [
   { id: "heatmap", label: "Order book heatmap", desc: "Resting liquidity over time · live session" },
   { id: "footprint", label: "Footprint", desc: "Buy × sell volume per price inside each candle" },
   { id: "bubbles", label: "Large trades", desc: "Big market orders as bubbles · since the tab opened" },
-  { id: "liqs", label: "Liquidation levels", desc: "Where tracked wallets get force-closed" },
+  { id: "liqs", label: "Liquidation map", desc: "Where ~10k tracked wallets get force-closed" },
   { id: "delta", label: "Delta", desc: "Net aggressive buying minus selling per candle" },
   { id: "cvd", label: "CVD", desc: "Cumulative volume delta" },
   { id: "dvol", label: "DVOL", desc: "Deribit 30-day implied vol · BTC and ETH" },
@@ -188,6 +190,8 @@ interface Props {
   indicators: Indicators;
   setIndicators: (f: (i: Indicators) => Indicators) => void;
   liqLevels: LiqLevel[];
+  /** Liquidation map from the wallet recorder (~10k wallets). Falls back to liqLevels lines when null. */
+  liqMap?: LiqMapResponse | null;
   vol?: VolState;
   chartType?: ChartType;
   scaleMode?: ScaleMode;
@@ -207,7 +211,7 @@ interface Hover {
   o: number; h: number; l: number; c: number; v?: number; t: number;
 }
 
-export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, setIndicators, liqLevels, vol, chartType = "candles", scaleMode = "normal", viewCmd, onNeedOlder, settings, setSettings, studies, setStudies, snapRef }: Props) {
+export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, setIndicators, liqLevels, liqMap, vol, chartType = "candles", scaleMode = "normal", viewCmd, onNeedOlder, settings, setSettings, studies, setStudies, snapRef }: Props) {
   // An indicator that can't work on this coin / timeframe stays listed (with the reason)
   // but draws nothing: treat it as off for drawing.
   const indicators = useMemo(() => {
@@ -259,6 +263,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const fpRef = useRef<FootprintLayer | null>(null);
   const bubbleRef = useRef<BubbleLayer | null>(null);
   const profRef = useRef<ProfileLayer | null>(null);
+  const liqMapRef = useRef<LiqMapLayer | null>(null);
   const linesRef = useRef<IPriceLine[]>([]);
   const dataKeyRef = useRef("");
   const linesKeyRef = useRef("");
@@ -389,10 +394,11 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     fpRef.current = new FootprintLayer();
     bubbleRef.current = new BubbleLayer();
     profRef.current = new ProfileLayer();
+    liqMapRef.current = new LiqMapLayer();
     bandRef.current = new BandLayer();
     bandRef.current.enabled = false;
     candleRef.current.attachPrimitive(bandRef.current);
-    for (const l of [heatRef.current, fpRef.current, bubbleRef.current, profRef.current]) {
+    for (const l of [heatRef.current, fpRef.current, bubbleRef.current, profRef.current, liqMapRef.current]) {
       l.enabled = false;
       candleRef.current.attachPrimitive(l);
     }
@@ -419,6 +425,16 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       setHover(d ? { o: d.open, h: d.high, l: d.low, c: d.close, v: v?.value, t: tMs } : null);
     };
     c.subscribeCrosshairMove(onMove);
+    // Liquidation map hover card: track the cursor in the price pane.
+    const onLiqMove = (p: MouseEventParams<Time>) => {
+      const lm = liqMapRef.current;
+      if (!lm?.enabled) return;
+      const next = p.point && (p.paneIndex ?? 0) === 0 ? { x: p.point.x, y: p.point.y } : null;
+      if (!next && !lm.hover) return;
+      lm.hover = next;
+      lm.refresh();
+    };
+    c.subscribeCrosshairMove(onLiqMove);
     const onDbl = (p: MouseEventParams<Time>) => dblRef.current(p);
     c.subscribeDblClick(onDbl);
     chartRef.current = c;
@@ -449,6 +465,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       dc.unbind();
       drawRef.current = null;
       c.unsubscribeCrosshairMove(onMove);
+      c.unsubscribeCrosshairMove(onLiqMove);
       c.unsubscribeDblClick(onDbl);
       c.remove();
       chartRef.current = null;
@@ -1213,14 +1230,30 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       if (active) { p.bins = active.bins; p.poc = active.poc; p.vah = active.vah; p.val = active.val; }
       p.refresh();
     }
+    // Liquidation map (bars) when the recorder's map is in; dotted lines from the 240-wallet sample otherwise.
+    const map = liqMap?.map ?? null;
+    const lm = liqMapRef.current;
+    if (lm) {
+      lm.enabled = on(indicators.liqs) && !!map;
+      const profSide = active && !on(indicators.footprint) ? ps.side : null;
+      lm.side = settings.liqs.side === "auto" ? (profSide === "right" ? "left" : "right") : settings.liqs.side;
+      lm.widthFrac = settings.liqs.width / 100;
+      lm.longRgb = rgbOf(settings.liqs.longColor);
+      lm.shortRgb = rgbOf(settings.liqs.shortColor);
+      lm.levels = map?.levels ?? [];
+      lm.refresh();
+    }
     const cs = candleRef.current;
     if (!cs) return;
     const px = of.lastPx ?? 0;
-    const liqs = on(indicators.liqs) && px > 0
+    const liqs = on(indicators.liqs) && px > 0 && !map
       ? liqLevels.filter((l) => Math.abs(l.px - px) / px <= settings.liqs.range / 100).sort((a, b) => b.longUsd + b.shortUsd - (a.longUsd + a.shortUsd)).slice(0, settings.liqs.count)
       : [];
     const showLines = !!active && ps.lines;
-    const key = JSON.stringify([showLines && active ? [active.poc, active.vah, active.val].map((v) => v.toPrecision(6)) : null, liqs.map((l) => l.px.toPrecision(6)), settings.liqs.longColor, settings.liqs.shortColor]);
+    // Map mode: one axis pill per side, at the nearest big cluster.
+    const near = on(indicators.liqs) && map && px > 0 ? nearestClusters(map.levels, px, settings.liqs.range / 100) : null;
+    const nearList = near ? ([["below", near.below], ["above", near.above]] as const).filter(([, n]) => !!n) : [];
+    const key = JSON.stringify([showLines && active ? [active.poc, active.vah, active.val].map((v) => v.toPrecision(6)) : null, liqs.map((l) => l.px.toPrecision(6)), nearList.map(([, n]) => n!.px.toPrecision(5) + Math.round(n!.usd / 1e5)), settings.liqs.longColor, settings.liqs.shortColor]);
     if (key === linesKeyRef.current) return;
     linesKeyRef.current = key;
     for (const l of linesRef.current) { try { cs.removePriceLine(l); } catch { /* ignore */ } }
@@ -1240,7 +1273,15 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         title: `liq ${fmtUsd(l.longUsd + l.shortUsd).replace("+", "")}`,
       }));
     }
-  }, [profile, vpvr, liqLevels, of.lastPx, indicators.profile, indicators.vpvr, indicators.liqs, indicators.footprint, settings.vpvr, settings.profile, settings.liqs]);
+    for (const [side, n] of nearList) {
+      const c = side === "below" ? settings.liqs.longColor : settings.liqs.shortColor;
+      linesRef.current.push(cs.createPriceLine({
+        price: n!.px, color: withAlpha(c, 0.5), lineWidth: 1, lineStyle: LineStyle.Dotted,
+        axisLabelVisible: true, axisLabelColor: withAlpha(c, 0.9), axisLabelTextColor: "#0B0B0D",
+        title: `liq ${fmtUsd(n!.usd).replace("+", "")}`,
+      }));
+    }
+  }, [profile, vpvr, liqLevels, liqMap, of.lastPx, indicators.profile, indicators.vpvr, indicators.liqs, indicators.footprint, settings.vpvr, settings.profile, settings.liqs]);
 
   // ── Leave room on the right for a right-side profile, so it doesn't sit on the newest candles ──
   const profileGap = (() => {
@@ -1429,6 +1470,19 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const atT = hoverT ?? lastK?.t ?? null;
   const deltaAt = atT != null && chart ? chart.delta.find((d) => d.t === atT)?.net : undefined;
   const vwapNow = chart && on(indicators.vwap) ? vwapSeries(chart.candles, { src: settings.vwap.src, anchor: settings.vwap.anchor }).slice(-1)[0]?.v : undefined;
+  const liqNear = on(indicators.liqs) && liqMap?.map && of.lastPx ? nearestClusters(liqMap.map.levels, of.lastPx, settings.liqs.range / 100) : null;
+  const liqLegend = (() => {
+    const m = liqMap?.map;
+    if (!m) return null;
+    const p = of.lastPx ?? m.px;
+    const fmtPx = (x: number) => x.toFixed(precisionFor(p));
+    const part = (n: { px: number; usd: number; dist: number } | null, what: string) =>
+      n ? `${fmtUsd(n.usd).replace("+", "")} ${what} ${fmtPx(n.px)} (${n.dist >= 0 ? "+" : ""}${(n.dist * 100).toFixed(1)}%)` : null;
+    const parts = [part(liqNear?.below ?? null, "longs"), part(liqNear?.above ?? null, "shorts")].filter(Boolean);
+    const cov = m.coverage != null ? `${Math.round(m.coverage * 100)}% of OI` : null;
+    const wallets = liqMap?.meta ? `${liqMap.meta.universe.toLocaleString()} wallets` : null;
+    return [parts.length ? parts.join(" · ") : `No big cluster within ±${settings.liqs.range}%`, [wallets, cov].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+  })();
   const nearLiqs = on(indicators.liqs) && of.lastPx
     ? Math.min(settings.liqs.count, liqLevels.filter((l) => Math.abs(l.px - (of.lastPx as number)) / (of.lastPx as number) <= settings.liqs.range / 100).length)
     : 0;
@@ -1447,7 +1501,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       case "vpvr": return vpvr ? `POC ${vpvr.poc.toFixed(prec)} · ${vpvr.measured >= 0.5 ? "buy/sell from trades" : "buy/sell estimated"}` : "";
       case "heatmap": return `${heatMins}m recorded`;
       case "bubbles": return `≥ ${fmtUsd(settings.bubbles.min || of.whaleMin).replace("+", "")}`;
-      case "liqs": return `${nearLiqs} within ±${settings.liqs.range}%`;
+      case "liqs": return liqLegend ?? (liqMap?.stale ? `Map offline · ${nearLiqs} levels from 240 wallets` : `${nearLiqs} within ±${settings.liqs.range}%`);
       case "delta": return deltaAt != null ? fmtUsd(deltaAt) : "—";
       case "cvd": {
         // Value at the hovered bar (or the latest), read back from whichever CVD series is drawn.
@@ -1591,6 +1645,12 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       let w = 0;
       try { w = chartRef.current?.paneSize(0).width ?? 0; } catch { /* ignore */ }
       if (w && prof.hit(p.point.x, p.point.y, w)) key = usable(prof.owner);
+    }
+    const lmap = liqMapRef.current;
+    if (!key && p.point && (p.paneIndex ?? 0) === 0 && lmap?.enabled) {
+      let w = 0;
+      try { w = chartRef.current?.paneSize(0).width ?? 0; } catch { /* ignore */ }
+      if (w && lmap.bandAt(p.point.x, p.point.y, w)) key = usable("liqs");
     }
     // Our own hit test: the line whose value at the clicked bar is within 6px of the cursor.
     if (!key && p.point) {
