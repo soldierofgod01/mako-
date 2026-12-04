@@ -3,7 +3,7 @@
 # from the flow recorder. Same continuity pattern: each run lasts ~5h40m and
 # dispatches its successor 10 min before it ends; the hourly schedule is a
 # backup that exits at once if a recorder is already writing.
-# Pushes to preview/* branches start a short 45-min test run.
+# Pushes to preview/liq-map start a run (for reviewing the preview; no handoff off main).
 name: wallet-recorder
 
 on:
@@ -45,6 +45,6 @@ jobs:
           TRACK_TOKEN: ${{ secrets.TRACK_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_MODE: ${{ github.event_name == 'schedule' && 'schedule' || inputs.mode || 'force' }}
-          RUN_MINUTES: ${{ github.event_name == 'push' && '45' || '340' }}
+          RUN_MINUTES: "340"
           UNIVERSE: "10000"
           READS_PER_MIN: "500"
