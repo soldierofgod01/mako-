@@ -1471,17 +1471,15 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const deltaAt = atT != null && chart ? chart.delta.find((d) => d.t === atT)?.net : undefined;
   const vwapNow = chart && on(indicators.vwap) ? vwapSeries(chart.candles, { src: settings.vwap.src, anchor: settings.vwap.anchor }).slice(-1)[0]?.v : undefined;
   const liqNear = on(indicators.liqs) && liqMap?.map && of.lastPx ? nearestClusters(liqMap.map.levels, of.lastPx, settings.liqs.range / 100) : null;
+  // Kept short so it fits one legend row on a narrow chart: prices are on the axis pills.
   const liqLegend = (() => {
     const m = liqMap?.map;
     if (!m) return null;
-    const p = of.lastPx ?? m.px;
-    const fmtPx = (x: number) => x.toFixed(precisionFor(p));
-    const part = (n: { px: number; usd: number; dist: number } | null, what: string) =>
-      n ? `${fmtUsd(n.usd).replace("+", "")} ${what} ${fmtPx(n.px)} (${n.dist >= 0 ? "+" : ""}${(n.dist * 100).toFixed(1)}%)` : null;
-    const parts = [part(liqNear?.below ?? null, "longs"), part(liqNear?.above ?? null, "shorts")].filter(Boolean);
+    const part = (n: { usd: number; dist: number } | null, arrow: string) =>
+      n ? `${arrow} ${fmtUsd(n.usd).replace("+", "")} ${n.dist >= 0 ? "+" : ""}${(n.dist * 100).toFixed(1)}%` : null;
+    const parts = [part(liqNear?.below ?? null, "↓"), part(liqNear?.above ?? null, "↑")].filter(Boolean);
     const cov = m.coverage != null ? `${Math.round(m.coverage * 100)}% of OI` : null;
-    const wallets = liqMap?.meta ? `${liqMap.meta.universe.toLocaleString()} wallets` : null;
-    return [parts.length ? parts.join(" · ") : `No big cluster within ±${settings.liqs.range}%`, [wallets, cov].filter(Boolean).join(", ")].filter(Boolean).join(" · ");
+    return [parts.length ? parts.join("  ") : `none within ±${settings.liqs.range}%`, cov].filter(Boolean).join(" · ");
   })();
   const nearLiqs = on(indicators.liqs) && of.lastPx
     ? Math.min(settings.liqs.count, liqLevels.filter((l) => Math.abs(l.px - (of.lastPx as number)) / (of.lastPx as number) <= settings.liqs.range / 100).length)
