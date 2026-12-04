@@ -1531,8 +1531,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       case "profile": return profile ? `POC ${profile.poc.toFixed(prec)}` : "";
       case "vpvr": return vpvr ? `POC ${vpvr.poc.toFixed(prec)} · ${vpvr.measured >= 0.5 ? "buy/sell from trades" : "buy/sell estimated"}` : "";
       case "heatmap": {
-        const rec = bookHeat?.length ? Math.round((Date.now() - bookHeat[0].t) / 3_600_000) : 0;
-        return rec >= 1 ? `${rec >= 48 ? `${Math.round(rec / 24)}d` : `${rec}h`} recorded + live` : ["BTC", "ETH", "SOL", "HYPE"].includes(coin) ? `${heatMins}m live · history recording` : `${heatMins}m live · history for BTC/ETH/SOL/HYPE only`;
+        const recMin = bookHeat?.length ? Math.round((Date.now() - bookHeat[0].t) / 60_000) : 0;
+        const span = recMin >= 2880 ? `${Math.round(recMin / 1440)}d` : recMin >= 60 ? `${Math.round(recMin / 60)}h` : `${recMin}m`;
+        return recMin > 0 ? `${span} recorded + live` : ["BTC", "ETH", "SOL", "HYPE"].includes(coin) ? `${heatMins}m live · history starting` : `${heatMins}m live · history for BTC/ETH/SOL/HYPE only`;
       }
       case "bubbles": return `≥ ${fmtUsd(settings.bubbles.min || of.whaleMin).replace("+", "")}`;
       case "liqs": return liqLegend ?? (liqMap?.stale ? `Map offline · ${nearLiqs} levels from 240 wallets` : `${nearLiqs} within ±${settings.liqs.range}%`);
