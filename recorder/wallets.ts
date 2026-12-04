@@ -45,9 +45,9 @@ const MAX_INFLIGHT = 12;
 const WHALES = 500;
 const WHALE_EVERY_MS = 4 * 60_000;
 const TRIGGER_MIN_USD = 5_000;      // a trade this big re-reads the wallet
-const TRIGGER_GAP_MS = 20_000;      // …at most once per 20s per wallet
+const TRIGGER_GAP_MS = 45_000;      // …at most once per 45s per wallet
 const DISCOVER_MIN_USD = 100_000;   // an unknown wallet trading this much in 60s gets tracked
-const PRIORITY_SHARE = 0.6;         // trade-triggered reads may use up to 60% of the budget
+const PRIORITY_SHARE = 0.35;        // trade-triggered reads may use up to 35% of the budget
 const LEADERBOARD_TTL = 6 * 60 * 60_000;
 const WRITE_EVERY_MS = 2 * 60_000;
 
@@ -224,13 +224,21 @@ function nextSweep(): string | null {
 }
 
 function pick(now: number): string | null {
-  // Trade-triggered first (largest trade first), within its share of the budget.
-  if (priority.size && (totalUsed === 0 || priorityUsed / totalUsed < PRIORITY_SHARE || !nextWhale(now))) {
-    let best: string | null = null, usd = -1;
-    for (const [a, u] of priority) if (u > usd && !inflightSet.has(a)) { best = a; usd = u; }
-    if (best) { priority.delete(best); priorityUsed++; return best; }
+  // Shares of the read budget: trade-triggered ≤ PRIORITY_SHARE, whales as they
+  // come due (~125/min), background pass gets the rest (≥ ~40%). Before this,
+  // busy traders' re-reads starved the background pass (2.5k of 10k read in 14 min).
+  if (priority.size && (totalUsed < 20 || priorityUsed / totalUsed < PRIORITY_SHARE)) {
+    const a = takePriority();
+    if (a) return a;
   }
-  return nextWhale(now) ?? nextSweep();
+  return nextWhale(now) ?? nextSweep() ?? takePriority();
+}
+
+function takePriority(): string | null {
+  let best: string | null = null, usd = -1;
+  for (const [a, u] of priority) if (u > usd && !inflightSet.has(a)) { best = a; usd = u; }
+  if (best) { priority.delete(best); priorityUsed++; }
+  return best;
 }
 
 function schedulerTick() {
