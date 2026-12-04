@@ -24,6 +24,7 @@ export interface LiqMapCoin {
   wallets: number;      // tracked wallets with a position in this coin
   longUsd: number;      // tracked long notional
   shortUsd: number;     // tracked short notional
+  mmUsd?: number;       // of long + short, held by market-maker / bot wallets
   coverage: number | null; // (long + short) / (2 × OI notional), 0..1
   levels: LiqRow[];     // sorted high → low price
 }

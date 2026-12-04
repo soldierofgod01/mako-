@@ -39,6 +39,11 @@ const WORKFLOW_FILE = "wallet-recorder.yml";
 const UNIVERSE = Number(process.env.UNIVERSE ?? 10_000);
 const BY_VOLUME = Math.round(UNIVERSE * 0.15);     // slots for active traders with smaller accounts
 const MAX_DISCOVERED = 2_000;
+// Market makers / bots (turnover filter) are left out of Sharps/Donors, but their
+// positions can still be liquidated, so the biggest are tracked for the map only.
+// Not trade-triggered (they trade non-stop) and not in the whale tier: the
+// background pass keeps them fresh enough (their leverage is usually low).
+const MM_SLOTS = Number(process.env.MM_SLOTS ?? 1_500);
 const MIN_ACCOUNT = 10_000;
 const READS_PER_MIN = Number(process.env.READS_PER_MIN ?? 500); // ×2 weight = 1000 of 1200
 const MAX_INFLIGHT = 12;
@@ -73,6 +78,7 @@ interface Wallet {
   addr: string;
   tag: "sharp" | "donor" | null;
   source: "leaderboard" | "discovered";
+  mm: boolean;
   accountValue: number;
   allTimePnl: number;
   positions: Pos[];
@@ -101,13 +107,14 @@ async function loadUniverse() {
     return { pnl: x ? +x.pnl : 0, vlm: x ? +x.vlm : 0 };
   };
   const cand: { addr: string; av: number; mv: number; pnl: number }[] = [];
+  const mms: { addr: string; av: number }[] = [];
   excluded.clear();
   for (const r of rows) {
     const addr = r.ethAddress.toLowerCase();
     const av = +r.accountValue;
     const mv = perf(r, "month").vlm;
     if (!isFinite(av)) continue;
-    if (av > 0 && mv / av > MAX_MONTHLY_TURNOVER) { excluded.add(addr); continue; }
+    if (av > 0 && mv / av > MAX_MONTHLY_TURNOVER) { excluded.add(addr); if (av >= MIN_ACCOUNT) mms.push({ addr, av }); continue; }
     if (av < MIN_ACCOUNT) continue;
     cand.push({ addr, av, mv, pnl: perf(r, "allTime").pnl });
   }
@@ -123,6 +130,9 @@ async function loadUniverse() {
   for (const d of donors) tag.set(d.address, "donor");
   for (const a of tag.keys()) chosen.add(a); // cohorts are always tracked
   const byAddr = new Map(cand.map((c) => [c.addr, c]));
+  const mmPick = mms.sort((a, b) => b.av - a.av).slice(0, MM_SLOTS);
+  const mmSet = new Set(mmPick.map((m) => m.addr));
+  for (const m of mmPick) { chosen.add(m.addr); byAddr.set(m.addr, { addr: m.addr, av: m.av, mv: 0, pnl: 0 }); }
 
   // Keep discovered wallets; drop leaderboard wallets that fell out.
   for (const [addr, w] of W) if (w.source === "leaderboard" && !chosen.has(addr)) W.delete(addr);
@@ -132,9 +142,10 @@ async function loadUniverse() {
     if (w) {
       w.tag = tag.get(addr) ?? null;
       w.source = "leaderboard";
+      w.mm = mmSet.has(addr);
       if (c) { w.accountValue = c.av; w.allTimePnl = c.pnl; }
     } else {
-      W.set(addr, { addr, tag: tag.get(addr) ?? null, source: "leaderboard", accountValue: c?.av ?? 0, allTimePnl: c?.pnl ?? 0, positions: [], gross: 0, readAt: 0 });
+      W.set(addr, { addr, tag: tag.get(addr) ?? null, source: "leaderboard", mm: mmSet.has(addr), accountValue: c?.av ?? 0, allTimePnl: c?.pnl ?? 0, positions: [], gross: 0, readAt: 0 });
     }
   }
   discovered = [...W.values()].filter((w) => w.source === "discovered").length;
@@ -142,7 +153,7 @@ async function loadUniverse() {
   sweepOrder = [...W.values()].sort((a, b) => b.accountValue - a.accountValue).map((w) => w.addr);
   sweepIdx = 0;
   sweepStartedAt = Date.now();
-  log(`universe: ${W.size} wallets (${sharps.length} sharps, ${donors.length} donors, ${discovered} discovered) from ${rows.length} leaderboard rows; ${excluded.size} MM/HFT excluded`);
+  log(`universe: ${W.size} wallets (${sharps.length} sharps, ${donors.length} donors, ${mmPick.length} MM/bots for the map, ${discovered} discovered) from ${rows.length} leaderboard rows; ${excluded.size} MM/HFT excluded`);
 }
 
 // ── Reading a wallet ─────────────────────────────────────────────
@@ -192,6 +203,7 @@ function nextWhale(now: number): string | null {
   // Recomputed lazily: the biggest current positions (falls back to account value before first read).
   if (now - whalesAt > 30_000) {
     whales = [...W.values()]
+      .filter((w) => !w.mm)
       .sort((a, b) => (b.gross || b.accountValue * 0.5) - (a.gross || a.accountValue * 0.5))
       .slice(0, WHALES).map((w) => w.addr);
     whalesAt = now;
@@ -282,7 +294,7 @@ function onTrades(data: { coin: string; px: string; sz: string; time: number; us
       const a = raw.toLowerCase();
       const w = W.get(a);
       if (w) {
-        if (usd < TRIGGER_MIN_USD) continue;
+        if (usd < TRIGGER_MIN_USD || w.mm) continue;
         // Read again at most every TRIGGER_GAP_MS; trades inside the gap get
         // one follow-up read once it passes (so the last fill is never missed).
         if (now - (lastTriggered.get(a) ?? 0) < TRIGGER_GAP_MS) { followUp.set(a, (followUp.get(a) ?? 0) + usd); continue; }
@@ -295,7 +307,7 @@ function onTrades(data: { coin: string; px: string; sz: string; time: number; us
         else f.usd += usd;
         if ((unknownFlow.get(a)?.usd ?? 0) >= DISCOVER_MIN_USD) {
           unknownFlow.delete(a);
-          W.set(a, { addr: a, tag: null, source: "discovered", accountValue: 0, allTimePnl: 0, positions: [], gross: 0, readAt: 0 });
+          W.set(a, { addr: a, tag: null, source: "discovered", mm: false, accountValue: 0, allTimePnl: 0, positions: [], gross: 0, readAt: 0 });
           sweepOrder.push(a);
           discovered++;
           priority.set(a, usd);
@@ -353,11 +365,12 @@ async function pollCtx() {
 function buildMaps(): LiqMapCoin[] {
   const now = Date.now();
   const pts = new Map<string, LiqPoint[]>();
-  const agg = new Map<string, { l: number; s: number; w: number }>();
+  const agg = new Map<string, { l: number; s: number; w: number; mm: number }>();
   for (const w of W.values()) {
     for (const p of w.positions) {
-      const a = agg.get(p.coin) ?? { l: 0, s: 0, w: 0 };
+      const a = agg.get(p.coin) ?? { l: 0, s: 0, w: 0, mm: 0 };
       if (p.usd > 0) a.l += p.usd; else a.s -= p.usd;
+      if (w.mm) a.mm += Math.abs(p.usd);
       a.w++;
       agg.set(p.coin, a);
       if (p.liq) {
@@ -374,7 +387,7 @@ function buildMaps(): LiqMapCoin[] {
     const oiUsd = c.oi * c.mark;
     out.push({
       coin, t: now, px: c.mark, wallets: a.w,
-      longUsd: Math.round(a.l), shortUsd: Math.round(a.s),
+      longUsd: Math.round(a.l), shortUsd: Math.round(a.s), mmUsd: Math.round(a.mm),
       coverage: oiUsd > 0 ? Math.min(1, Math.round(((a.l + a.s) / (2 * oiUsd)) * 1000) / 1000) : null,
       levels: bucketLiqs(pts.get(coin) ?? [], c.mark),
     });
