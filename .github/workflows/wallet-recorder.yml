@@ -1,7 +1,7 @@
 # Wallet recorder — tracks ~10k Hyperliquid wallets for the liquidation map.
 # Its own job (own runner, own IP, own Hyperliquid rate budget), separate
 # from the flow recorder. Same continuity pattern: each run lasts ~5h40m and
-# dispatches its successor 10 min before it ends; the hourly schedule is a
+# dispatches its successor 45 min before it ends; the hourly schedule is a
 # backup that exits at once if a recorder is already writing.
 # Pushes to preview/liq-map start a run (for reviewing the preview; no handoff off main).
 name: wallet-recorder

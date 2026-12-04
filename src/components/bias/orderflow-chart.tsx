@@ -35,9 +35,9 @@ import type { LiqLevel } from "@/lib/cohorts/cohorts";
 import type { VolState } from "@/lib/vol/use-vol";
 import { rollingRv } from "@/lib/vol/options";
 import { barEnd, CHART_INTERVALS, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
-import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqMapLayer, ProfileLayer } from "./primitives";
-import { nearestClusters } from "@/lib/liqmap/liqmap";
-import type { LiqMapResponse } from "@/lib/liqmap/use-liqmap";
+import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqHeatLayer, LiqMapLayer, ProfileLayer } from "./primitives";
+import { dropTraded, nearestClusters } from "@/lib/liqmap/liqmap";
+import type { LiqHeatResponse, LiqMapResponse } from "@/lib/liqmap/use-liqmap";
 import { oiRegime, REGIME_STYLE, useFundingHistory, useOiHistory } from "@/lib/flow/use-positioning";
 import { cn } from "@/lib/utils";
 import { DEFAULT_SETTINGS, SETTING_FIELDS, unsupportedReason, visibleOn, type ChartSettings, type LineKind } from "./chart-settings";
@@ -192,6 +192,8 @@ interface Props {
   liqLevels: LiqLevel[];
   /** Liquidation map from the wallet recorder (~10k wallets). Falls back to liqLevels lines when null. */
   liqMap?: LiqMapResponse | null;
+  /** Liquidation map history (heatmap behind the candles). */
+  liqHeat?: LiqHeatResponse | null;
   vol?: VolState;
   chartType?: ChartType;
   scaleMode?: ScaleMode;
@@ -211,7 +213,7 @@ interface Hover {
   o: number; h: number; l: number; c: number; v?: number; t: number;
 }
 
-export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, setIndicators, liqLevels, liqMap, vol, chartType = "candles", scaleMode = "normal", viewCmd, onNeedOlder, settings, setSettings, studies, setStudies, snapRef }: Props) {
+export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, setIndicators, liqLevels, liqMap, liqHeat, vol, chartType = "candles", scaleMode = "normal", viewCmd, onNeedOlder, settings, setSettings, studies, setStudies, snapRef }: Props) {
   // An indicator that can't work on this coin / timeframe stays listed (with the reason)
   // but draws nothing: treat it as off for drawing.
   const indicators = useMemo(() => {
@@ -264,6 +266,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const bubbleRef = useRef<BubbleLayer | null>(null);
   const profRef = useRef<ProfileLayer | null>(null);
   const liqMapRef = useRef<LiqMapLayer | null>(null);
+  const liqHeatRef = useRef<LiqHeatLayer | null>(null);
   const linesRef = useRef<IPriceLine[]>([]);
   const dataKeyRef = useRef("");
   const linesKeyRef = useRef("");
@@ -395,10 +398,11 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     bubbleRef.current = new BubbleLayer();
     profRef.current = new ProfileLayer();
     liqMapRef.current = new LiqMapLayer();
+    liqHeatRef.current = new LiqHeatLayer();
     bandRef.current = new BandLayer();
     bandRef.current.enabled = false;
     candleRef.current.attachPrimitive(bandRef.current);
-    for (const l of [heatRef.current, fpRef.current, bubbleRef.current, profRef.current, liqMapRef.current]) {
+    for (const l of [liqHeatRef.current, heatRef.current, fpRef.current, bubbleRef.current, profRef.current, liqMapRef.current]) {
       l.enabled = false;
       candleRef.current.attachPrimitive(l);
     }
@@ -1176,6 +1180,17 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     return () => { try { c.timeScale().unsubscribeVisibleLogicalRangeChange(update); } catch { /* ignore */ } };
   }, [chart]);
 
+  // ── Liquidation heatmap (map history) ──
+  useEffect(() => {
+    const lh = liqHeatRef.current;
+    if (!lh) return;
+    lh.enabled = on(indicators.liqs) && settings.liqs.heat && !!chart && !!liqHeat?.frames.length;
+    if (chart) { lh.times = chart.candles.map((c) => c.t); lh.iv = CHART_INTERVALS[interval]; }
+    lh.frames = liqHeat?.frames ?? [];
+    lh.opacity = settings.liqs.heatOpacity / 100;
+    lh.refresh();
+  }, [chart, interval, liqHeat, indicators.liqs, settings.liqs.heat, settings.liqs.heatOpacity]);
+
   // ── Custom layers ──
   useEffect(() => {
     const heat = heatRef.current, fp = fpRef.current, bub = bubbleRef.current;
@@ -1212,6 +1227,17 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     for (const l of [heat, fp, bub]) l.refresh();
   }, [chart, of.layers, of.allPrints, of.whaleMin, interval, chartType, indicators.heatmap, indicators.footprint, indicators.bubbles, settings.bubbles.min]);
 
+  // Liquidation map with levels price has traded through since the snapshot dropped (those positions are gone).
+  const liqView = useMemo(() => {
+    const m = liqMap?.map;
+    if (!m) return null;
+    const ivMs = CHART_INTERVALS[interval];
+    let lo = Infinity, hi = -Infinity;
+    for (const k of chart?.candles ?? []) if (k.t + ivMs > m.t) { lo = Math.min(lo, k.l); hi = Math.max(hi, k.h); }
+    if (of.lastPx) { lo = Math.min(lo, of.lastPx); hi = Math.max(hi, of.lastPx); }
+    return isFinite(lo) ? { ...m, levels: dropTraded(m.levels, m.px, lo, hi) } : m;
+  }, [liqMap, chart, interval, of.lastPx]);
+
   // ── Profile layer + POC/VA axis pills + liquidation pills ──
   useEffect(() => {
     // Visible-range profile wins if both are on; session is the fallback.
@@ -1231,7 +1257,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       p.refresh();
     }
     // Liquidation map (bars) when the recorder's map is in; dotted lines from the 240-wallet sample otherwise.
-    const map = liqMap?.map ?? null;
+    const map = liqView;
     const lm = liqMapRef.current;
     if (lm) {
       lm.enabled = on(indicators.liqs) && !!map;
@@ -1241,6 +1267,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       lm.longRgb = rgbOf(settings.liqs.longColor);
       lm.shortRgb = rgbOf(settings.liqs.shortColor);
       lm.levels = map?.levels ?? [];
+      lm.price = of.lastPx ?? map?.px ?? 0;
+      lm.minShare = settings.liqs.minShare / 100;
       lm.refresh();
     }
     const cs = candleRef.current;
@@ -1281,7 +1309,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         title: `liq ${fmtUsd(n!.usd).replace("+", "")}`,
       }));
     }
-  }, [profile, vpvr, liqLevels, liqMap, of.lastPx, indicators.profile, indicators.vpvr, indicators.liqs, indicators.footprint, settings.vpvr, settings.profile, settings.liqs]);
+  }, [liqView, profile, vpvr, liqLevels, of.lastPx, indicators.profile, indicators.vpvr, indicators.liqs, indicators.footprint, settings.vpvr, settings.profile, settings.liqs]);
 
   // ── Leave room on the right for a right-side profile, so it doesn't sit on the newest candles ──
   const profileGap = (() => {
@@ -1470,7 +1498,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const atT = hoverT ?? lastK?.t ?? null;
   const deltaAt = atT != null && chart ? chart.delta.find((d) => d.t === atT)?.net : undefined;
   const vwapNow = chart && on(indicators.vwap) ? vwapSeries(chart.candles, { src: settings.vwap.src, anchor: settings.vwap.anchor }).slice(-1)[0]?.v : undefined;
-  const liqNear = on(indicators.liqs) && liqMap?.map && of.lastPx ? nearestClusters(liqMap.map.levels, of.lastPx, settings.liqs.range / 100) : null;
+  const liqNear = on(indicators.liqs) && liqView && of.lastPx ? nearestClusters(liqView.levels, of.lastPx, settings.liqs.range / 100) : null;
   // Kept short so it fits one legend row on a narrow chart: prices are on the axis pills.
   const liqLegend = (() => {
     const m = liqMap?.map;

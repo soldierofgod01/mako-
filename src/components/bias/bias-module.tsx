@@ -1,5 +1,5 @@
 "use client";
-import { useLiqMap } from "@/lib/liqmap/use-liqmap";
+import { useLiqHeat, useLiqMap } from "@/lib/liqmap/use-liqmap";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Check, Plus, Search } from "lucide-react";
@@ -141,6 +141,8 @@ export function BiasModule() {
   const of = useOrderflow(biasCoin, interval);
   const liqLevels = of.cohorts?.data?.liqLevels ?? [];
   const liqMap = useLiqMap(biasCoin, indicators.liqs !== "off");
+  const liqHeatFrom = of.chart?.candles?.[0]?.t ?? Date.now() - 24 * 60 * 60_000;
+  const liqHeat = useLiqHeat(biasCoin, liqHeatFrom, indicators.liqs !== "off" && settings.liqs.heat);
   const vol = useVol(biasCoin, of.ctx?.markPx ?? of.lastPx, CHART_INTERVALS[interval]);
   const regime = useRegime(biasCoin);
 
@@ -160,7 +162,7 @@ export function BiasModule() {
               <div className="flex-1 min-h-0 relative">
                 <OrderflowChart
                   of={of} coin={biasCoin} interval={interval} indicators={indicators} setIndicators={setIndicators}
-                  liqLevels={liqLevels} liqMap={liqMap} vol={vol} chartType={chartType} scaleMode={scaleMode} viewCmd={viewCmd} onNeedOlder={of.loadOlder}
+                  liqLevels={liqLevels} liqMap={liqMap} liqHeat={liqHeat} vol={vol} chartType={chartType} scaleMode={scaleMode} viewCmd={viewCmd} onNeedOlder={of.loadOlder}
                   settings={settings} setSettings={setSettings} studies={studies} setStudies={setStudies} snapRef={snapRef}
                 />
               </div>

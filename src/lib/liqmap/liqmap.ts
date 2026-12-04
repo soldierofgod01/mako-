@@ -121,3 +121,35 @@ export function nearestClusters(levels: LiqRow[], price: number, maxDist = 0.1, 
   };
   return { below: pick("below"), above: pick("above") };
 }
+
+// ─── History (heatmap over time) ─────────────────────────────────
+// Every 5 min the recorder stores a coarse copy of the map for the biggest
+// coins: 0.2% rows within ±20% of mark. [price, long USD, short USD].
+export type HeatRow = [number, number, number];
+export interface LiqHeatFrame { t: number; px: number; step: number; rows: HeatRow[] }
+export const HEAT_BUCKET = 0.002;
+export const HEAT_RANGE = 0.2;
+
+export function heatRows(levels: LiqRow[], mark: number): { step: number; rows: HeatRow[] } {
+  const step = Number((mark * HEAT_BUCKET).toPrecision(3));
+  if (!(step > 0)) return { step: 0, rows: [] };
+  const m = new Map<number, HeatRow>();
+  for (const [px, l, s] of levels) {
+    if (Math.abs(px - mark) / mark > HEAT_RANGE) continue;
+    const k = Math.round(px / step);
+    const r = m.get(k) ?? [Number((k * step).toPrecision(6)), 0, 0];
+    r[1] += l; r[2] += s;
+    m.set(k, r);
+  }
+  return { step, rows: [...m.values()].filter((r) => r[1] + r[2] >= 1).sort((a, b) => b[0] - a[0]) };
+}
+
+/**
+ * Drop levels price has traded through since the snapshot: those positions
+ * are already liquidated. Longs (below the snapshot price) go if price fell to
+ * them; shorts (above) go if price rose to them.
+ */
+export function dropTraded(levels: LiqRow[], snapPx: number, lowSince: number, highSince: number): LiqRow[] {
+  if (!(snapPx > 0)) return levels;
+  return levels.filter(([px]) => (px < snapPx ? !(lowSince <= px) : !(highSince >= px)));
+}

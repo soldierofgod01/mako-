@@ -21,7 +21,7 @@
 // ════════════════════════════════════════════════════════════════
 
 import { selectCohorts, MAX_MONTHLY_TURNOVER, type LeaderboardRow } from "../src/lib/cohorts/cohorts";
-import { bucketLiqs, type LiqMapCoin, type LiqMapMeta, type LiqPoint } from "../src/lib/liqmap/liqmap";
+import { bucketLiqs, heatRows, type LiqMapCoin, type LiqMapMeta, type LiqPoint } from "../src/lib/liqmap/liqmap";
 import { supabaseRpc } from "../src/lib/track/supabase";
 
 const HL_INFO = process.env.HL_INFO_URL ?? "https://api.hyperliquid.xyz/info";
@@ -31,7 +31,9 @@ const TOKEN = process.env.TRACK_TOKEN ?? "";
 const DRY_RUN = process.env.WALLETS_DRY_RUN === "1";
 const RUN_MS = Number(process.env.RUN_MINUTES ?? 340) * 60_000;
 const RUN_MODE = (process.env.RUN_MODE ?? "force") as "handoff" | "schedule" | "force";
-const HANDOFF_BEFORE_END_MS = 10 * 60_000;
+// The successor needs a full pass (~40 min) before its map is complete, so it
+// starts 45 min early and stays silent until then (the old run keeps writing).
+const HANDOFF_BEFORE_END_MS = 45 * 60_000;
 const GH_TOKEN = process.env.GITHUB_TOKEN ?? "";
 const GH_REPO = process.env.GITHUB_REPOSITORY ?? "";
 const WORKFLOW_FILE = "wallet-recorder.yml";
@@ -55,6 +57,9 @@ const DISCOVER_MIN_USD = 100_000;   // an unknown wallet trading this much in 60
 const PRIORITY_SHARE = 0.35;        // trade-triggered reads may use up to 35% of the budget
 const LEADERBOARD_TTL = 6 * 60 * 60_000;
 const WRITE_EVERY_MS = 2 * 60_000;
+// History for the heatmap: one coarse frame per coin every 5 min, biggest coins only.
+const HIST_EVERY_MS = 5 * 60_000;
+const HIST_COINS = 30;
 
 if (!TOKEN && !DRY_RUN) {
   console.warn("TRACK_TOKEN not set — skipping.");
@@ -409,23 +414,36 @@ function meta(): LiqMapMeta {
 }
 
 let writes = 0;
+let lastHistSlot = 0;
 async function write() {
   const read = [...W.values()].filter((w) => w.readAt > 0).length;
   // Don't publish a half-empty map on a cold start: wait until the biggest
   // wallets (the first ~1,500 in the pass) are in.
   if (read < Math.min(1_500, W.size * 0.15)) { log(`warming up: ${read}/${W.size} wallets read`); return; }
+  if (RUN_MODE === "handoff" && lastSweepMin === null) return; // previous run is still writing a complete map
   const maps = buildMaps();
   const m = meta();
   const rows = [
     ...maps.map((x) => ({ coin: x.coin, t: new Date(x.t).toISOString(), data: x })),
     { coin: "__meta", t: new Date(m.t).toISOString(), data: { ...m, read } },
   ];
+  // Heatmap history: first write in each 5-min slot, once a full pass has run
+  // (a half-read map would show as a fake jump in the heatmap).
+  const slot = Math.floor(Date.now() / HIST_EVERY_MS) * HIST_EVERY_MS;
+  let hist: object[] | null = null;
+  if (slot !== lastHistSlot && lastSweepMin !== null) {
+    hist = [...maps]
+      .sort((a, b) => b.longUsd + b.shortUsd - (a.longUsd + a.shortUsd))
+      .slice(0, HIST_COINS)
+      .map((x) => ({ coin: x.coin, t: new Date(slot).toISOString(), data: { px: x.px, ...heatRows(x.levels, x.px) } }));
+  }
   try {
     if (DRY_RUN) {
       const btc = maps.find((x) => x.coin === "BTC");
       log("DRY", `coins=${maps.length}`, JSON.stringify(m), btc ? `BTC cov=${btc.coverage} wallets=${btc.wallets} levels=${btc.levels.length}` : "");
     } else {
-      await supabaseRpc("liq_ingest", { p_token: TOKEN, p_rows: rows });
+      await supabaseRpc("liq_ingest", { p_token: TOKEN, p_rows: rows, p_hist: hist });
+      if (hist) lastHistSlot = slot;
     }
     writes++;
   } catch (e) { log("write failed", String(e).slice(0, 160)); }

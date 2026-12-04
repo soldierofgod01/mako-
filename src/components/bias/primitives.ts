@@ -20,7 +20,7 @@ import type {
 } from "lightweight-charts";
 import type { Trade } from "@/lib/bias/engine";
 import { heatColor, heatScale, imbalanceAt, type FootprintBar, type HeatFrame } from "@/lib/bias/footprint";
-import { bandLevels, type LiqBand, type LiqRow } from "@/lib/liqmap/liqmap";
+import { bandLevels, type LiqBand, type LiqHeatFrame, type LiqRow } from "@/lib/liqmap/liqmap";
 
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -248,6 +248,10 @@ export class LiqMapLayer extends Layer {
   shortRgb = "96,165,250";
   /** Cursor in pane pixels (null = off the chart). */
   hover: { x: number; y: number } | null = null;
+  /** Current price: rows below are long clusters, above short clusters. */
+  price = 0;
+  /** Rows smaller than this share of the biggest row in view are hidden. */
+  minShare = 0.1;
   private bands: LiqBand[] = [];
   private maxUsd = 1;
   private view = new View("normal", (target) => this.drawMap(target));
@@ -286,8 +290,27 @@ export class LiqMapLayer extends Layer {
       this.maxUsd = max;
       const maxW = Wd * this.widthFrac;
       const left = this.side === "left";
-      // Label the 3 biggest rows.
-      const top3 = [...this.bands].sort((a, b) => b.longUsd + b.shortUsd - (a.longUsd + a.shortUsd)).slice(0, 3);
+      // Rows under a tenth of the biggest are hidden so clusters stand apart (OpenMarket does the same).
+      const minShow = max * this.minShare;
+      for (const b of this.bands) if (b.longUsd + b.shortUsd < minShow) { b.longUsd = 0; b.shortUsd = 0; b.sharpsUsd = 0; b.wallets = 0; }
+      // Clusters: runs of adjacent visible rows on the same side of price. Each is
+      // labelled with its whole total at its widest row; the 3 widest in view only.
+      const clusters: { usd: number; widest: LiqBand; long: boolean }[] = [];
+      let cur: { usd: number; widest: LiqBand; long: boolean } | null = null;
+      for (const b of this.bands) {
+        const tot = b.longUsd + b.shortUsd;
+        const long = (b.lo + b.hi) / 2 < this.price;
+        if (tot <= 0) { cur = null; continue; }
+        if (cur && cur.long === long) {
+          cur.usd += tot;
+          if (tot > cur.widest.longUsd + cur.widest.shortUsd) cur.widest = b;
+        } else {
+          cur = { usd: tot, widest: b, long };
+          clusters.push(cur);
+        }
+      }
+      const labelled = clusters.sort((a, b) => (b.widest.longUsd + b.widest.shortUsd) - (a.widest.longUsd + a.widest.shortUsd)).slice(0, 3);
+      const labelOf = new Map(labelled.map((c) => [c.widest, c]));
       let hoverBand: LiqBand | null = null;
       if (this.hover) hoverBand = this.bandAt(this.hover.x, this.hover.y, Wd);
       ctx.font = "500 10px Inter, system-ui, sans-serif";
@@ -310,12 +333,15 @@ export class LiqMapLayer extends Layer {
         ctx.fillRect(left ? x0 + w - wl : x0, top, wl, h);
         ctx.fillStyle = `rgba(${this.shortRgb},${a})`;
         ctx.fillRect(left ? x0 : x0 + wl, top, w - wl, h);
-        if (top3.includes(b) && hoverBand !== b) {
-          const label = `$${k(tot)}`;
+        const cl = labelOf.get(b);
+        if (cl && hoverBand !== b) {
+          const label = `$${k(cl.usd)} liq`;
+          ctx.font = "600 10px Inter, system-ui, sans-serif";
           const tw = ctx.measureText(label).width;
-          const lx = left ? x0 + w + 4 : x0 - 4 - tw;
-          ctx.fillStyle = "rgba(237,237,239,0.85)";
+          const lx = left ? x0 + w + 5 : x0 - 5 - tw;
+          ctx.fillStyle = `rgba(${cl.long ? this.longRgb : this.shortRgb},0.95)`;
           ctx.fillText(label, lx, top + h / 2);
+          ctx.font = "500 10px Inter, system-ui, sans-serif";
         }
       }
       // Hover card next to the row.
@@ -348,6 +374,77 @@ export class LiqMapLayer extends Layer {
           ctx.fillText(l, cx + 8, cy + 13 + i * 16);
         });
       }
+    });
+  }
+}
+
+// ─── Liquidation heatmap (map history behind the candles) ────────
+// One column per recorded frame (5 min), from its time to the next frame's;
+// each cell is a price row, brighter = more USD liquidated there. Palette is
+// deep purple → magenta → orange → yellow so it never reads as the order-book heatmap.
+const LIQ_STOPS: [number, number, number, number][] = [
+  [0, 40, 10, 70], [0.3, 110, 30, 140], [0.55, 200, 50, 120], [0.8, 245, 140, 40], [1, 255, 235, 120],
+];
+function liqHeatColor(v: number): string {
+  const x = Math.max(0, Math.min(1, v));
+  for (let i = 1; i < LIQ_STOPS.length; i++) {
+    const [p1, r1, g1, b1] = LIQ_STOPS[i];
+    if (x <= p1) {
+      const [p0, r0, g0, b0] = LIQ_STOPS[i - 1];
+      const f = (x - p0) / (p1 - p0);
+      return `rgba(${Math.round(r0 + (r1 - r0) * f)},${Math.round(g0 + (g1 - g0) * f)},${Math.round(b0 + (b1 - b0) * f)},${(0.06 + 0.84 * x * x).toFixed(3)})`;
+    }
+  }
+  return "rgba(255,235,120,0.9)";
+}
+
+export class LiqHeatLayer extends Layer {
+  frames: LiqHeatFrame[] = [];
+  /** Global intensity (0.2–1). */
+  opacity = 0.85;
+  private view = new View("bottom", (target) => this.drawHeat(target));
+  paneViews() { return this.enabled ? [this.view] : []; }
+
+  private drawHeat(target: Target) {
+    const tm = this.timeMap();
+    const s = this.series;
+    if (!tm || !s || !this.frames.length) return;
+    target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio: hr, verticalPixelRatio: vr, bitmapSize }) => {
+      const W = bitmapSize.width, H = bitmapSize.height;
+      const pTop = s.coordinateToPrice(0), pBot = s.coordinateToPrice(H / vr);
+      if (pTop == null || pBot == null) return;
+      const hiP = Math.max(pTop as number, pBot as number), loP = Math.min(pTop as number, pBot as number);
+      // Scale on what's in view: 97th percentile of visible cells saturates.
+      const vals: number[] = [];
+      for (const f of this.frames) for (const [px, l, sh] of f.rows) if (px >= loP && px <= hiP) vals.push(l + sh);
+      if (!vals.length) return;
+      vals.sort((a, b) => a - b);
+      const scale = vals[Math.floor(vals.length * 0.97)] || vals[vals.length - 1] || 1;
+      let prevX2 = -Infinity;
+      for (let i = 0; i < this.frames.length; i++) {
+        const f = this.frames[i];
+        const t2 = this.frames[i + 1]?.t ?? Math.min(Date.now(), f.t + 5 * 60_000);
+        const xa = tm.x(f.t), xb = tm.x(t2);
+        if (xa == null || xb == null) continue;
+        let x1 = Math.round(xa * hr);
+        const x2 = Math.round(xb * hr);
+        if (x2 <= 0 || x1 >= W) continue;
+        if (x1 < prevX2) x1 = prevX2;
+        if (x2 - x1 < 1) continue;
+        prevX2 = x2;
+        for (const [px, l, sh] of f.rows) {
+          if (px < loP - f.step || px > hiP + f.step) continue;
+          const v = (l + sh) / scale;
+          if (v < 0.06) continue;
+          const ya = s.priceToCoordinate(px + f.step / 2), yb = s.priceToCoordinate(px - f.step / 2);
+          if (ya == null || yb == null) continue;
+          const y1 = Math.round(Math.min(ya, yb) * vr), y2 = Math.round(Math.max(ya, yb) * vr);
+          ctx.globalAlpha = this.opacity;
+          ctx.fillStyle = liqHeatColor(v);
+          ctx.fillRect(x1, y1, x2 - x1, Math.max(1, y2 - y1));
+        }
+      }
+      ctx.globalAlpha = 1;
     });
   }
 }
