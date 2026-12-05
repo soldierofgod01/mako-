@@ -89,7 +89,7 @@ function candleStyle(type: ChartType, footprint: boolean) {
   return { upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, lastValueVisible: true, priceLineVisible: true };
 }
 
-export type IndicatorId = "volume" | "vwap" | "vpvr" | "profile" | "heatmap" | "footprint" | "bubbles" | "liqs" | "delta" | "cvd" | "dvol" | "rv" | "gex" | "oi" | "regimes" | "funding" | "absorption" | "barstats";
+export type IndicatorId = "volume" | "vwap" | "vpvr" | "profile" | "heatmap" | "footprint" | "bubbles" | "liqs" | "liqheat" | "delta" | "cvd" | "dvol" | "rv" | "gex" | "oi" | "regimes" | "funding" | "absorption" | "barstats";
 export type IndicatorState = "off" | "on" | "hidden";
 export type Indicators = Record<IndicatorId, IndicatorState>;
 
@@ -98,10 +98,11 @@ const ALL_INDICATORS: { id: IndicatorId; label: string; desc: string }[] = [
   { id: "vwap", label: "VWAP", desc: "Volume-weighted average price from the start of each day (or week / month), with σ bands" },
   { id: "vpvr", label: "Volume profile", desc: "Visible range · POC and value area" },
   { id: "profile", label: "Session volume profile", desc: "Today (UTC) · POC and value area" },
-  { id: "heatmap", label: "Order book heatmap", desc: "Resting liquidity over time · recorded for BTC, ETH, SOL, HYPE" },
+  { id: "heatmap", label: "Order book heatmap", desc: "Resting liquidity over time · history for the top 50 coins" },
   { id: "footprint", label: "Footprint", desc: "Buy × sell volume per price inside each candle" },
   { id: "bubbles", label: "Large trades", desc: "Big market orders as bubbles · since the tab opened" },
   { id: "liqs", label: "Liquidation map", desc: "Where ~10k tracked wallets get force-closed" },
+  { id: "liqheat", label: "Liquidation heatmap", desc: "The liquidation map over time · last 7 days" },
   { id: "delta", label: "Delta", desc: "Net aggressive buying minus selling per candle" },
   { id: "cvd", label: "CVD", desc: "Cumulative volume delta" },
   { id: "dvol", label: "DVOL", desc: "Deribit 30-day implied vol · BTC and ETH" },
@@ -121,7 +122,7 @@ export const PARKED_INDICATORS: IndicatorId[] = ["footprint"];
 export const INDICATORS = ALL_INDICATORS.filter((i) => !PARKED_INDICATORS.includes(i.id));
 
 export const DEFAULT_INDICATORS: Indicators = {
-  volume: "on", vwap: "off", vpvr: "off", profile: "off", heatmap: "off", footprint: "off", bubbles: "off", liqs: "off", delta: "off", cvd: "off", dvol: "off", rv: "off", gex: "off", oi: "off", regimes: "off", funding: "off", absorption: "off", barstats: "off",
+  volume: "on", vwap: "off", vpvr: "off", profile: "off", heatmap: "off", footprint: "off", bubbles: "off", liqs: "off", liqheat: "off", delta: "off", cvd: "off", dvol: "off", rv: "off", gex: "off", oi: "off", regimes: "off", funding: "off", absorption: "off", barstats: "off",
 };
 
 const on = (s: IndicatorState) => s === "on";
@@ -1186,12 +1187,14 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   useEffect(() => {
     const lh = liqHeatRef.current;
     if (!lh) return;
-    lh.enabled = on(indicators.liqs) && settings.liqs.heat && !!chart && !!liqHeat?.frames.length;
+    lh.enabled = on(indicators.liqheat) && !!chart && !!liqHeat?.frames.length;
     if (chart) { lh.times = chart.candles.map((c) => c.t); lh.iv = CHART_INTERVALS[interval]; }
     lh.frames = liqHeat?.frames ?? [];
-    lh.opacity = settings.liqs.heatOpacity / 100;
+    lh.opacity = 1 - settings.liqheat.dim / 100;
+    lh.upper = settings.liqheat.upper / 100;
+    lh.lower = settings.liqheat.lower / 100;
     lh.refresh();
-  }, [chart, interval, liqHeat, indicators.liqs, settings.liqs.heat, settings.liqs.heatOpacity]);
+  }, [chart, interval, liqHeat, indicators.liqheat, settings.liqheat]);
 
   // ── Custom layers ──
   useEffect(() => {
@@ -1202,6 +1205,10 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     for (const l of [heat, fp, bub]) { l.times = times; l.iv = ivMs; }
 
     heat.enabled = on(indicators.heatmap);
+    heat.upper = settings.heatmap.upper / 100;
+    heat.lower = settings.heatmap.lower / 100;
+    heat.dim = settings.heatmap.dim / 100;
+    heat.scope = settings.heatmap.scope;
     // Recorded history first, then the live book from where it starts.
     const live = of.layers.heat;
     const liveStart = live[0]?.t ?? Infinity;
@@ -1230,7 +1237,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     }
     candleRef.current?.applyOptions(candleStyle(chartType, fp.enabled));
     for (const l of [heat, fp, bub]) l.refresh();
-  }, [chart, of.layers, bookHeat, of.allPrints, of.whaleMin, interval, chartType, indicators.heatmap, indicators.footprint, indicators.bubbles, settings.bubbles.min]);
+  }, [chart, of.layers, bookHeat, settings.heatmap, of.allPrints, of.whaleMin, interval, chartType, indicators.heatmap, indicators.footprint, indicators.bubbles, settings.bubbles.min]);
 
   // Liquidation map with levels price has traded through since the snapshot dropped (those positions are gone).
   const liqView = useMemo(() => {
@@ -1533,9 +1540,15 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       case "heatmap": {
         const recMin = bookHeat?.length ? Math.round((Date.now() - bookHeat[0].t) / 60_000) : 0;
         const span = recMin >= 2880 ? `${Math.round(recMin / 1440)}d` : recMin >= 60 ? `${Math.round(recMin / 60)}h` : `${recMin}m`;
-        return recMin > 0 ? `${span} recorded + live` : ["BTC", "ETH", "SOL", "HYPE"].includes(coin) ? `${heatMins}m live · history starting` : `${heatMins}m live · history for BTC/ETH/SOL/HYPE only`;
+        return recMin > 0 ? `${span} recorded + live` : `${heatMins}m live · no recorded history (top 50 coins only)`;
       }
       case "bubbles": return `≥ ${fmtUsd(settings.bubbles.min || of.whaleMin).replace("+", "")}`;
+      case "liqheat": {
+        const fr = liqHeat?.frames ?? [];
+        if (!fr.length) return "No history for this coin yet (coins with $1M+ tracked)";
+        const m = Math.round((Date.now() - fr[0].t) / 60_000);
+        return `${m >= 2880 ? `${Math.round(m / 1440)}d` : m >= 60 ? `${Math.round(m / 60)}h` : `${m}m`} of history · 5-min frames`;
+      }
       case "liqs": return liqLegend ?? (liqMap?.stale ? `Map offline · ${nearLiqs} levels from 240 wallets` : `${nearLiqs} within ±${settings.liqs.range}%`);
       case "delta": return deltaAt != null ? fmtUsd(deltaAt) : "—";
       case "cvd": {

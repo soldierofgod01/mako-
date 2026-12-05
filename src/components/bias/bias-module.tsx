@@ -142,7 +142,7 @@ export function BiasModule() {
   const liqLevels = of.cohorts?.data?.liqLevels ?? [];
   const liqMap = useLiqMap(biasCoin, indicators.liqs !== "off");
   const liqHeatFrom = of.chart?.candles?.[0]?.t ?? Date.now() - 24 * 60 * 60_000;
-  const liqHeat = useLiqHeat(biasCoin, liqHeatFrom, indicators.liqs !== "off" && settings.liqs.heat);
+  const liqHeat = useLiqHeat(biasCoin, liqHeatFrom, indicators.liqheat !== "off");
   const bookHeat = useBookHeat(biasCoin, liqHeatFrom, indicators.heatmap !== "off");
   const vol = useVol(biasCoin, of.ctx?.markPx ?? of.lastPx, CHART_INTERVALS[interval]);
   const regime = useRegime(biasCoin);
@@ -540,8 +540,8 @@ function useFundingCountdown() {
 /** Indicator groups in the menu, in order. */
 const INDICATOR_GROUPS: { key: string; label: string; short: string; ids: IndicatorId[] }[] = [
   { key: "price", label: "Price & volume", short: "Price & vol", ids: ["volume", "vwap", "vpvr", "profile"] },
-  { key: "flow", label: "Order flow", short: "Order flow", ids: ["delta", "cvd", "absorption", "barstats", "bubbles"] },
-  { key: "pos", label: "Positioning", short: "Positioning", ids: ["oi", "regimes", "funding", "liqs"] },
+  { key: "flow", label: "Order flow", short: "Order flow", ids: ["heatmap", "delta", "cvd", "absorption", "barstats", "bubbles"] },
+  { key: "pos", label: "Positioning", short: "Positioning", ids: ["oi", "regimes", "funding", "liqs", "liqheat"] },
   { key: "vol", label: "Volatility & options", short: "Volatility", ids: ["rv", "dvol", "gex"] },
 ];
 /** Standard TA studies: their own pill, and listed after the order-flow tools in All. */

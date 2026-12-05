@@ -19,7 +19,7 @@ import type {
   Time,
 } from "lightweight-charts";
 import type { Trade } from "@/lib/bias/engine";
-import { heatColor, heatScale, imbalanceAt, type FootprintBar, type HeatFrame } from "@/lib/bias/footprint";
+import { imbalanceAt, type FootprintBar, type HeatFrame } from "@/lib/bias/footprint";
 import { bandLevels, type LiqBand, type LiqHeatFrame, type LiqRow } from "@/lib/liqmap/liqmap";
 
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
@@ -93,8 +93,37 @@ class View implements IPrimitivePaneView {
 }
 
 // ─── Heatmap ─────────────────────────────────────────────────────
+// Bookmap-style colour map: black → blue → yellow → orange → red, and white for
+// sizes past the upper cut-off. Low sizes fade into the background.
+const BOOK_STOPS: [number, number, number, number][] = [
+  [0, 8, 18, 60], [0.3, 20, 70, 200], [0.55, 235, 215, 40], [0.75, 250, 140, 25], [0.95, 225, 35, 30], [1, 255, 255, 255],
+];
+function stopColor(stops: [number, number, number, number][], v: number): [number, number, number] {
+  const x = Math.max(0, Math.min(1, v));
+  let i = 0;
+  while (i < stops.length - 2 && x > stops[i + 1][0]) i++;
+  const [a, ar, ag, ab] = stops[i];
+  const [b, br, bg, bb] = stops[i + 1];
+  const f = (x - a) / (b - a || 1);
+  return [Math.round(ar + (br - ar) * f), Math.round(ag + (bg - ag) * f), Math.round(ab + (bb - ab) * f)];
+}
+/** Value at a percentile of a list (sorted in place). */
+function pctOf(vals: number[], p: number): number {
+  if (!vals.length) return 0;
+  vals.sort((a, b) => a - b);
+  return vals[Math.min(vals.length - 1, Math.max(0, Math.floor(vals.length * p)))];
+}
+
 export class HeatmapLayer extends Layer {
   frames: HeatFrame[] = [];
+  /** Percentile (0..1) above which a cell is white. */
+  upper = 0.97;
+  /** Percentile (0..1) below which a cell isn't drawn. */
+  lower = 0.4;
+  /** 0 = full brightness, 0.8 = heavily dimmed. */
+  dim = 0;
+  /** Contrast from cells on screen (Bookmap) or the last 5 minutes. */
+  scope: "view" | "recent" = "view";
   private view = new View("bottom", (target) => this.drawHeat(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
@@ -105,19 +134,18 @@ export class HeatmapLayer extends Layer {
     const coarse = this.frames.filter((f) => f.coarse);
     const fine = this.frames.filter((f) => !f.coarse);
     target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio: hr, verticalPixelRatio: vr, bitmapSize }) => {
-      const W = bitmapSize.width;
-      const H = bitmapSize.height;
-      const pass = (frames: HeatFrame[], dim: number) => {
-        if (frames.length < 2) return;
-        // Normalise each book separately; 98th pct so only real walls saturate.
-        const scale = heatScale(frames.slice(-300), 0.98);
+      const W = bitmapSize.width, H = bitmapSize.height;
+      const pTop = s.coordinateToPrice(0), pBot = s.coordinateToPrice(H / vr);
+      if (pTop == null || pBot == null) return;
+      const hiP = Math.max(pTop as number, pBot as number), loP = Math.min(pTop as number, pBot as number);
+      // Each frame's time span in bitmap px (frames are sorted).
+      const spans = (frames: HeatFrame[]) => {
+        const out: { f: HeatFrame; x1: number; x2: number }[] = [];
         let prevX2 = -Infinity;
         for (let i = 0; i < frames.length; i++) {
           const f = frames[i];
-          const next = frames[i + 1];
-          const t2 = next ? next.t : Math.min(Date.now(), f.t + 15_000);
-          const xa = tm.x(f.t);
-          const xb = tm.x(t2);
+          const t2 = frames[i + 1]?.t ?? Math.min(Date.now(), f.t + 60_000);
+          const xa = tm.x(f.t), xb = tm.x(t2);
           if (xa == null || xb == null) continue;
           let x1 = Math.round(xa * hr);
           const x2 = Math.round(xb * hr);
@@ -125,24 +153,53 @@ export class HeatmapLayer extends Layer {
           if (x1 < prevX2) x1 = prevX2;
           if (x2 - x1 < 1) continue;
           prevX2 = x2;
-          for (const [px, usd] of f.levels) {
-            const v = usd / scale;
-            if (v < 0.1) continue;
-            const ya = s.priceToCoordinate(px + f.tick / 2);
-            const yb = s.priceToCoordinate(px - f.tick / 2);
+          out.push({ f, x1, x2 });
+        }
+        return out;
+      };
+      const fineSpans = spans(fine);
+      const coarseSpans = spans(coarse);
+      // Where the fine book covers, the coarse book stays out (no blocky double layer).
+      const fineRange = (x: number) => {
+        let best: HeatFrame | null = null;
+        for (const sp of fineSpans) { if (sp.x1 <= x) best = sp.f; else break; }
+        if (!best || !best.levels.length) return null;
+        let lo = Infinity, hi = -Infinity;
+        for (const [px] of best.levels) { lo = Math.min(lo, px); hi = Math.max(hi, px); }
+        return { lo: lo - best.tick / 2, hi: hi + best.tick / 2 };
+      };
+      const draw = (list: { f: HeatFrame; x1: number; x2: number }[], isCoarse: boolean) => {
+        if (!list.length) return;
+        // Cut-offs from the cells being drawn: on screen (Bookmap) or the last 5 min.
+        const vals: number[] = [];
+        const cutT = Date.now() - 5 * 60_000;
+        for (const { f } of list) {
+          if (this.scope === "recent" && f.t < cutT) continue;
+          for (const [px, u] of f.levels) if (px >= loP && px <= hiP) vals.push(u);
+        }
+        if (vals.length < 4) return;
+        const lo = pctOf(vals, this.lower), hi = pctOf(vals, this.upper) || 1;
+        const span = Math.max(hi - lo, 1e-9);
+        const alphaMul = 1 - this.dim;
+        for (const { f, x1, x2 } of list) {
+          const skip = isCoarse ? fineRange(x1) : null;
+          for (const [px, u] of f.levels) {
+            if (u <= lo) continue;
+            if (px < loP - f.tick || px > hiP + f.tick) continue;
+            if (skip && px >= skip.lo && px <= skip.hi) continue;
+            const v = u >= hi ? 1 : ((u - lo) / span) * 0.95;
+            const ya = s.priceToCoordinate(px + f.tick / 2), yb = s.priceToCoordinate(px - f.tick / 2);
             if (ya == null || yb == null) continue;
-            const y1 = Math.round(Math.min(ya, yb) * vr);
-            const y2 = Math.round(Math.max(ya, yb) * vr);
+            const y1 = Math.round(Math.min(ya, yb) * vr), y2 = Math.round(Math.max(ya, yb) * vr);
             if (y2 <= 0 || y1 >= H) continue;
-            ctx.globalAlpha = dim;
-            ctx.fillStyle = heatColor(v);
+            const [r, g, b] = stopColor(BOOK_STOPS, v);
+            ctx.fillStyle = `rgba(${r},${g},${b},${((0.25 + 0.75 * v) * alphaMul * (isCoarse ? 0.8 : 1)).toFixed(3)})`;
             ctx.fillRect(x1, y1, x2 - x1, Math.max(1, y2 - y1));
           }
         }
-        ctx.globalAlpha = 1;
       };
-      pass(coarse, 0.45); // wide, blocky context at the edges
-      pass(fine, 1);      // full resolution near price, on top
+      draw(coarseSpans, true); // wide context beyond the fine book's reach
+      draw(fineSpans, false);  // full resolution near price, on top
     });
   }
 }
@@ -402,6 +459,8 @@ export class LiqHeatLayer extends Layer {
   frames: LiqHeatFrame[] = [];
   /** Global intensity (0.2–1). */
   opacity = 0.85;
+  upper = 0.97;
+  lower = 0.1;
   private view = new View("bottom", (target) => this.drawHeat(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
@@ -418,8 +477,8 @@ export class LiqHeatLayer extends Layer {
       const vals: number[] = [];
       for (const f of this.frames) for (const [px, l, sh] of f.rows) if (px >= loP && px <= hiP) vals.push(l + sh);
       if (!vals.length) return;
-      vals.sort((a, b) => a - b);
-      const scale = vals[Math.floor(vals.length * 0.97)] || vals[vals.length - 1] || 1;
+      const lo = pctOf(vals, this.lower);
+      const scale = pctOf(vals, this.upper) || 1;
       let prevX2 = -Infinity;
       for (let i = 0; i < this.frames.length; i++) {
         const f = this.frames[i];
@@ -434,8 +493,9 @@ export class LiqHeatLayer extends Layer {
         prevX2 = x2;
         for (const [px, l, sh] of f.rows) {
           if (px < loP - f.step || px > hiP + f.step) continue;
-          const v = (l + sh) / scale;
-          if (v < 0.06) continue;
+          if (l + sh <= lo) continue;
+          const v = Math.min(1, (l + sh - lo) / Math.max(scale - lo, 1e-9));
+          if (v < 0.02) continue;
           const ya = s.priceToCoordinate(px + f.step / 2), yb = s.priceToCoordinate(px - f.step / 2);
           if (ya == null || yb == null) continue;
           const y1 = Math.round(Math.min(ya, yb) * vr), y2 = Math.round(Math.max(ya, yb) * vr);

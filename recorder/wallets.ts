@@ -59,11 +59,14 @@ const LEADERBOARD_TTL = 6 * 60 * 60_000;
 const WRITE_EVERY_MS = 2 * 60_000;
 // History for the heatmap: one coarse frame per coin every 5 min, biggest coins only.
 const HIST_EVERY_MS = 5 * 60_000;
-const HIST_COINS = 30;
-// Order-book heatmap history: these coins' books (a fine one near price + a
+const HIST_MIN_USD = 1_000_000;   // coins with at least this much tracked get history
+const HIST_MAX_COINS = 200;
+// Order-book heatmap history: the top coins' books (a fine one near price + a
 // coarse wide one), averaged every 5s; one frame a minute (kept 3 days) and
 // 15-min rollups (kept 14 days) in Supabase book_heat.
-const HEAT_COINS = (process.env.HEAT_COINS ?? "BTC,ETH,SOL,HYPE").split(",").map((x) => x.trim()).filter(Boolean);
+// Top coins by 24h volume, re-picked hourly (BTC/ETH/SOL/HYPE always in).
+const BOOK_COINS = Number(process.env.BOOK_COINS ?? 50);
+const BOOK_ALWAYS = ["BTC", "ETH", "SOL", "HYPE"];
 const START_MINUTE = Math.floor(Date.now() / 60_000) * 60_000;
 
 if (!TOKEN && !DRY_RUN) {
@@ -104,7 +107,7 @@ let sweepStartedAt = Date.now();
 let lastSweepMin: number | null = null;
 
 // Mark price + OI per coin, for coverage.
-const ctx = new Map<string, { mark: number; oi: number }>();
+const ctx = new Map<string, { mark: number; oi: number; vol: number }>();
 let perpCoins: string[] = [];
 
 // ── Universe ─────────────────────────────────────────────────────
@@ -358,12 +361,12 @@ function connect(attempt = 0) {
 
 async function pollCtx() {
   try {
-    const [meta, ctxs] = await info<[{ universe: { name: string; isDelisted?: boolean }[] }, { markPx: string; openInterest: string }[]]>({ type: "metaAndAssetCtxs" });
+    const [meta, ctxs] = await info<[{ universe: { name: string; isDelisted?: boolean }[] }, { markPx: string; openInterest: string; dayNtlVlm: string }[]]>({ type: "metaAndAssetCtxs" });
     const coins: string[] = [];
     meta.universe.forEach((a, i) => {
       const c = ctxs[i];
       if (!c || a.isDelisted) return;
-      ctx.set(a.name, { mark: +c.markPx, oi: +c.openInterest });
+      ctx.set(a.name, { mark: +c.markPx, oi: +c.openInterest, vol: +c.dayNtlVlm || 0 });
       coins.push(a.name);
     });
     // New listings: subscribe without reconnecting.
@@ -382,7 +385,7 @@ interface BookHeat {
   acc: { min: number; n: number; fine: Map<number, number>; coarse: Map<number, number>; fineTick: number; coarseTick: number } | null;
   q: { slot: number; n: number; fine: Map<number, number>; coarse: Map<number, number>; fineTick: number; coarseTick: number } | null;
 }
-const BH = new Map<string, BookHeat>(HEAT_COINS.map((c) => [c, { sig: null, fine: null, coarse: null, acc: null, q: null }]));
+const BH = new Map<string, BookHeat>();
 const pendingHeat: object[] = [];
 
 // Same aggregation as the Terminal's book (≈0.2% of price per 20 levels, 3–5 sig figs).
@@ -393,14 +396,35 @@ function pickSigFigs(price: number): number {
 }
 const heatSig = (fine: number) => Math.max(2, fine - 1);
 
+function bookSub(coin: string, b: BookHeat, method: "subscribe" | "unsubscribe") {
+  if (b.sig === null) return;
+  ws?.send(JSON.stringify({ method, subscription: { type: "l2Book", coin, nSigFigs: b.sig } }));
+  ws?.send(JSON.stringify({ method, subscription: { type: "l2Book", coin, nSigFigs: heatSig(b.sig) } }));
+}
 function subscribeBooks() {
   for (const [coin, b] of BH) {
     const mark = ctx.get(coin)?.mark;
     if (!mark) continue;
     b.sig ??= pickSigFigs(mark);
-    ws?.send(JSON.stringify({ method: "subscribe", subscription: { type: "l2Book", coin, nSigFigs: b.sig } }));
-    ws?.send(JSON.stringify({ method: "subscribe", subscription: { type: "l2Book", coin, nSigFigs: heatSig(b.sig) } }));
+    bookSub(coin, b, "subscribe");
   }
+}
+/** Re-pick the recorded coins: the top BOOK_COINS by 24h volume. */
+function pickBookCoins() {
+  const want = new Set(BOOK_ALWAYS.filter((c) => ctx.has(c)));
+  for (const [c] of [...ctx].sort((a, b) => b[1].vol - a[1].vol)) { if (want.size >= BOOK_COINS) break; want.add(c); }
+  let added = 0, removed = 0;
+  for (const [coin, b] of BH) if (!want.has(coin)) { if (wsOpen) bookSub(coin, b, "unsubscribe"); BH.delete(coin); removed++; }
+  for (const coin of want) {
+    if (BH.has(coin)) continue;
+    const b: BookHeat = { sig: null, fine: null, coarse: null, acc: null, q: null };
+    const mark = ctx.get(coin)?.mark;
+    if (mark) b.sig = pickSigFigs(mark);
+    BH.set(coin, b);
+    if (wsOpen) bookSub(coin, b, "subscribe");
+    added++;
+  }
+  if (added || removed) log(`book heatmap coins: ${BH.size} (+${added} −${removed})`);
 }
 
 function onBook(d: { coin: string; levels: { px: string; sz: string }[][] }) {
@@ -539,8 +563,9 @@ async function write() {
   let hist: object[] | null = null;
   if (slot !== lastHistSlot && lastSweepMin !== null) {
     hist = [...maps]
+      .filter((x) => x.longUsd + x.shortUsd >= HIST_MIN_USD && x.levels.length > 0)
       .sort((a, b) => b.longUsd + b.shortUsd - (a.longUsd + a.shortUsd))
-      .slice(0, HIST_COINS)
+      .slice(0, HIST_MAX_COINS)
       .map((x) => ({ coin: x.coin, t: new Date(slot).toISOString(), data: { px: x.px, ...heatRows(x.levels, x.px) } }));
   }
   try {
@@ -584,11 +609,13 @@ async function main() {
     if (age !== null && age < 600) { log(`wallet recorder already live (${age}s) — exiting`); process.exit(0); }
   }
   await pollCtx();
+  pickBookCoins();
   await loadUniverse();
   connect();
   const timers = [
     setInterval(schedulerTick, 100),
     setInterval(sampleBooks, 5_000),
+    setInterval(pickBookCoins, 60 * 60_000),
     setInterval(() => { void flushHeat(); }, 60_000),
     setInterval(pollCtx, 60_000),
     setInterval(() => { void loadUniverse().catch((e) => log("universe refresh failed", String(e).slice(0, 100))); }, LEADERBOARD_TTL),

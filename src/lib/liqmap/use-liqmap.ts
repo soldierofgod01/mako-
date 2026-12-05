@@ -40,7 +40,7 @@ export function useLiqHeat(coin: string, from: number, enabled: boolean) {
   return q.data && q.data.coin === coin ? q.data : null;
 }
 
-/** Recorded order-book heatmap frames (BTC/ETH/SOL/HYPE), converted to the chart's HeatFrame shape. */
+/** Recorded order-book heatmap frames (top ~50 coins), converted to the chart's HeatFrame shape. */
 export function useBookHeat(coin: string, from: number, enabled: boolean) {
   const qFrom = Math.floor(from / 900_000) * 900_000;
   const q = useQuery({
@@ -56,7 +56,7 @@ export function useBookHeat(coin: string, from: number, enabled: boolean) {
       }
       return { coin: j.coin, frames };
     },
-    enabled: enabled && ["BTC", "ETH", "SOL", "HYPE"].includes(coin),
+    enabled,
     refetchInterval: 5 * 60_000,
     refetchOnWindowFocus: false,
   });

@@ -43,7 +43,9 @@ export interface ChartSettings {
   rv: { length: number; color: string; width: number };
   dvol: { color: string; width: number };
   gex: { count: number; range: number; color: string };
-  liqs: { count: number; range: number; width: number; side: "auto" | "right" | "left"; minShare: number; heat: boolean; heatOpacity: number; longColor: string; shortColor: string };
+  liqs: { count: number; range: number; width: number; side: "auto" | "right" | "left"; minShare: number; longColor: string; shortColor: string };
+  heatmap: { upper: number; lower: number; dim: number; scope: "view" | "recent" };
+  liqheat: { upper: number; lower: number; dim: number };
   /** Timeframes (ms) an indicator shows on; missing = all. Keyed by indicator id or study uid. */
   showOn: Record<string, number[] | undefined>;
 }
@@ -64,7 +66,9 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   rv: { length: 30, color: "#38BDF8", width: 1 },
   dvol: { color: "#A78BFA", width: 2 },
   gex: { count: 4, range: 10, color: "#A78BFA" },
-  liqs: { count: 6, range: 10, width: 18, side: "auto", minShare: 10, heat: true, heatOpacity: 85, longColor: "#F59E0B", shortColor: "#60A5FA" },
+  liqs: { count: 6, range: 10, width: 18, side: "auto", minShare: 10, longColor: "#F59E0B", shortColor: "#60A5FA" },
+  heatmap: { upper: 97, lower: 40, dim: 0, scope: "view" },
+  liqheat: { upper: 97, lower: 10, dim: 15 },
   showOn: {},
 };
 
@@ -96,6 +100,19 @@ const PROFILE_FIELDS = (rowsDefaultMax: number): SettingField[] => [
 ];
 
 export const SETTING_FIELDS: Partial<Record<IndicatorId, SettingField[]>> = {
+  // Bookmap-style colour cut-offs: sizes above the upper percentile are white,
+  // below the lower one aren't drawn. Percentiles are of what's on screen.
+  heatmap: [
+    { key: "upper", label: "Upper cut-off", type: "number", min: 80, max: 99.9, step: 0.5, suffix: "th pct", hint: "Resting size above this percentile shows white" },
+    { key: "lower", label: "Lower cut-off", type: "number", min: 0, max: 80, step: 1, suffix: "th pct", hint: "Size below this isn't drawn (hides noise)" },
+    { key: "scope", label: "Contrast from", type: "select", options: [{ v: "view", label: "What's on screen", sub: "Re-scales as you pan and zoom (Bookmap's default)" }, { v: "recent", label: "Last 5 minutes", sub: "Steady colours; old walls can saturate" }] },
+    style({ key: "dim", label: "Dimming", type: "number", min: 0, max: 80, step: 5, suffix: "%", section: "Look", hint: "Darkens the heatmap so candles stand out" }),
+  ],
+  liqheat: [
+    { key: "upper", label: "Upper cut-off", type: "number", min: 80, max: 99.9, step: 0.5, suffix: "th pct", hint: "Clusters above this percentile show brightest" },
+    { key: "lower", label: "Lower cut-off", type: "number", min: 0, max: 80, step: 1, suffix: "th pct", hint: "Clusters below this aren't drawn" },
+    style({ key: "dim", label: "Dimming", type: "number", min: 0, max: 80, step: 5, suffix: "%", section: "Look" }),
+  ],
   volume: [
     style({ key: "height", label: "Height", type: "number", min: 6, max: 50, step: 1, suffix: "%", hint: "Share of the price pane" }),
     color("up", "Up bars", "Colours"),
@@ -200,8 +217,6 @@ export const SETTING_FIELDS: Partial<Record<IndicatorId, SettingField[]>> = {
     style({ key: "width", label: "Width", type: "number", min: 5, max: 40, step: 1, suffix: "%", section: "Bars", hint: "Longest bar as a share of the chart width" }),
     style({ key: "side", label: "Side", type: "select", section: "Bars", options: [{ v: "auto", label: "Auto", sub: "Right, or left when a volume profile is on the right" }, { v: "right", label: "Right" }, { v: "left", label: "Left" }] }),
     style({ key: "minShare", label: "Hide rows under", type: "number", min: 0, max: 50, step: 1, suffix: "% of the biggest", section: "Bars", hint: "Keeps clusters apart from noise" }),
-    { key: "heat", label: "Heatmap over time", type: "toggle", hint: "The map's history behind the candles · biggest 30 coins · last 7 days" },
-    style({ key: "heatOpacity", label: "Heatmap strength", type: "number", min: 20, max: 100, step: 5, suffix: "%", section: "Heatmap" }),
     color("longColor", "Mostly longs", "Colours"),
     color("shortColor", "Mostly shorts", "Colours"),
   ],

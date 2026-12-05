@@ -1,6 +1,6 @@
 // ═══════════════════════════════════════════════════════════════
 // /api/bookheat?coin=BTC&from=<ms> — recorded order-book heatmap frames
-// (wallet recorder → Supabase book_heat). BTC/ETH/SOL/HYPE only.
+// (wallet recorder → Supabase book_heat). Top ~50 coins by volume.
 // Last 6h at 1-min resolution, older (up to 7 days) at 15-min, so the
 // response stays small; the live book takes over from where this ends.
 // ═══════════════════════════════════════════════════════════════
@@ -13,7 +13,6 @@ export const dynamic = "force-dynamic";
 const FINE_SPAN = 6 * 60 * 60_000;
 const MAX_SPAN = 7 * 24 * 60 * 60_000;
 const TTL = 60_000;
-const HEAT_COINS = ["BTC", "ETH", "SOL", "HYPE"];
 
 type Lv = [number, number];
 interface Row { t: string; res: string; data: { fineTick: number; coarseTick: number; fine: Lv[]; coarse: Lv[] } }
@@ -23,7 +22,7 @@ const cache = (g.__makoBookHeat ??= new Map());
 export async function GET(req: Request) {
   const u = new URL(req.url);
   const coin = u.searchParams.get("coin") ?? "";
-  if (!HEAT_COINS.includes(coin)) return NextResponse.json({ coin, frames: [] });
+  if (!/^[A-Za-z0-9]{1,20}$/.test(coin)) return NextResponse.json({ error: "Invalid coin" }, { status: 400 });
   const now = Date.now();
   const fromReq = Number(u.searchParams.get("from")) || now - FINE_SPAN;
   const from = Math.floor(Math.max(fromReq, now - MAX_SPAN) / 900_000) * 900_000;
