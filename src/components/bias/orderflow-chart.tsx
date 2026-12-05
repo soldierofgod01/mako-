@@ -1209,6 +1209,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     heat.lower = settings.heatmap.lower / 100;
     heat.dim = settings.heatmap.dim / 100;
     heat.scope = settings.heatmap.scope;
+    heat.tone = settings.heatmap.tone;
+    heat.closes = chart.candles.map((c) => c.c);
     // Recorded history first, then the live book from where it starts.
     const live = of.layers.heat;
     const liveStart = live[0]?.t ?? Infinity;

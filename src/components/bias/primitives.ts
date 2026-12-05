@@ -114,8 +114,14 @@ function pctOf(vals: number[], p: number): number {
   return vals[Math.min(vals.length - 1, Math.max(0, Math.floor(vals.length * p)))];
 }
 
+// Two-tone (OpenMarket-style): bids in teal, asks in rose; brightest = white.
+const BID_STOPS: [number, number, number, number][] = [[0, 6, 30, 40], [0.45, 20, 140, 150], [0.8, 90, 230, 210], [1, 240, 255, 250]];
+const ASK_STOPS: [number, number, number, number][] = [[0, 40, 12, 22], [0.45, 170, 40, 70], [0.8, 250, 120, 120], [1, 255, 245, 240]];
+
 export class HeatmapLayer extends Layer {
   frames: HeatFrame[] = [];
+  /** Candle closes aligned with `times` (to split bids from asks in two-tone). */
+  closes: number[] = [];
   /** Percentile (0..1) above which a cell is white. */
   upper = 0.97;
   /** Percentile (0..1) below which a cell isn't drawn. */
@@ -124,82 +130,201 @@ export class HeatmapLayer extends Layer {
   dim = 0;
   /** Contrast from cells on screen (Bookmap) or the last 5 minutes. */
   scope: "view" | "recent" = "view";
+  tone: "bookmap" | "two" = "bookmap";
   private view = new View("bottom", (target) => this.drawHeat(target));
+  private img: HTMLCanvasElement | null = null;
   paneViews() { return this.enabled ? [this.view] : []; }
 
+  /** Close of the candle at time t (for the bid/ask split). */
+  private closeAt(t: number): number {
+    const ts = this.times;
+    if (!ts.length || !this.closes.length) return 0;
+    let lo = 0, hi = ts.length - 1;
+    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (ts[m] <= t) lo = m; else hi = m - 1; }
+    return this.closes[lo] ?? 0;
+  }
+
+  // How it draws (Bookmap / OpenMarket parity):
+  //  • Every frame is re-binned onto ONE price grid of ~2px rows for the current
+  //    zoom, so rows are the same height whatever tick the data came in at (no
+  //    $100 blocks from the coarse book), and they get finer as you zoom in.
+  //  • Values are dollars per row: a coarse level is spread evenly over the rows
+  //    it covers, so a $100 bin is only as bright as its density — not as bright
+  //    as a real wall. Where the fine book reaches, it replaces the coarse one.
+  //  • Cut-offs are percentiles of the rows on screen (or the last 5 min).
+  //  • Built as one image (a pixel per column × row) and drawn in one go.
+  //  • A frame stretches to the next one, but never more than 5 min, so short
+  //    recording gaps are filled and long ones stay honest (dark).
   private drawHeat(target: Target) {
     const tm = this.timeMap();
     const s = this.series;
     if (!tm || !s || this.frames.length < 2) return;
-    const coarse = this.frames.filter((f) => f.coarse);
-    const fine = this.frames.filter((f) => !f.coarse);
     target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio: hr, verticalPixelRatio: vr, bitmapSize }) => {
       const W = bitmapSize.width, H = bitmapSize.height;
-      const pTop = s.coordinateToPrice(0), pBot = s.coordinateToPrice(H / vr);
+      const mediaH = H / vr;
+      const pTop = s.coordinateToPrice(0), pBot = s.coordinateToPrice(mediaH);
       if (pTop == null || pBot == null) return;
       const hiP = Math.max(pTop as number, pBot as number), loP = Math.min(pTop as number, pBot as number);
-      // Each frame's time span in bitmap px (frames are sorted).
-      const spans = (frames: HeatFrame[]) => {
-        const out: { f: HeatFrame; x1: number; x2: number }[] = [];
-        let prevX2 = -Infinity;
-        for (let i = 0; i < frames.length; i++) {
-          const f = frames[i];
-          const t2 = frames[i + 1]?.t ?? Math.min(Date.now(), f.t + 60_000);
-          const xa = tm.x(f.t), xb = tm.x(t2);
-          if (xa == null || xb == null) continue;
-          let x1 = Math.round(xa * hr);
-          const x2 = Math.round(xb * hr);
-          if (x2 <= 0 || x1 >= W) continue;
-          if (x1 < prevX2) x1 = prevX2;
-          if (x2 - x1 < 1) continue;
-          prevX2 = x2;
-          out.push({ f, x1, x2 });
-        }
-        return out;
-      };
-      const fineSpans = spans(fine);
-      const coarseSpans = spans(coarse);
-      // Where the fine book covers, the coarse book stays out (no blocky double layer).
-      const fineRange = (x: number) => {
-        let best: HeatFrame | null = null;
-        for (const sp of fineSpans) { if (sp.x1 <= x) best = sp.f; else break; }
-        if (!best || !best.levels.length) return null;
-        let lo = Infinity, hi = -Infinity;
-        for (const [px] of best.levels) { lo = Math.min(lo, px); hi = Math.max(hi, px); }
-        return { lo: lo - best.tick / 2, hi: hi + best.tick / 2 };
-      };
-      const draw = (list: { f: HeatFrame; x1: number; x2: number }[], isCoarse: boolean) => {
-        if (!list.length) return;
-        // Cut-offs from the cells being drawn: on screen (Bookmap) or the last 5 min.
-        const vals: number[] = [];
-        const cutT = Date.now() - 5 * 60_000;
-        for (const { f } of list) {
-          if (this.scope === "recent" && f.t < cutT) continue;
-          for (const [px, u] of f.levels) if (px >= loP && px <= hiP) vals.push(u);
-        }
-        if (vals.length < 4) return;
-        const lo = pctOf(vals, this.lower), hi = pctOf(vals, this.upper) || 1;
-        const span = Math.max(hi - lo, 1e-9);
-        const alphaMul = 1 - this.dim;
-        for (const { f, x1, x2 } of list) {
-          const skip = isCoarse ? fineRange(x1) : null;
-          for (const [px, u] of f.levels) {
-            if (u <= lo) continue;
-            if (px < loP - f.tick || px > hiP + f.tick) continue;
-            if (skip && px >= skip.lo && px <= skip.hi) continue;
-            const v = u >= hi ? 1 : ((u - lo) / span) * 0.95;
-            const ya = s.priceToCoordinate(px + f.tick / 2), yb = s.priceToCoordinate(px - f.tick / 2);
-            if (ya == null || yb == null) continue;
-            const y1 = Math.round(Math.min(ya, yb) * vr), y2 = Math.round(Math.max(ya, yb) * vr);
-            if (y2 <= 0 || y1 >= H) continue;
-            const [r, g, b] = stopColor(BOOK_STOPS, v);
-            ctx.fillStyle = `rgba(${r},${g},${b},${((0.25 + 0.75 * v) * alphaMul * (isCoarse ? 0.8 : 1)).toFixed(3)})`;
-            ctx.fillRect(x1, y1, x2 - x1, Math.max(1, y2 - y1));
+      const nRows = Math.max(40, Math.min(600, Math.floor(mediaH / 2)));
+      const rowP = (hiP - loP) / nRows;
+      if (!(rowP > 0)) return;
+
+      // Columns: fine frames lead; the latest coarse frame at or before each fills beyond the fine book's reach.
+      const fine = this.frames.filter((f) => !f.coarse);
+      const coarse = this.frames.filter((f) => f.coarse);
+      const lead = fine.length >= 2 ? fine : coarse;
+      const MAX_SPAN = 5 * 60_000;
+      type Col = { x1: number; x2: number; vals: Float32Array; t: number };
+      const cols: Col[] = [];
+      let ci = 0;
+      let prevX2 = -Infinity;
+      const spread = (vals: Float32Array, f: HeatFrame, skip: { lo: number; hi: number } | null) => {
+        const half = f.tick / 2;
+        for (const [px, u] of f.levels) {
+          const a = px - half, b = px + half;
+          if (b < loP || a > hiP || !(u > 0)) continue;
+          const r0 = Math.max(0, Math.floor((a - loP) / rowP)), r1 = Math.min(nRows - 1, Math.floor((b - loP) / rowP));
+          for (let r = r0; r <= r1; r++) {
+            const rl = loP + r * rowP, rh = rl + rowP;
+            if (skip && rl >= skip.lo && rh <= skip.hi) continue;
+            const ov = Math.min(b, rh) - Math.max(a, rl);
+            if (ov > 0) vals[r] += (u * ov) / f.tick;
           }
         }
       };
-      draw(coarseSpans, true); // wide context beyond the fine book's reach
-      draw(fineSpans, false);  // full resolution near price, on top
+      // Pass 1: one column per lead frame — fine values, which rows the fine book covers, and its coarse frame.
+      type Raw = { x1: number; x2: number; t: number; fineVals: Float32Array; mask: Uint8Array; coarse: HeatFrame | null };
+      const raws: Raw[] = [];
+      for (let i = 0; i < lead.length; i++) {
+        const f = lead[i];
+        const t2 = Math.min(lead[i + 1]?.t ?? Math.min(Date.now(), f.t + 60_000), f.t + MAX_SPAN);
+        const xa = tm.x(f.t), xb = tm.x(t2);
+        if (xa == null || xb == null) continue;
+        let x1 = Math.round(xa * hr);
+        const x2 = Math.round(xb * hr);
+        if (x2 <= 0 || x1 >= W) continue;
+        if (x1 < prevX2) x1 = prevX2;
+        if (x2 - x1 < 1) continue;
+        prevX2 = x2;
+        const fineVals = new Float32Array(nRows);
+        const mask = new Uint8Array(nRows);
+        let cf: HeatFrame | null = null;
+        if (lead === fine) {
+          let fl = Infinity, fh = -Infinity;
+          for (const [px] of f.levels) { fl = Math.min(fl, px - f.tick / 2); fh = Math.max(fh, px + f.tick / 2); }
+          if (isFinite(fl)) for (let r = 0; r < nRows; r++) { const rl = loP + r * rowP; if (rl >= fl && rl + rowP <= fh) mask[r] = 1; }
+          while (ci + 1 < coarse.length && coarse[ci + 1].t <= f.t) ci++;
+          const c = coarse[ci];
+          if (c && c.t <= f.t && f.t - c.t < MAX_SPAN) cf = c;
+        }
+        spread(fineVals, f, null);
+        raws.push({ x1, x2, t: f.t, fineVals, mask, coarse: cf });
+      }
+      // Pass 2: for each row, the nearest fine reading in time (before or after, within 60 min).
+      // Walls tend to sit at one price for hours, so this tells us WHERE inside a coarse
+      // $100 bin its dollars belong — a thin line instead of a block.
+      const MEM_MS = 60 * 60_000;
+      const prevV = raws.map(() => new Float32Array(0)), nextV = raws.map(() => new Float32Array(0));
+      if (lead === fine) {
+        const v = new Float32Array(nRows), vt = new Float64Array(nRows).fill(-Infinity);
+        for (let i = 0; i < raws.length; i++) {
+          const R = raws[i];
+          for (let r = 0; r < nRows; r++) if (R.mask[r]) { v[r] = R.fineVals[r]; vt[r] = R.t; }
+          if (R.coarse) { const snap = new Float32Array(nRows); for (let r = 0; r < nRows; r++) if (R.t - vt[r] <= MEM_MS) snap[r] = v[r]; prevV[i] = snap; }
+        }
+        v.fill(0); vt.fill(Infinity);
+        for (let i = raws.length - 1; i >= 0; i--) {
+          const R = raws[i];
+          if (R.coarse) { const snap = new Float32Array(nRows); for (let r = 0; r < nRows; r++) if (vt[r] - R.t <= MEM_MS) snap[r] = v[r]; nextV[i] = snap; }
+          for (let r = 0; r < nRows; r++) if (R.mask[r]) { v[r] = R.fineVals[r]; vt[r] = R.t; }
+        }
+      }
+      // Pass 3: columns = fine rows + coarse dollars outside the fine book, placed by those weights.
+      for (let i = 0; i < raws.length; i++) {
+        const R = raws[i];
+        const vals = R.fineVals;
+        const c = R.coarse;
+        if (c) {
+          const half = c.tick / 2;
+          const pv = prevV[i], nv = nextV[i];
+          for (const [px, u] of c.levels) {
+            const a = px - half, b = px + half;
+            if (b < loP || a > hiP || !(u > 0)) continue;
+            const r0 = Math.max(0, Math.floor((a - loP) / rowP)), r1 = Math.min(nRows - 1, Math.floor((b - loP) / rowP));
+            // Share of this bin the fine book doesn't already cover.
+            let open = 0, wsum = 0;
+            for (let r = r0; r <= r1; r++) {
+              if (R.mask[r]) continue;
+              const rl = loP + r * rowP;
+              const ov = Math.min(b, rl + rowP) - Math.max(a, rl);
+              if (ov <= 0) continue;
+              open += ov;
+              wsum += Math.max(pv[r] ?? 0, nv[r] ?? 0);
+            }
+            if (open <= 0) continue;
+            const usd = (u * open) / c.tick;
+            for (let r = r0; r <= r1; r++) {
+              if (R.mask[r]) continue;
+              const rl = loP + r * rowP;
+              const ov = Math.min(b, rl + rowP) - Math.max(a, rl);
+              if (ov <= 0) continue;
+              // Mostly where the fine book saw size; a little spread evenly so nothing vanishes.
+              const w = wsum > 0 ? 0.85 * (Math.max(pv[r] ?? 0, nv[r] ?? 0) / wsum) + 0.15 * (ov / open) : ov / open;
+              vals[r] += usd * w;
+            }
+          }
+        }
+        cols.push({ x1: R.x1, x2: R.x2, vals, t: R.t });
+      }
+      if (!cols.length) return;
+
+      // Cut-offs from the rows being drawn.
+      const pool: number[] = [];
+      const cutT = Date.now() - 5 * 60_000;
+      for (const c of cols) {
+        if (this.scope === "recent" && c.t < cutT) continue;
+        for (let r = 0; r < nRows; r++) if (c.vals[r] > 0) pool.push(c.vals[r]);
+      }
+      if (pool.length < 8) return;
+      const lo = pctOf(pool, this.lower), hi = pctOf(pool, this.upper) || 1;
+      const span = Math.max(hi - lo, 1e-9);
+      const alphaMul = 1 - this.dim;
+
+      // One image: W columns × nRows rows (row 0 = top = highest price), then stretched to the pane.
+      const iw = Math.min(W, 4096);
+      const sx = iw / W;
+      const img = (this.img ??= document.createElement("canvas"));
+      if (img.width !== iw || img.height !== nRows) { img.width = iw; img.height = nRows; }
+      const ictx = img.getContext("2d");
+      if (!ictx) return;
+      const data = ictx.createImageData(iw, nRows);
+      const px = data.data;
+      for (const c of cols) {
+        const cx1 = Math.max(0, Math.floor(c.x1 * sx)), cx2 = Math.min(iw, Math.max(cx1 + 1, Math.ceil(c.x2 * sx)));
+        const mid = this.tone === "two" ? this.closeAt(c.t) : 0;
+        for (let r = 0; r < nRows; r++) {
+          const u = c.vals[r];
+          if (u <= lo) continue;
+          const v = u >= hi ? 1 : ((u - lo) / span) * 0.95;
+          const rowMid = loP + (r + 0.5) * rowP;
+          const stops = this.tone === "two" ? (rowMid < mid ? BID_STOPS : ASK_STOPS) : BOOK_STOPS;
+          const [cr, cg, cb] = stopColor(stops, v);
+          const a = Math.round(255 * Math.min(1, (0.25 + 0.75 * v) * alphaMul));
+          const y = nRows - 1 - r;
+          for (let x = cx1; x < cx2; x++) {
+            const o = (y * iw + x) * 4;
+            px[o] = cr; px[o + 1] = cg; px[o + 2] = cb; px[o + 3] = a;
+          }
+        }
+      }
+      ictx.putImageData(data, 0, 0);
+      // Rows map to price linearly; place the image between the visible top and bottom prices.
+      const yTop = s.priceToCoordinate(hiP), yBot = s.priceToCoordinate(loP);
+      if (yTop == null || yBot == null) return;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, iw, nRows, 0, Math.round(yTop * vr), W, Math.round((yBot - yTop) * vr));
+      ctx.restore();
     });
   }
 }
