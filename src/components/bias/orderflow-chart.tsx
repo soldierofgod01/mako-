@@ -1281,6 +1281,11 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       lm.levels = map?.levels ?? [];
       lm.price = of.lastPx ?? map?.px ?? 0;
       lm.minShare = settings.liqs.minShare / 100;
+      const pin = map && (of.lastPx ?? 0) > 0 ? nearestClusters(map.levels, of.lastPx!, settings.liqs.range / 100) : null;
+      lm.pinned = pin ? [
+        ...(pin.below ? [{ px: pin.below.px, usd: pin.below.usd, long: true }] : []),
+        ...(pin.above ? [{ px: pin.above.px, usd: pin.above.usd, long: false }] : []),
+      ] : [];
       lm.refresh();
     }
     const cs = candleRef.current;

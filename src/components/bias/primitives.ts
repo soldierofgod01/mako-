@@ -307,8 +307,10 @@ export class LiqMapLayer extends Layer {
   hover: { x: number; y: number } | null = null;
   /** Current price: rows below are long clusters, above short clusters. */
   price = 0;
-  /** Rows smaller than this share of the biggest row in view are hidden. */
+  /** Rows smaller than this share of the biggest row near price are hidden. */
   minShare = 0.1;
+  /** The nearest cluster each side (same numbers as the legend and axis pills): always drawn and labelled. */
+  pinned: { px: number; usd: number; long: boolean }[] = [];
   private bands: LiqBand[] = [];
   private maxUsd = 1;
   private view = new View("normal", (target) => this.drawMap(target));
@@ -347,28 +349,54 @@ export class LiqMapLayer extends Layer {
       this.maxUsd = max;
       const maxW = Wd * this.widthFrac;
       const left = this.side === "left";
-      // Rows under a tenth of the biggest are hidden so clusters stand apart (OpenMarket does the same).
-      const minShow = max * this.minShare;
-      for (const b of this.bands) if (b.longUsd + b.shortUsd < minShow) { b.longUsd = 0; b.shortUsd = 0; b.sharpsUsd = 0; b.wallets = 0; }
+      // Rows under a tenth of the biggest row NEAR PRICE (±15%) are hidden so clusters stand
+      // apart. Measured near price so one far-away giant can't hide the clusters that matter.
+      let nearMax = 0;
+      for (const b of this.bands) {
+        const mid = (b.lo + b.hi) / 2;
+        if (this.price > 0 && Math.abs(mid - this.price) / this.price <= 0.15) nearMax = Math.max(nearMax, b.longUsd + b.shortUsd);
+      }
+      const minShow = (nearMax || max) * this.minShare;
+      // Bands holding a pinned (nearest) cluster are never hidden.
+      const pinnedBand = new Map<LiqBand, { px: number; usd: number; long: boolean }>();
+      for (const p of this.pinned) {
+        let best: LiqBand | null = null, bestD = Infinity;
+        for (const b of this.bands) {
+          if (b.longUsd + b.shortUsd <= 0) continue;
+          const d = p.px >= b.lo && p.px < b.hi ? 0 : Math.min(Math.abs(p.px - b.lo), Math.abs(p.px - b.hi));
+          if (d < bestD) { bestD = d; best = b; }
+        }
+        if (best) pinnedBand.set(best, p);
+      }
+      for (const b of this.bands) if (!pinnedBand.has(b) && b.longUsd + b.shortUsd < minShow) { b.longUsd = 0; b.shortUsd = 0; b.sharpsUsd = 0; b.wallets = 0; }
       // Clusters: runs of adjacent visible rows on the same side of price. Each is
       // labelled with its whole total at its widest row; the 3 widest in view only.
-      const clusters: { usd: number; widest: LiqBand; long: boolean }[] = [];
-      let cur: { usd: number; widest: LiqBand; long: boolean } | null = null;
+      const clusters: { usd: number; widest: LiqBand; long: boolean; members: LiqBand[] }[] = [];
+      let cur: { usd: number; widest: LiqBand; long: boolean; members: LiqBand[] } | null = null;
       for (const b of this.bands) {
         const tot = b.longUsd + b.shortUsd;
         const long = (b.lo + b.hi) / 2 < this.price;
         if (tot <= 0) { cur = null; continue; }
         if (cur && cur.long === long) {
           cur.usd += tot;
+          cur.members.push(b);
           if (tot > cur.widest.longUsd + cur.widest.shortUsd) cur.widest = b;
         } else {
-          cur = { usd: tot, widest: b, long };
+          cur = { usd: tot, widest: b, long, members: [b] };
           clusters.push(cur);
         }
       }
-      const labelled = clusters.sort((a, b) => (b.widest.longUsd + b.widest.shortUsd) - (a.widest.longUsd + a.widest.shortUsd)).slice(0, 3);
-      const labelOf = new Map(labelled.map((c) => [c.widest, c]));
+      // Labels: the nearest cluster each side first (its number matches the legend), then the widest others, 4 max.
+      const labelOf = new Map<LiqBand, { usd: number; long: boolean }>();
+      for (const [b, p] of pinnedBand) labelOf.set(b, { usd: p.usd, long: p.long });
+      const pinnedClusters = new Set(clusters.filter((c) => c.members.some((b) => pinnedBand.has(b))));
+      for (const c of clusters.sort((a, b) => (b.widest.longUsd + b.widest.shortUsd) - (a.widest.longUsd + a.widest.shortUsd))) {
+        if (labelOf.size >= 4) break;
+        if (pinnedClusters.has(c) || labelOf.has(c.widest)) continue;
+        labelOf.set(c.widest, { usd: c.usd, long: c.long });
+      }
       let hoverBand: LiqBand | null = null;
+      const labels: { y: number; x0: number; w: number; cl: { usd: number; long: boolean }; pinned: boolean }[] = [];
       if (this.hover) hoverBand = this.bandAt(this.hover.x, this.hover.y, Wd);
       ctx.font = "500 10px Inter, system-ui, sans-serif";
       ctx.textBaseline = "middle";
@@ -391,16 +419,21 @@ export class LiqMapLayer extends Layer {
         ctx.fillStyle = `rgba(${this.shortRgb},${a})`;
         ctx.fillRect(left ? x0 : x0 + wl, top, w - wl, h);
         const cl = labelOf.get(b);
-        if (cl && hoverBand !== b) {
-          const label = `$${k(cl.usd)} liq`;
-          ctx.font = "600 10px Inter, system-ui, sans-serif";
-          const tw = ctx.measureText(label).width;
-          const lx = left ? x0 + w + 5 : x0 - 5 - tw;
-          ctx.fillStyle = `rgba(${cl.long ? this.longRgb : this.shortRgb},0.95)`;
-          ctx.fillText(label, lx, top + h / 2);
-          ctx.font = "500 10px Inter, system-ui, sans-serif";
-        }
+        if (cl && hoverBand !== b) labels.push({ y: top + h / 2, x0, w, cl, pinned: pinnedBand.has(b) });
       }
+      // Labels after the bars: nearest clusters first, then by size; skip any that would overlap one already drawn.
+      ctx.font = "600 10px Inter, system-ui, sans-serif";
+      const placed: number[] = [];
+      for (const L of labels.sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.cl.usd - a.cl.usd)) {
+        if (placed.some((y) => Math.abs(y - L.y) < 13)) continue;
+        placed.push(L.y);
+        const label = `$${k(L.cl.usd)} liq`;
+        const tw = ctx.measureText(label).width;
+        const lx = left ? L.x0 + L.w + 5 : L.x0 - 5 - tw;
+        ctx.fillStyle = `rgba(${L.cl.long ? this.longRgb : this.shortRgb},0.95)`;
+        ctx.fillText(label, lx, L.y);
+      }
+      ctx.font = "500 10px Inter, system-ui, sans-serif";
       // Hover card next to the row.
       if (hoverBand) {
         const b = hoverBand;
