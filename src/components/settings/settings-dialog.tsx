@@ -15,13 +15,13 @@ import { useUser } from "@clerk/nextjs";
 import { ChartLineUp, Check, Palette, Sliders, UserCircle, X, type Icon as PhIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import {
-  ACCENTS, CHART_THEMES, DEFAULT_LOOK, DEFAULT_PINNED, MARKS, TIMEZONES, accentHex, cleanHandle, displayName, usePrefs,
+  ACCENTS, CHART_THEMES, DEFAULT_LOOK, DEFAULT_PINNED, MARKS, MAX_SAVED_THEMES, TIMEZONES, accentHex, cleanHandle, displayName, themeLookOf, usePrefs,
   type ChartLook, type SettingsTab, type StartPage,
 } from "@/lib/prefs/prefs";
 import { CHART_INTERVALS, INTERVAL_LABEL, type ChartInterval } from "@/lib/hooks/use-orderflow";
 import { onSyncStatus, syncStatus } from "@/lib/prefs/sync";
 import { Avatar } from "./avatar";
-import { Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
+import { Num, Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
 import { ColorSwatch } from "@/components/bias/draw-color";
 
 const TABS: { id: SettingsTab; label: string; icon: PhIcon }[] = [
@@ -220,30 +220,79 @@ function TradingTab() {
 // ─── Chart ───────────────────────────────────────────────────────
 function ChartTab() {
   const look = usePrefs((s) => s.look);
+  const saved = usePrefs((s) => s.themes);
   const update = usePrefs((s) => s.update);
-  // Any manual change leaves the preset (marked "Custom").
+  const [naming, setNaming] = useState<string | null>(null);
+  // Colour / canvas changes leave the theme (marked "Custom"); display options don't.
   const setL = (p: Partial<ChartLook>, keepTheme = false) => update((s) => ({ ...s, look: { ...s.look, ...p, ...(keepTheme ? {} : { theme: "custom" as const }) } }));
+  const saveTheme = () => {
+    const name = (naming ?? "").trim().slice(0, 24);
+    if (!name) return;
+    const id = `u:${Date.now().toString(36)}` as const;
+    update((s) => ({ ...s, themes: [...s.themes, { id, name, look: themeLookOf(s.look) }].slice(-MAX_SAVED_THEMES), look: { ...s.look, theme: id } }));
+    setNaming(null);
+  };
+  const tiles = [
+    ...CHART_THEMES.map((t) => ({ id: t.id as ChartLook["theme"], label: t.label, sub: t.sub, look: t.look, own: false })),
+    ...saved.map((t) => ({ id: t.id as ChartLook["theme"], label: t.name, sub: "Your theme", look: t.look, own: true })),
+  ];
   return (
     <div className="flex flex-col gap-5">
       <ChartPreview look={look} />
       <Section title="Theme">
-        <div className="grid grid-cols-5 gap-2 pt-1">
-          {CHART_THEMES.map((t) => {
+        <div className="grid grid-cols-4 gap-2 pt-1">
+          {tiles.map((t) => {
             const on = look.theme === t.id;
             return (
-              <button key={t.id} title={t.sub} onClick={() => setL({ ...t.look, theme: t.id }, true)} className={cn("rounded-xl border p-2 text-left transition-colors", on ? "border-white/[0.3] bg-white/[0.06]" : "border-white/[0.06] hover:border-white/[0.16]")}>
-                <MiniCandles up={t.look.up} down={t.look.down} bg={t.look.bg} />
-                <div className="mt-1.5 flex items-center justify-between text-[12px] font-medium text-white">{t.label}{on && <Check size={12} />}</div>
-              </button>
+              <div key={t.id} className="relative group">
+                <button title={t.sub} onClick={() => setL({ ...t.look, theme: t.id }, true)} className={cn("w-full rounded-xl border p-2 text-left transition-colors", on ? "border-white/[0.3] bg-white/[0.06]" : "border-white/[0.06] hover:border-white/[0.16]")}>
+                  <MiniCandles up={t.look.up} down={t.look.down} bg={t.look.bg} />
+                  <div className="mt-1.5 flex items-center justify-between gap-1 text-[12px] font-medium text-white"><span className="truncate">{t.label}</span>{on && <Check size={12} className="shrink-0" />}</div>
+                </button>
+                {t.own && (
+                  <button
+                    title="Delete this theme"
+                    onClick={() => update((s) => ({ ...s, themes: s.themes.filter((x) => x.id !== t.id), look: s.look.theme === t.id ? { ...s.look, theme: "custom" } : s.look }))}
+                    className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-[#26262B] border border-white/[0.12] text-[#B4B4BA] hover:text-white hidden group-hover:flex items-center justify-center"
+                  ><X size={10} /></button>
+                )}
+              </div>
             );
           })}
         </div>
-        {look.theme === "custom" && <div className="pt-1.5 text-[11.5px] text-[#8E8E96]">Custom: your own changes on top of a theme</div>}
+        <div className="pt-2 flex items-center gap-2">
+          {naming == null ? (
+            <button
+              onClick={() => setNaming("")}
+              disabled={saved.length >= MAX_SAVED_THEMES}
+              title={saved.length >= MAX_SAVED_THEMES ? `Up to ${MAX_SAVED_THEMES} saved themes` : "Save the current colours as a theme"}
+              className="h-8 px-3 rounded-lg border border-white/[0.1] text-[12.5px] text-[#B4B4BA] hover:text-white hover:border-white/[0.2] disabled:opacity-40"
+            >Save as theme…</button>
+          ) : (
+            <>
+              <input
+                autoFocus value={naming} maxLength={24} placeholder="Theme name"
+                onChange={(e) => setNaming(e.target.value)}
+                onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") saveTheme(); if (e.key === "Escape") setNaming(null); }}
+                className="w-[200px] h-8 px-2.5 rounded-lg bg-white/[0.04] border border-white/[0.1] focus:border-white/[0.25] outline-none text-[12.5px] text-white placeholder:text-[#5A5A62]"
+              />
+              <button onClick={saveTheme} className="h-8 px-3 rounded-lg bg-white/[0.12] text-[12.5px] font-semibold text-white hover:bg-white/[0.16]">Save</button>
+              <button onClick={() => setNaming(null)} className="h-8 px-2 text-[12.5px] text-[#8E8E96] hover:text-white">Cancel</button>
+            </>
+          )}
+          {look.theme === "custom" && naming == null && <span className="text-[11.5px] text-[#8E8E96]">Custom: your own changes on top of a theme</span>}
+        </div>
       </Section>
       <Section title="Candles">
         <Row label="Up colour"><ColorSwatch withHex alpha={false} value={look.up} onChange={(c) => setL({ up: c.slice(0, 7) })} /></Row>
         <Row label="Down colour"><ColorSwatch withHex alpha={false} value={look.down} onChange={(c) => setL({ down: c.slice(0, 7) })} /></Row>
-        <Row label="Last price line"><Toggle on={look.priceLine} onChange={(v) => setL({ priceLine: v })} /></Row>
+      </Section>
+      <Section title="Price axis">
+        <Row label="Last price" hint="Label on the axis, dotted line across the chart, both or neither">
+          <Seg value={look.lastPrice} options={[{ v: "both", label: "Both" }, { v: "label", label: "Label" }, { v: "line", label: "Line" }, { v: "off", label: "Off" }]} onChange={(v) => setL({ lastPrice: v }, true)} />
+        </Row>
+        <Row label="Candle countdown" hint="Time left in the bar, under the last-price label"><Toggle on={look.countdown} onChange={(v) => setL({ countdown: v }, true)} /></Row>
+        <Row label="High / low labels" hint="Highest and lowest price on screen"><Toggle on={look.hiLo} onChange={(v) => setL({ hiLo: v }, true)} /></Row>
       </Section>
       <Section title="Canvas">
         <Row label="Background">
@@ -253,8 +302,11 @@ function ChartTab() {
         <Row label="Grid"><Seg value={look.grid} options={[{ v: "horz", label: "Rows" }, { v: "both", label: "Full" }, { v: "none", label: "None" }]} onChange={(v) => setL({ grid: v })} /></Row>
         <Row label="Crosshair"><Seg value={look.crosshair} options={[{ v: "dashed", label: "Dashed" }, { v: "dotted", label: "Dotted" }, { v: "solid", label: "Solid" }]} onChange={(v) => setL({ crosshair: v })} /></Row>
         <Row label="Snap crosshair to candles" hint="The horizontal line follows the close"><Toggle on={look.magnet} onChange={(v) => setL({ magnet: v }, true)} /></Row>
+        <Row label="Watermark" hint="Coin and timeframe written faintly across the chart"><Toggle on={look.watermark} onChange={(v) => setL({ watermark: v }, true)} /></Row>
       </Section>
-      <Section title="Text and time">
+      <Section title="Spacing and time">
+        <Row label="Space right of the last candle" hint="Empty bars kept on the right"><Num value={look.rightMargin} min={0} max={60} step={1} suffix="bars" width={96} onChange={(v) => setL({ rightMargin: Math.round(v ?? 8) }, true)} /></Row>
+        <Row label="Keep time range on timeframe change" hint="Switching timeframe keeps the same start and end time on screen"><Toggle on={look.keepRange} onChange={(v) => setL({ keepRange: v }, true)} /></Row>
         <Row label="Axis text size"><Seg value={look.textSize} options={[11, 12, 13, 14].map((n) => ({ v: n as ChartLook["textSize"], label: String(n) }))} onChange={(v) => setL({ textSize: v }, true)} /></Row>
         <Row label="Timezone"><Select value={look.tz} width={180} options={TIMEZONES} onChange={(v) => setL({ tz: v }, true)} /></Row>
       </Section>
@@ -278,7 +330,7 @@ const PREVIEW = (() => {
 })();
 
 function ChartPreview({ look }: { look: ChartLook }) {
-  const W = 540, H = 150, pad = 10;
+  const W = 540, H = 150, pad = 16;
   const hi = Math.max(...PREVIEW.map((b) => b.h)), lo = Math.min(...PREVIEW.map((b) => b.l));
   const y = (v: number) => pad + ((hi - v) / (hi - lo)) * (H - pad * 2);
   const step = (W - 60) / PREVIEW.length;
@@ -290,6 +342,7 @@ function ChartPreview({ look }: { look: ChartLook }) {
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full block" style={{ height: H }}>
         {look.grid !== "none" && [0.2, 0.4, 0.6, 0.8].map((f) => <line key={f} x1={0} x2={W - 50} y1={H * f} y2={H * f} stroke="rgba(255,255,255,0.05)" />)}
         {look.grid === "both" && [0.2, 0.4, 0.6, 0.8].map((f) => <line key={f} y1={0} y2={H} x1={(W - 50) * f} x2={(W - 50) * f} stroke="rgba(255,255,255,0.05)" />)}
+        {look.watermark && <text x={(W - 50) / 2} y={H / 2 + 14} textAnchor="middle" fill="rgba(237,237,239,0.07)" fontSize={44} fontWeight={600} fontFamily="Inter, sans-serif">BTC</text>}
         {PREVIEW.map((b, i) => {
           const x = pad + i * step + step / 2, col = b.c >= b.o ? look.up : look.down;
           return (
@@ -299,13 +352,22 @@ function ChartPreview({ look }: { look: ChartLook }) {
             </g>
           );
         })}
-        {look.priceLine && <line x1={0} x2={W - 50} y1={y(last.c)} y2={y(last.c)} stroke={last.c >= last.o ? look.up : look.down} strokeDasharray="2 3" strokeWidth={1} />}
+        {(look.lastPrice === "line" || look.lastPrice === "both") && <line x1={0} x2={W - 50} y1={y(last.c)} y2={y(last.c)} stroke={last.c >= last.o ? look.up : look.down} strokeDasharray="2 3" strokeWidth={1} />}
+        {look.hiLo && (() => {
+          const iH = PREVIEW.reduce((m, b, i) => (b.h > PREVIEW[m].h ? i : m), 0), iL = PREVIEW.reduce((m, b, i) => (b.l < PREVIEW[m].l ? i : m), 0);
+          return (
+            <g fontSize={10} fontFamily="Inter, sans-serif" fill="rgba(237,237,239,0.85)" textAnchor="middle">
+              <text x={pad + iH * step + step / 2} y={y(PREVIEW[iH].h) - 4}>{PREVIEW[iH].h.toFixed(1)}</text>
+              <text x={pad + iL * step + step / 2} y={y(PREVIEW[iL].l) + 12}>{PREVIEW[iL].l.toFixed(1)}</text>
+            </g>
+          );
+        })()}
         <line x1={cx} x2={cx} y1={0} y2={H} stroke="rgba(237,237,239,0.35)" strokeDasharray={dash} />
         <line x1={0} x2={W - 50} y1={cy} y2={cy} stroke="rgba(237,237,239,0.35)" strokeDasharray={dash} />
         {[0.25, 0.5, 0.75].map((f) => (
           <text key={f} x={W - 44} y={H * f + 4} fill="#A6A6AD" fontSize={look.textSize} fontFamily="Inter, sans-serif">{(hi - (hi - lo) * f).toFixed(1)}</text>
         ))}
-        {look.priceLine && (
+        {(look.lastPrice === "label" || look.lastPrice === "both") && (
           <g>
             <rect x={W - 48} y={y(last.c) - 9} width={46} height={18} rx={3} fill={last.c >= last.o ? look.up : look.down} />
             <text x={W - 44} y={y(last.c) + 4} fill={look.up === "#EDEDEF" && last.c >= last.o ? "#000" : "#fff"} fontSize={look.textSize} fontFamily="Inter, sans-serif">{last.c.toFixed(1)}</text>

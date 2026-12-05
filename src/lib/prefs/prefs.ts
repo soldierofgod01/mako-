@@ -42,7 +42,8 @@ export const MARKS: { id: MarkId; label: string }[] = [
 
 // ─── Chart look ──────────────────────────────────────────────────
 export interface ChartLook {
-  theme: ChartThemeId | "custom";
+  /** A built-in theme id, a saved theme's id ("u:…"), or "custom" after manual edits. */
+  theme: ChartThemeId | "custom" | `u:${string}`;
   up: string;
   down: string;
   /** "card" = the panel shows through (Mako default); otherwise a solid colour. */
@@ -50,20 +51,43 @@ export interface ChartLook {
   grid: "horz" | "both" | "none";
   crosshair: "dashed" | "dotted" | "solid";
   magnet: boolean;
-  priceLine: boolean;
+  /** Last price on the axis: label, dotted line across the chart, both, or neither. */
+  lastPrice: "both" | "label" | "line" | "off";
+  /** Time left in the bar, under the last-price label. */
+  countdown: boolean;
+  /** High / low of the visible range as small labels. */
+  hiLo: boolean;
+  /** Coin and timeframe written faintly across the chart. */
+  watermark: boolean;
+  /** Empty bars kept right of the last candle. */
+  rightMargin: number;
+  /** Switching timeframe keeps the same start and end time on screen. */
+  keepRange: boolean;
   textSize: 11 | 12 | 13 | 14;
   /** "local" = the browser's zone. */
   tz: string;
 }
-export type ChartThemeId = "mako" | "classic" | "mono" | "contrast" | "colourblind";
-export const CHART_THEMES: { id: ChartThemeId; label: string; sub: string; look: Omit<ChartLook, "theme" | "tz" | "textSize" | "magnet"> }[] = [
-  { id: "mako", label: "Mako", sub: "Emerald and red on the panel", look: { up: "#1FB880", down: "#EF4444", bg: "card", grid: "horz", crosshair: "dashed", priceLine: true } },
-  { id: "classic", label: "Classic", sub: "Teal and red, full grid", look: { up: "#089981", down: "#F23645", bg: "#0E0F13", grid: "both", crosshair: "dashed", priceLine: true } },
-  { id: "mono", label: "Mono", sub: "White up, grey down, no colour", look: { up: "#EDEDEF", down: "#5C5C66", bg: "card", grid: "none", crosshair: "dotted", priceLine: true } },
-  { id: "contrast", label: "High contrast", sub: "Bright candles on pure black", look: { up: "#00E676", down: "#FF3D57", bg: "#000000", grid: "horz", crosshair: "solid", priceLine: true } },
-  { id: "colourblind", label: "Colour-blind", sub: "Blue up, orange down", look: { up: "#3B82F6", down: "#F59E0B", bg: "card", grid: "horz", crosshair: "dashed", priceLine: true } },
+export type ChartThemeId = "mako" | "classic" | "mono" | "contrast" | "colourblind" | "redup" | "redblue";
+/** The part of the look a theme sets (colours and canvas); display options stay the user's. */
+export type ThemeLook = Pick<ChartLook, "up" | "down" | "bg" | "grid" | "crosshair">;
+export const CHART_THEMES: { id: ChartThemeId; label: string; sub: string; look: ThemeLook }[] = [
+  { id: "mako", label: "Mako", sub: "Emerald and red on the panel", look: { up: "#1FB880", down: "#EF4444", bg: "card", grid: "horz", crosshair: "dashed" } },
+  { id: "classic", label: "Classic", sub: "Teal and red, full grid", look: { up: "#089981", down: "#F23645", bg: "#0E0F13", grid: "both", crosshair: "dashed" } },
+  { id: "mono", label: "Mono", sub: "White up, grey down, no colour", look: { up: "#EDEDEF", down: "#5C5C66", bg: "card", grid: "none", crosshair: "dotted" } },
+  { id: "contrast", label: "High contrast", sub: "Bright candles on pure black", look: { up: "#00E676", down: "#FF3D57", bg: "#000000", grid: "horz", crosshair: "solid" } },
+  { id: "colourblind", label: "Colour-blind", sub: "Blue up, orange down", look: { up: "#3B82F6", down: "#F59E0B", bg: "card", grid: "horz", crosshair: "dashed" } },
+  // Red means up in China, Japan and Korea.
+  { id: "redup", label: "Red up", sub: "Red up, green down (China, Japan)", look: { up: "#F23645", down: "#1FB880", bg: "card", grid: "horz", crosshair: "dashed" } },
+  { id: "redblue", label: "Red & blue", sub: "Red up, blue down (Korea)", look: { up: "#F04452", down: "#3182F6", bg: "card", grid: "horz", crosshair: "dashed" } },
 ];
-export const DEFAULT_LOOK: ChartLook = { theme: "mako", ...CHART_THEMES[0].look, magnet: false, textSize: 12, tz: "local" };
+export const DEFAULT_LOOK: ChartLook = {
+  theme: "mako", ...CHART_THEMES[0].look,
+  lastPrice: "both", countdown: true, hiLo: true, watermark: false, rightMargin: 8, keepRange: false,
+  magnet: false, textSize: 12, tz: "local",
+};
+export const themeLookOf = (l: ChartLook): ThemeLook => ({ up: l.up, down: l.down, bg: l.bg, grid: l.grid, crosshair: l.crosshair });
+export interface SavedTheme { id: `u:${string}`; name: string; look: ThemeLook }
+export const MAX_SAVED_THEMES = 8;
 export const TIMEZONES: { v: string; label: string }[] = [
   { v: "local", label: "My computer" },
   { v: "UTC", label: "UTC" },
@@ -94,6 +118,8 @@ export interface Prefs {
     pinned: ChartInterval[];
   };
   look: ChartLook;
+  /** Chart themes the user saved ("Save as theme"). */
+  themes: SavedTheme[];
   accent: AccentId;
   /** Set once the user has saved their profile at least once. */
   setupAt: number | null;
@@ -103,6 +129,7 @@ export const DEFAULT_PREFS: Prefs = {
   profile: { name: "", handle: "", mark: "initial", tint: "silver" },
   trading: { coin: null, tf: null, start: "last", pinned: DEFAULT_PINNED },
   look: DEFAULT_LOOK,
+  themes: [],
   accent: "silver",
   setupAt: null,
 };
@@ -113,7 +140,13 @@ export function parsePrefs(raw: string | null): Prefs {
   if (!raw) return DEFAULT_PREFS;
   try {
     const p = JSON.parse(raw) as Partial<Prefs>;
-    const look = { ...DEFAULT_LOOK, ...(p.look ?? {}) } as ChartLook;
+    const rawLook = (p.look ?? {}) as Partial<ChartLook> & { priceLine?: boolean };
+    const look = { ...DEFAULT_LOOK, ...rawLook } as ChartLook;
+    // Older blobs had a single on/off "priceLine".
+    if (rawLook.lastPrice == null && rawLook.priceLine === false) look.lastPrice = "label";
+    delete (look as { priceLine?: boolean }).priceLine;
+    if (!["both", "label", "line", "off"].includes(look.lastPrice)) look.lastPrice = "both";
+    look.rightMargin = Math.max(0, Math.min(60, Math.round(Number(look.rightMargin) || 0)));
     if (!HEX.test(look.up)) look.up = DEFAULT_LOOK.up;
     if (!HEX.test(look.down)) look.down = DEFAULT_LOOK.down;
     if (look.bg !== "card" && !HEX.test(look.bg)) look.bg = "card";
@@ -124,6 +157,9 @@ export function parsePrefs(raw: string | null): Prefs {
       profile: { ...DEFAULT_PREFS.profile, ...(p.profile ?? {}) },
       trading,
       look,
+      themes: Array.isArray(p.themes)
+        ? p.themes.filter((t) => t && typeof t.name === "string" && String(t.id).startsWith("u:") && t.look && HEX.test(t.look.up) && HEX.test(t.look.down)).slice(0, MAX_SAVED_THEMES)
+        : [],
       accent: ACCENTS.some((a) => a.id === p.accent) ? (p.accent as AccentId) : "silver",
       setupAt: typeof p.setupAt === "number" ? p.setupAt : null,
     };
@@ -142,7 +178,7 @@ interface PrefsStore extends Prefs {
 }
 export type SettingsTab = "profile" | "trading" | "chart" | "appearance";
 
-const pick = (s: PrefsStore): Prefs => ({ profile: s.profile, trading: s.trading, look: s.look, accent: s.accent, setupAt: s.setupAt });
+const pick = (s: PrefsStore): Prefs => ({ profile: s.profile, trading: s.trading, look: s.look, themes: s.themes, accent: s.accent, setupAt: s.setupAt });
 
 export const usePrefs = create<PrefsStore>((set, get) => ({
   ...DEFAULT_PREFS,

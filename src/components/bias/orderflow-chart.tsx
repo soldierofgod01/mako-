@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createChart,
   createSeriesMarkers,
+  createTextWatermark,
   AreaSeries,
   BarSeries,
   BaselineSeries,
@@ -82,13 +83,15 @@ const LINE_COLOR = "#EDEDEF";
 const CLEAR = "rgba(0,0,0,0)";
 /** Candle series styling per chart type. Line / area / bars draw on their own series,
  *  so the candle series stays as an invisible anchor (legend, layers, markers, price lines). */
-function candleStyle(type: ChartType, footprint: boolean, look: Pick<ChartLook, "up" | "down" | "priceLine">) {
-  const U = look.up, D = look.down, pl = look.priceLine;
-  if (footprint) return { upColor: `${U}1A`, downColor: `${D}1A`, borderUpColor: `${U}59`, borderDownColor: `${D}59`, wickUpColor: U, wickDownColor: D, lastValueVisible: true, priceLineVisible: pl };
+/** Last-price label / line visibility from Settings → Chart. */
+const lastPriceVis = (l: Pick<ChartLook, "lastPrice">) => ({ lastValueVisible: l.lastPrice === "label" || l.lastPrice === "both", priceLineVisible: l.lastPrice === "line" || l.lastPrice === "both" });
+function candleStyle(type: ChartType, footprint: boolean, look: Pick<ChartLook, "up" | "down" | "lastPrice">) {
+  const U = look.up, D = look.down, { lastValueVisible: lv, priceLineVisible: pl } = lastPriceVis(look);
+  if (footprint) return { upColor: `${U}1A`, downColor: `${D}1A`, borderUpColor: `${U}59`, borderDownColor: `${D}59`, wickUpColor: U, wickDownColor: D, lastValueVisible: lv, priceLineVisible: pl };
   if (type === "bars" || type === "line" || type === "area")
     return { upColor: CLEAR, downColor: CLEAR, borderUpColor: CLEAR, borderDownColor: CLEAR, wickUpColor: CLEAR, wickDownColor: CLEAR, lastValueVisible: false, priceLineVisible: false };
-  if (type === "hollow") return { upColor: CLEAR, downColor: D, borderUpColor: U, borderDownColor: D, wickUpColor: U, wickDownColor: D, lastValueVisible: true, priceLineVisible: pl };
-  return { upColor: U, downColor: D, borderUpColor: U, borderDownColor: D, wickUpColor: U, wickDownColor: D, lastValueVisible: true, priceLineVisible: pl };
+  if (type === "hollow") return { upColor: CLEAR, downColor: D, borderUpColor: U, borderDownColor: D, wickUpColor: U, wickDownColor: D, lastValueVisible: lv, priceLineVisible: pl };
+  return { upColor: U, downColor: D, borderUpColor: U, borderDownColor: D, wickUpColor: U, wickDownColor: D, lastValueVisible: lv, priceLineVisible: pl };
 }
 
 /** Chart-wide options that follow Settings → Chart. */
@@ -256,6 +259,10 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const [drawUi, setDrawUi] = useState<DrawUiState>({ tool: "cursor", magnet: false, locked: false, hidden: false, selected: null, count: 0, editing: null, keepDrawing: false, iv: 60_000, settingsFor: null });
   const intervalRef = useRef<ChartInterval>(interval);
   intervalRef.current = interval;
+  /** Coin / timeframe of the candles currently drawn (set when data is replaced). */
+  const drawnRef = useRef<{ coin: string; iv: ChartInterval } | null>(null);
+  /** Last visible time range, with the coin / timeframe it was on ("keep time range"). */
+  const rangeRef = useRef<{ coin: string; iv: ChartInterval; from: number; to: number } | null>(null);
   const typeRef = useRef<ChartType>(chartType);
   typeRef.current = chartType;
   const needOlderRef = useRef(onNeedOlder);
@@ -367,7 +374,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         borderVisible: false,
         timeVisible: true,
         secondsVisible: false,
-        rightOffset: 8,
+        rightOffset: lookRef.current.rightMargin,
         barSpacing: BAR_SPACING,
         fixLeftEdge: true, // can't scroll into empty space before the oldest candle HL serves
         // TradingView-style ticks: year / month / day at those boundaries, clock time otherwise.
@@ -1070,7 +1077,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const c = chartRef.current;
     if (!c) return;
     if (altRef.current) { try { c.removeSeries(altRef.current); } catch { /* ignore */ } altRef.current = null; }
-    const common = { priceLineVisible: lookRef.current.priceLine, lastValueVisible: true };
+    const common = lastPriceVis(lookRef.current);
     if (chartType === "bars") altRef.current = c.addSeries(BarSeries, { ...common, upColor: lookRef.current.up, downColor: lookRef.current.down, thinBars: false }, 0);
     else if (chartType === "line") altRef.current = c.addSeries(LineSeries, { ...common, color: LINE_COLOR, lineWidth: 2, crosshairMarkerVisible: true, crosshairMarkerRadius: 3 }, 0);
     else if (chartType === "area") altRef.current = c.addSeries(AreaSeries, { ...common, lineColor: LINE_COLOR, topColor: "rgba(237,237,239,0.16)", bottomColor: "rgba(237,237,239,0)", lineWidth: 2, crosshairMarkerVisible: true, crosshairMarkerRadius: 3 }, 0);
@@ -1093,11 +1100,43 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     candleRef.current?.applyOptions(candleStyle(chartType, indicators.footprint === "on", look));
     const alt = altRef.current;
     if (alt) {
-      alt.applyOptions({ priceLineVisible: look.priceLine });
+      alt.applyOptions(lastPriceVis(look));
       if (chartType === "bars") (alt as ISeriesApi<"Bar">).applyOptions({ upColor: look.up, downColor: look.down });
     }
+    c.timeScale().applyOptions({ rightOffset: look.rightMargin });
+    const cd = countdownRef.current;
+    if (cd) { cd.enabled = look.countdown && look.lastPrice !== "off" && look.lastPrice !== "line"; cd.refresh(); }
+    if (!look.hiLo) hlRef.current?.setMarkers([]);
     dataKeyRef.current = ""; // countdown pill colour
   }, [look, chartType, indicators.footprint]);
+
+  // ── Remember the visible time range (for "keep time range on timeframe change") ──
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    const onTime = (r: { from: Time; to: Time } | null) => {
+      if (r && typeof r.from === "number" && typeof r.to === "number") { const d = drawnRef.current; if (d) rangeRef.current = { ...d, from: r.from, to: r.to }; }
+    };
+    c.timeScale().subscribeVisibleTimeRangeChange(onTime);
+    return () => { try { c.timeScale().unsubscribeVisibleTimeRangeChange(onTime); } catch { /* ignore */ } };
+  }, []);
+
+  // ── Watermark: coin + timeframe written faintly across the price pane ──
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c || !look.watermark) return;
+    let wm: { detach: () => void } | null = null;
+    try {
+      wm = createTextWatermark(c.panes()[0], {
+        horzAlign: "center", vertAlign: "center",
+        lines: [
+          { text: coin, color: "rgba(237,237,239,0.06)", fontSize: 72, fontStyle: "600" },
+          { text: interval, color: "rgba(237,237,239,0.05)", fontSize: 28, fontStyle: "500" },
+        ],
+      });
+    } catch { /* ignore */ }
+    return () => { try { wm?.detach(); } catch { /* ignore */ } };
+  }, [look.watermark, coin, interval]);
 
   // ── Candles, volume, VWAP, delta/CVD ──
   useEffect(() => {
@@ -1139,10 +1178,16 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         volRef.current?.update(volBar(last));
       } else {
         dataKeyRef.current = key;
+        const prevRange = rangeRef.current;
+        drawnRef.current = { coin: chart.coin, iv: chart.interval };
         cs.setData(disp.map(ohlc));
         drawRef.current?.setData(chart.coin, k, CHART_INTERVALS[chart.interval]);
         (alt as ISeriesApi<"Line"> | null)?.setData(disp.map(altPt) as never);
         volRef.current?.setData(k.map(volBar));
+        // Settings → Chart "keep time range": a new timeframe opens on the same start and end time.
+        if (lookRef.current.keepRange && prevRange && prevRange.coin === chart.coin && prevRange.iv !== chart.interval) {
+          try { chartRef.current?.timeScale().setVisibleRange({ from: prevRange.from as Time, to: prevRange.to as Time }); } catch { /* ignore */ }
+        }
       }
       // Countdown under the last-price label, coloured like that label.
       const cd = countdownRef.current;
@@ -1230,6 +1275,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const c = chartRef.current;
     const m = hlRef.current;
     if (!c || !m || !chart) return;
+    if (!look.hiLo) { m.setMarkers([]); return; }
     const k = chart.candles;
     const update = () => {
       try {
@@ -1254,7 +1300,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     update();
     c.timeScale().subscribeVisibleLogicalRangeChange(update);
     return () => { try { c.timeScale().unsubscribeVisibleLogicalRangeChange(update); } catch { /* ignore */ } };
-  }, [chart]);
+  }, [chart, look.hiLo]);
 
   // ── Liquidation heatmap (map history) ──
   useEffect(() => {
