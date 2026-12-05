@@ -114,6 +114,13 @@ function pctOf(vals: number[], p: number): number {
   return vals[Math.min(vals.length - 1, Math.max(0, Math.floor(vals.length * p)))];
 }
 
+/** Magnifier (hover grid, OpenMarket-style): 3 time columns × 7 price rows around the cursor. */
+export interface MagGrid {
+  key: string;                 // changes when the centre cell changes
+  times: (number | null)[];    // column times (ms), left → right
+  rows: { px: number; vals: (number | null)[]; est?: boolean[] }[]; // top (high price) → bottom
+}
+
 // Two-tone (OpenMarket-style): bids in teal, asks in rose; brightest = white.
 const BID_STOPS: [number, number, number, number][] = [[0, 6, 30, 40], [0.45, 20, 140, 150], [0.8, 90, 230, 210], [1, 240, 255, 250]];
 const ASK_STOPS: [number, number, number, number][] = [[0, 40, 12, 22], [0.45, 170, 40, 70], [0.8, 250, 120, 120], [1, 255, 245, 240]];
@@ -133,7 +140,45 @@ export class HeatmapLayer extends Layer {
   tone: "bookmap" | "two" = "bookmap";
   private view = new View("bottom", (target) => this.drawHeat(target));
   private img: HTMLCanvasElement | null = null;
+  /** Columns from the last draw (media px), for the magnifier. */
+  private lastCols: { x1: number; x2: number; f: HeatFrame; c: HeatFrame | null }[] = [];
   paneViews() { return this.enabled ? [this.view] : []; }
+
+  /**
+   * Hover grid in the book's own ticks: the fine book's exact sizes where it reaches,
+   * the coarse book's estimate (its size spread per fine tick, flagged `est`) beyond.
+   */
+  magnify(x: number, y: number): MagGrid | null {
+    const s = this.series;
+    if (!this.enabled || !s || !this.lastCols.length) return null;
+    const price = s.coordinateToPrice(y) as number | null;
+    if (price == null) return null;
+    const idx = this.lastCols.findIndex((c) => x >= c.x1 && x < c.x2);
+    if (idx < 0) return null;
+    const tick = this.lastCols[idx].f.tick;
+    if (!(tick > 0)) return null;
+    const k0 = Math.round(price / tick);
+    const look = (col: { f: HeatFrame; c: HeatFrame | null } | undefined, p: number): [number | null, boolean] => {
+      if (!col) return [null, false];
+      const hit = col.f.levels.find(([lp]) => Math.abs(lp - p) < tick / 2);
+      if (hit) return [hit[1], false];
+      let flo = Infinity, fhi = -Infinity;
+      for (const [lp] of col.f.levels) { flo = Math.min(flo, lp); fhi = Math.max(fhi, lp); }
+      if (p >= flo && p <= fhi) return [0, false];
+      const c = col.c;
+      if (!c) return [null, false];
+      const ch = c.levels.find(([lp]) => Math.abs(lp - p) <= c.tick / 2);
+      return ch ? [(ch[1] * tick) / c.tick, true] : [0, true];
+    };
+    const cols = [this.lastCols[idx - 1], this.lastCols[idx], this.lastCols[idx + 1]];
+    const rows: MagGrid["rows"] = [];
+    for (let k = k0 + 3; k >= k0 - 3; k--) {
+      const p = Number((k * tick).toPrecision(10));
+      const cells = cols.map((c) => look(c, p));
+      rows.push({ px: p, vals: cells.map((c) => c[0]), est: cells.map((c) => c[1]) });
+    }
+    return { key: `b:${idx}:${k0}`, times: cols.map((c) => c?.f.t ?? null), rows };
+  }
 
   /** Close of the candle at time t (for the bid/ask split). */
   private closeAt(t: number): number {
@@ -195,6 +240,7 @@ export class HeatmapLayer extends Layer {
       // Pass 1: one column per lead frame — fine values, which rows the fine book covers, and its coarse frame.
       type Raw = { x1: number; x2: number; t: number; fineVals: Float32Array; mask: Uint8Array; coarse: HeatFrame | null };
       const raws: Raw[] = [];
+      const leadIdx: number[] = [];
       for (let i = 0; i < lead.length; i++) {
         const f = lead[i];
         const t2 = Math.min(lead[i + 1]?.t ?? Math.min(Date.now(), f.t + 60_000), f.t + MAX_SPAN);
@@ -219,6 +265,7 @@ export class HeatmapLayer extends Layer {
         }
         spread(fineVals, f, null);
         raws.push({ x1, x2, t: f.t, fineVals, mask, coarse: cf });
+        leadIdx.push(i);
       }
       // Pass 2: for each row, the nearest fine reading in time (before or after, within 60 min).
       // Walls tend to sit at one price for hours, so this tells us WHERE inside a coarse
@@ -276,6 +323,7 @@ export class HeatmapLayer extends Layer {
         }
         cols.push({ x1: R.x1, x2: R.x2, vals, t: R.t });
       }
+      this.lastCols = raws.map((R, i) => ({ x1: R.x1 / hr, x2: R.x2 / hr, f: lead[leadIdx[i]], c: R.coarse }));
       if (!cols.length) return;
 
       // Cut-offs from the rows being drawn.
@@ -620,6 +668,31 @@ export class LiqHeatLayer extends Layer {
   opacity = 0.85;
   upper = 0.97;
   lower = 0.1;
+  private lastSpans: { x1: number; x2: number; f: LiqHeatFrame }[] = [];
+  /** Hover grid: the recorded rows (0.2% of price) around the cursor, in USD. */
+  magnify(x: number, y: number): MagGrid | null {
+    const s = this.series;
+    if (!this.enabled || !s || !this.lastSpans.length) return null;
+    const price = s.coordinateToPrice(y) as number | null;
+    if (price == null) return null;
+    const idx = this.lastSpans.findIndex((c) => x >= c.x1 && x < c.x2);
+    if (idx < 0) return null;
+    const step = this.lastSpans[idx].f.step;
+    if (!(step > 0)) return null;
+    const k0 = Math.round(price / step);
+    const cols = [this.lastSpans[idx - 1], this.lastSpans[idx], this.lastSpans[idx + 1]];
+    const at = (f: LiqHeatFrame | undefined, p: number) => {
+      if (!f) return null;
+      const r = f.rows.find(([rp]) => Math.abs(rp - p) < f.step / 2);
+      return r ? r[1] + r[2] : 0;
+    };
+    const rows: MagGrid["rows"] = [];
+    for (let k = k0 + 3; k >= k0 - 3; k--) {
+      const p = Number((k * step).toPrecision(8));
+      rows.push({ px: p, vals: cols.map((c) => at(c?.f, p)) });
+    }
+    return { key: `l:${idx}:${k0}`, times: cols.map((c) => c?.f.t ?? null), rows };
+  }
   private view = new View("bottom", (target) => this.drawHeat(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
@@ -639,6 +712,7 @@ export class LiqHeatLayer extends Layer {
       const lo = pctOf(vals, this.lower);
       const scale = pctOf(vals, this.upper) || 1;
       let prevX2 = -Infinity;
+      this.lastSpans = [];
       for (let i = 0; i < this.frames.length; i++) {
         const f = this.frames[i];
         const t2 = this.frames[i + 1]?.t ?? Math.min(Date.now(), f.t + 5 * 60_000);
@@ -650,6 +724,7 @@ export class LiqHeatLayer extends Layer {
         if (x1 < prevX2) x1 = prevX2;
         if (x2 - x1 < 1) continue;
         prevX2 = x2;
+        this.lastSpans.push({ x1: x1 / hr, x2: x2 / hr, f });
         for (const [px, l, sh] of f.rows) {
           if (px < loP - f.step || px > hiP + f.step) continue;
           if (l + sh <= lo) continue;

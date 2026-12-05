@@ -35,7 +35,7 @@ import type { LiqLevel } from "@/lib/cohorts/cohorts";
 import type { VolState } from "@/lib/vol/use-vol";
 import { rollingRv } from "@/lib/vol/options";
 import { barEnd, CHART_INTERVALS, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
-import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqHeatLayer, LiqMapLayer, ProfileLayer } from "./primitives";
+import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqHeatLayer, LiqMapLayer, ProfileLayer, type MagGrid } from "./primitives";
 import { dropTraded, nearestClusters } from "@/lib/liqmap/liqmap";
 import type { LiqHeatResponse, LiqMapResponse } from "@/lib/liqmap/use-liqmap";
 import { oiRegime, REGIME_STYLE, useFundingHistory, useOiHistory } from "@/lib/flow/use-positioning";
@@ -270,6 +270,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const profRef = useRef<ProfileLayer | null>(null);
   const liqMapRef = useRef<LiqMapLayer | null>(null);
   const liqHeatRef = useRef<LiqHeatLayer | null>(null);
+  const [mag, setMag] = useState<{ x: number; y: number; kind: "liq" | "book"; grid: MagGrid } | null>(null);
+  const magOptsRef = useRef({ liq: false, book: false });
   const linesRef = useRef<IPriceLine[]>([]);
   const dataKeyRef = useRef("");
   const linesKeyRef = useRef("");
@@ -442,6 +444,30 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       lm.refresh();
     };
     c.subscribeCrosshairMove(onLiqMove);
+    // Heatmap magnifier: grid of sizes around the cursor. Liquidation heatmap first (it sits on top),
+    // the order-book heatmap otherwise; never while hovering the liquidation map's bars.
+    let lastMagKey = "";
+    const onMagMove = (p: MouseEventParams<Time>) => {
+      const opts = magOptsRef.current;
+      let next: { x: number; y: number; kind: "liq" | "book"; grid: MagGrid } | null = null;
+      if (p.point && (p.paneIndex ?? 0) === 0) {
+        const { x, y } = p.point;
+        let w = 0;
+        try { w = c.paneSize(0).width; } catch { /* ignore */ }
+        const onBars = !!liqMapRef.current?.enabled && !!liqMapRef.current.bandAt(x, y, w);
+        if (!onBars) {
+          const lg = opts.liq ? liqHeatRef.current?.magnify(x, y) : null;
+          const bg = !lg && opts.book ? heatRef.current?.magnify(x, y) : null;
+          if (lg && lg.rows.some((r) => r.vals.some((v) => (v ?? 0) > 0))) next = { x, y, kind: "liq", grid: lg };
+          else if (bg) next = { x, y, kind: "book", grid: bg };
+        }
+      }
+      const key = next ? `${next.grid.key}:${Math.round(next.x / 8)}:${Math.round(next.y / 8)}` : "";
+      if (key === lastMagKey) return;
+      lastMagKey = key;
+      setMag(next);
+    };
+    c.subscribeCrosshairMove(onMagMove);
     const onDbl = (p: MouseEventParams<Time>) => dblRef.current(p);
     c.subscribeDblClick(onDbl);
     chartRef.current = c;
@@ -473,6 +499,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       drawRef.current = null;
       c.unsubscribeCrosshairMove(onMove);
       c.unsubscribeCrosshairMove(onLiqMove);
+      c.unsubscribeCrosshairMove(onMagMove);
       c.unsubscribeDblClick(onDbl);
       c.remove();
       chartRef.current = null;
@@ -1196,6 +1223,14 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     lh.refresh();
   }, [chart, interval, liqHeat, indicators.liqheat, settings.liqheat]);
 
+  useEffect(() => {
+    magOptsRef.current = {
+      liq: on(indicators.liqheat) && settings.liqheat.magnifier,
+      book: on(indicators.heatmap) && settings.heatmap.magnifier,
+    };
+    if (!magOptsRef.current.liq && !magOptsRef.current.book) setMag(null);
+  }, [indicators.liqheat, indicators.heatmap, settings.liqheat.magnifier, settings.heatmap.magnifier]);
+
   // ── Custom layers ──
   useEffect(() => {
     const heat = heatRef.current, fp = fpRef.current, bub = bubbleRef.current;
@@ -1770,6 +1805,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     <div ref={boxRef} className="relative flex-1 min-w-0 h-full">
       <div ref={wrapRef} data-snap-canvas className="absolute inset-0" />
       <DrawSelectionBar ui={drawUi} ctrl={drawRef.current} />
+      {mag && <MagCard mag={mag} prec={prec} width={boxRef.current?.clientWidth ?? 0} height={boxRef.current?.clientHeight ?? 0} />}
       <DrawTextEditor ui={drawUi} ctrl={drawRef.current} />
 
       {/* Legend — price pane */}
@@ -1929,4 +1965,51 @@ function relayoutPanes(c: IChartApi) {
     panes[0].setStretchFactor(mainF);
     for (const i of lower) panes[i].setStretchFactor(isStats(i) ? statsF : (1 - mainF - statsF * statsN) / Math.max(1, otherN));
   } catch { /* ignore */ }
+}
+
+
+// ── Heatmap magnifier card (OpenMarket-style): 3 moments × 7 price rows around the cursor ──
+function MagCard({ mag, prec, width, height }: { mag: { x: number; y: number; kind: "liq" | "book"; grid: MagGrid }; prec: number; width: number; height: number }) {
+  const { grid } = mag;
+  const fmt = (v: number | null) => {
+    if (v == null) return "—";
+    if (v <= 0) return "0";
+    if (v >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
+    if (v >= 1e6) return `${(v / 1e6).toFixed(v >= 1e7 ? 1 : 2)}M`;
+    if (v >= 1e3) return `${(v / 1e3).toFixed(v >= 1e4 ? 0 : 1)}K`;
+    return v.toFixed(0);
+  };
+  // Biggest row (summed over the 3 moments) gets the highlight.
+  let best = -1, bestSum = 0;
+  grid.rows.forEach((r, i) => { const s = r.vals.reduce<number>((a, v) => a + (v ?? 0), 0); if (s > bestSum) { bestSum = s; best = i; } });
+  const W = 262, H = 26 + grid.rows.length * 24;
+  let left = mag.x + 18, top = mag.y - H / 2;
+  if (left + W > width - 70) left = mag.x - W - 18;
+  top = Math.max(6, Math.min(height - H - 30, top));
+  const fmtT = (t: number | null) => (t == null ? "" : new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  return (
+    <div className="absolute z-30 pointer-events-none select-none rounded-lg border border-white/10 bg-[#0B0B0E]/95 shadow-xl overflow-hidden" style={{ left, top, width: W }}>
+      <div className="flex items-center justify-between px-2 h-[26px] text-[10.5px] text-txt-muted border-b border-white/[0.06]">
+        <span>{mag.kind === "liq" ? "Liquidations · USD" : "Resting orders · USD"}</span>
+        <span className="ds-num">{grid.times.map(fmtT).filter(Boolean).join(" · ")}</span>
+      </div>
+      {grid.rows.map((r, i) => {
+        const hot = i === best;
+        return (
+          <div key={r.px} className={`grid grid-cols-[1fr_1fr_1fr_76px] h-6 items-center ds-num text-[11.5px] ${hot ? "bg-[#F5E23D] text-black font-semibold" : "text-txt-primary"}`}>
+            {r.vals.map((v, j) => {
+              const centre = i === 3 && j === 1;
+              const est = r.est?.[j];
+              return (
+                <div key={j} className={`h-full flex items-center justify-center border-r ${hot ? "border-black/10" : "border-white/[0.05]"} ${centre ? (hot ? "outline outline-2 -outline-offset-2 outline-black/70 text-[13px] font-bold" : "outline outline-1 -outline-offset-2 outline-white/60 text-[13px] font-bold") : ""} ${est && !hot ? "text-txt-muted" : ""}`}>
+                  {est && v ? "~" : ""}{fmt(v)}
+                </div>
+              );
+            })}
+            <div className={`h-full flex items-center justify-end pr-2 ${hot ? "" : "text-txt-secondary bg-white/[0.03]"}`}>{r.px.toFixed(prec)}</div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
