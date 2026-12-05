@@ -1579,18 +1579,10 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       case "vwap": return vwapNow != null ? vwapNow.toFixed(prec) : "";
       case "profile": return profile ? `POC ${profile.poc.toFixed(prec)}` : "";
       case "vpvr": return vpvr ? `POC ${vpvr.poc.toFixed(prec)} · ${vpvr.measured >= 0.5 ? "buy/sell from trades" : "buy/sell estimated"}` : "";
-      case "heatmap": {
-        const recMin = bookHeat?.length ? Math.round((Date.now() - bookHeat[0].t) / 60_000) : 0;
-        const span = recMin >= 2880 ? `${Math.round(recMin / 1440)}d` : recMin >= 60 ? `${Math.round(recMin / 60)}h` : `${recMin}m`;
-        return recMin > 0 ? `${span} recorded + live` : `${heatMins}m live · no recorded history (top 50 coins only)`;
-      }
+      // Heatmaps carry no legend text (Sid: not needed); only say so when a coin has nothing to show.
+      case "heatmap": return bookHeat?.length || heatMins > 0 ? "" : "Not recorded for this coin";
       case "bubbles": return `≥ ${fmtUsd(settings.bubbles.min || of.whaleMin).replace("+", "")}`;
-      case "liqheat": {
-        const fr = liqHeat?.frames ?? [];
-        if (!fr.length) return "No history for this coin yet (coins with $1M+ tracked)";
-        const m = Math.round((Date.now() - fr[0].t) / 60_000);
-        return `${m >= 2880 ? `${Math.round(m / 1440)}d` : m >= 60 ? `${Math.round(m / 60)}h` : `${m}m`} of history · 5-min frames`;
-      }
+      case "liqheat": return liqHeat?.frames.length ? "" : "Not recorded for this coin";
       case "liqs": return liqLegend ?? (liqMap?.stale ? `Map offline · ${nearLiqs} levels from 240 wallets` : `${nearLiqs} within ±${settings.liqs.range}%`);
       case "delta": return deltaAt != null ? fmtUsd(deltaAt) : "—";
       case "cvd": {
