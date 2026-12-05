@@ -170,6 +170,9 @@ export class HeatmapLayer extends Layer {
   private bufMask = new Uint8Array(0);
   private bufPrev = new Float32Array(0);
   private bufNext = new Float32Array(0);
+  private bufMed = new Float32Array(0);
+  /** Persistence filter: each cell = median of itself and its neighbours in time. */
+  steady = true;
   /** Columns from the last draw (media px), for the magnifier. */
   private lastCols: { x1: number; x2: number; f: HeatFrame; c: HeatFrame | null }[] = [];
   paneViews() { return this.enabled ? [this.view] : []; }
@@ -373,6 +376,25 @@ export class HeatmapLayer extends Layer {
       }
       this.lastCols = raws.map((R, i) => ({ x1: R.x1 / hr, x2: R.x2 / hr, f: lead[leadIdx[i]], c: R.coarse }));
       if (!cols.length) return;
+
+      // Steady view: each cell becomes the median of itself and the columns either side.
+      // Size that flashes for a single frame (market makers re-quoting near price) fades back
+      // to its neighbours; size that holds — walls — is untouched. Bookmap reads calm for the
+      // same reason: what persists stands out.
+      if (this.steady && cols.length >= 3) {
+        const needM = cols.length * nRows;
+        if (this.bufMed.length < needM) this.bufMed = new Float32Array(needM);
+        const med = this.bufMed;
+        for (let i = 0; i < cols.length; i++) {
+          const a = cols[i - 1]?.vals ?? cols[i].vals, b = cols[i].vals, c = cols[i + 1]?.vals ?? cols[i].vals;
+          const o = i * nRows;
+          for (let r = 0; r < nRows; r++) {
+            const x = a[r], y = b[r], z = c[r];
+            med[o + r] = x > y ? (y > z ? y : x > z ? z : x) : (x > z ? x : y > z ? z : y);
+          }
+        }
+        for (let i = 0; i < cols.length; i++) cols[i].vals = med.subarray(i * nRows, (i + 1) * nRows);
+      }
 
       // Cut-offs from the rows being drawn.
       const pool: number[] = [];

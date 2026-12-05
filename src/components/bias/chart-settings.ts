@@ -44,7 +44,7 @@ export interface ChartSettings {
   dvol: { color: string; width: number };
   gex: { count: number; range: number; color: string };
   liqs: { count: number; range: number; width: number; side: "auto" | "right" | "left"; minShare: number; longColor: string; shortColor: string };
-  heatmap: { upper: number; lower: number; dim: number; scope: "view" | "recent"; tone: "bookmap" | "two"; magnifier: boolean };
+  heatmap: { upper: number; lower: number; dim: number; scope: "view" | "recent"; tone: "bookmap" | "two"; magnifier: boolean; steady: boolean };
   liqheat: { upper: number; lower: number; dim: number; magnifier: boolean };
   /** Timeframes (ms) an indicator shows on; missing = all. Keyed by indicator id or study uid. */
   showOn: Record<string, number[] | undefined>;
@@ -67,7 +67,7 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   dvol: { color: "#A78BFA", width: 2 },
   gex: { count: 4, range: 10, color: "#A78BFA" },
   liqs: { count: 6, range: 10, width: 18, side: "auto", minShare: 10, longColor: "#F59E0B", shortColor: "#60A5FA" },
-  heatmap: { upper: 98, lower: 50, dim: 0, scope: "view", tone: "bookmap", magnifier: true },
+  heatmap: { upper: 98, lower: 50, dim: 0, scope: "view", tone: "bookmap", magnifier: true, steady: true },
   liqheat: { upper: 98, lower: 35, dim: 10, magnifier: true },
   showOn: {},
 };
@@ -105,6 +105,7 @@ export const SETTING_FIELDS: Partial<Record<IndicatorId, SettingField[]>> = {
   heatmap: [
     { key: "upper", label: "Upper cut-off", type: "number", min: 80, max: 99.9, step: 0.5, suffix: "th pct", hint: "Resting size above this percentile shows white" },
     { key: "lower", label: "Lower cut-off", type: "number", min: 0, max: 80, step: 1, suffix: "th pct", hint: "Size below this isn't drawn (hides noise)" },
+    { key: "steady", label: "Steady", type: "toggle", hint: "Fades size that flashes for a single frame so lasting walls stand out" },
     { key: "magnifier", label: "Magnifier on hover", type: "toggle", hint: "A grid of the sizes around the cursor: 3 moments × 7 price rows" },
     { key: "scope", label: "Contrast from", type: "select", options: [{ v: "view", label: "What's on screen", sub: "Re-scales as you pan and zoom (Bookmap's default)" }, { v: "recent", label: "Last 5 minutes", sub: "Steady colours; old walls can saturate" }] },
     style({ key: "tone", label: "Colours", type: "select", section: "Look", options: [{ v: "bookmap", label: "Bookmap", sub: "Black → blue → yellow → red, white for the biggest" }, { v: "two", label: "Two-tone", sub: "Bids teal, asks rose" }] }),
