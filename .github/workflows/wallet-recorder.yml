@@ -35,6 +35,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
+      # A push starts a fresh recorder; stop older runs (and their handoff chains) so only one chain runs.
+      - name: Stop older runs (push only)
+        if: github.event_name == 'push'
+        run: |
+          gh run list --workflow wallet-recorder.yml --status in_progress --json databaseId -q '.[].databaseId' \
+            | grep -vx "${{ github.run_id }}" | xargs -r -n1 gh run cancel || true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
