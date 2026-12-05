@@ -146,8 +146,22 @@ export function heatRows(levels: LiqRow[], mark: number): { step: number; rows: 
 }
 
 /** Heat rows straight from liquidation points (finer than the 0.1% map levels). */
+/**
+ * Row width for a coin: ~0.03% of price rounded to a 1/2/2.5/5×10ⁿ step ($10 on BTC at 45k,
+ * $0.5 on ETH at 1.5k). Fixed steps keep the grid still as price drifts, so a level stays on
+ * the same row frame after frame (a % of the live price made the streaks wiggle).
+ */
+export function heatStep(mark: number): number {
+  const raw = mark * HEAT_BUCKET;
+  if (!(raw > 0)) return 0;
+  const mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const n = raw / mag;
+  const nice = n < 1.5 ? 1 : n < 2.25 ? 2 : n < 3.5 ? 2.5 : n < 7.5 ? 5 : 10;
+  return Number((nice * mag).toPrecision(3));
+}
+
 export function heatRowsFromPoints(points: LiqPoint[], mark: number): { step: number; rows: HeatRow[] } {
-  const step = Number((mark * HEAT_BUCKET).toPrecision(3));
+  const step = heatStep(mark);
   if (!(step > 0)) return { step: 0, rows: [] };
   const m = new Map<number, HeatRow>();
   for (const p of points) {
