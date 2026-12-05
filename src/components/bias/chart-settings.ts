@@ -67,7 +67,7 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   dvol: { color: "#A78BFA", width: 2 },
   gex: { count: 4, range: 10, color: "#A78BFA" },
   liqs: { count: 6, range: 10, width: 18, side: "auto", minShare: 10, longColor: "#F59E0B", shortColor: "#60A5FA" },
-  heatmap: { upper: 97, lower: 40, dim: 0, scope: "view", tone: "bookmap" },
+  heatmap: { upper: 98, lower: 50, dim: 0, scope: "view", tone: "bookmap" },
   liqheat: { upper: 97, lower: 10, dim: 15 },
   showOn: {},
 };

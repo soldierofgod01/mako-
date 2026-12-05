@@ -305,11 +305,12 @@ export class HeatmapLayer extends Layer {
         for (let r = 0; r < nRows; r++) {
           const u = c.vals[r];
           if (u <= lo) continue;
-          const v = u >= hi ? 1 : ((u - lo) / span) * 0.95;
+          // Curve (^1.7): mid-size levels stay dark blue, only the top of the range goes hot — Bookmap's look.
+          const v = u >= hi ? 1 : Math.pow((u - lo) / span, 1.7) * 0.95;
           const rowMid = loP + (r + 0.5) * rowP;
           const stops = this.tone === "two" ? (rowMid < mid ? BID_STOPS : ASK_STOPS) : BOOK_STOPS;
           const [cr, cg, cb] = stopColor(stops, v);
-          const a = Math.round(255 * Math.min(1, (0.25 + 0.75 * v) * alphaMul));
+          const a = Math.round(255 * Math.min(1, (0.3 + 0.7 * Math.sqrt(v)) * alphaMul));
           const y = nRows - 1 - r;
           for (let x = cx1; x < cx2; x++) {
             const o = (y * iw + x) * 4;

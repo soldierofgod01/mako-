@@ -335,28 +335,58 @@ function onTrades(data: { coin: string; px: string; sz: string; time: number; us
 
 let ws: WebSocket | null = null;
 let wsOpen = false;
-function connect(attempt = 0) {
-  ws = new WebSocket(HL_WS);
-  ws.onopen = () => {
+let lastMsgAt = Date.now();
+let attempts = 0;
+// Reconnects with backoff. A socket that hangs (no open, no close — seen during an HL
+// outage on 5 Dec, which froze the trade feed for 35 min) is caught by the watchdog below.
+function connect() {
+  try { ws?.close(); } catch { /* ignore */ }
+  lastMsgAt = Date.now();
+  let sock: WebSocket;
+  try { sock = new WebSocket(HL_WS); } catch (e) { log("ws create failed", String(e).slice(0, 80)); scheduleReconnect(); return; }
+  ws = sock;
+  sock.onopen = () => {
+    if (ws !== sock) return;
     wsOpen = true;
-    log(`ws open — subscribing trades for ${perpCoins.length} coins`);
-    for (const c of perpCoins) ws?.send(JSON.stringify({ method: "subscribe", subscription: { type: "trades", coin: c } }));
+    attempts = 0;
+    lastMsgAt = Date.now();
+    log(`ws open — subscribing trades for ${perpCoins.length} coins + ${BH.size} books`);
+    for (const c of perpCoins) sock.send(JSON.stringify({ method: "subscribe", subscription: { type: "trades", coin: c } }));
     subscribeBooks();
   };
-  ws.onmessage = (ev) => {
+  sock.onmessage = (ev) => {
+    if (ws !== sock) return;
+    lastMsgAt = Date.now();
     try {
       const msg = JSON.parse(String(ev.data));
       if (msg.channel === "trades") onTrades(msg.data);
       else if (msg.channel === "l2Book") onBook(msg.data);
     } catch { /* ignore */ }
   };
-  ws.onclose = () => {
+  sock.onclose = () => {
+    if (ws !== sock) return; // an old socket we replaced
     wsOpen = false;
-    const delay = Math.min(30_000, 1000 * 2 ** attempt);
-    log(`ws closed, reconnecting in ${delay}ms`);
-    setTimeout(() => connect(Math.min(attempt + 1, 6)), delay);
+    scheduleReconnect();
   };
-  ws.onerror = () => { /* onclose handles it */ };
+  sock.onerror = () => { /* onclose handles it */ };
+}
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+function scheduleReconnect() {
+  if (reconnectTimer) return;
+  const delay = Math.min(30_000, 1000 * 2 ** Math.min(attempts++, 5));
+  log(`ws down, reconnecting in ${delay}ms`);
+  reconnectTimer = setTimeout(() => { reconnectTimer = null; connect(); }, delay);
+}
+/** No message for 45s (trades on ~180 coins never go that quiet) = dead socket: replace it. */
+function wsWatchdog() {
+  if (reconnectTimer) return;
+  if (Date.now() - lastMsgAt > 45_000) {
+    log("ws silent for 45s — forcing reconnect");
+    wsOpen = false;
+    try { ws?.close(); } catch { /* ignore */ }
+    ws = null;
+    scheduleReconnect();
+  }
 }
 
 async function pollCtx() {
@@ -615,6 +645,8 @@ async function main() {
   const timers = [
     setInterval(schedulerTick, 100),
     setInterval(sampleBooks, 5_000),
+    setInterval(wsWatchdog, 15_000),
+    setInterval(() => { if (wsOpen) try { ws?.send(JSON.stringify({ method: "ping" })); } catch { /* ignore */ } }, 30_000),
     setInterval(pickBookCoins, 60 * 60_000),
     setInterval(() => { void flushHeat(); }, 60_000),
     setInterval(pollCtx, 60_000),
