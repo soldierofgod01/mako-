@@ -68,7 +68,7 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   gex: { count: 4, range: 10, color: "#A78BFA" },
   liqs: { count: 6, range: 10, width: 18, side: "auto", minShare: 10, longColor: "#F59E0B", shortColor: "#60A5FA" },
   heatmap: { upper: 98, lower: 50, dim: 0, scope: "view", tone: "bookmap", magnifier: true },
-  liqheat: { upper: 97, lower: 10, dim: 15, magnifier: true },
+  liqheat: { upper: 98, lower: 35, dim: 10, magnifier: true },
   showOn: {},
 };
 

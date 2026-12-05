@@ -21,7 +21,7 @@
 // ════════════════════════════════════════════════════════════════
 
 import { selectCohorts, MAX_MONTHLY_TURNOVER, type LeaderboardRow } from "../src/lib/cohorts/cohorts";
-import { bucketLiqs, heatRows, type LiqMapCoin, type LiqMapMeta, type LiqPoint } from "../src/lib/liqmap/liqmap";
+import { bucketLiqs, heatRowsFromPoints, type LiqMapCoin, type LiqMapMeta, type LiqPoint } from "../src/lib/liqmap/liqmap";
 import { supabaseRpc } from "../src/lib/track/supabase";
 
 const HL_INFO = process.env.HL_INFO_URL ?? "https://api.hyperliquid.xyz/info";
@@ -527,6 +527,8 @@ async function flushHeat() {
 }
 
 // ── Build + write the map ────────────────────────────────────────
+// Liquidation points per coin from the last build, for the heatmap history rows.
+let lastPoints = new Map<string, LiqPoint[]>();
 function buildMaps(): LiqMapCoin[] {
   const now = Date.now();
   const pts = new Map<string, LiqPoint[]>();
@@ -545,6 +547,7 @@ function buildMaps(): LiqMapCoin[] {
       }
     }
   }
+  lastPoints = pts;
   const out: LiqMapCoin[] = [];
   for (const [coin, a] of agg) {
     const c = ctx.get(coin);
@@ -596,7 +599,7 @@ async function write() {
       .filter((x) => x.longUsd + x.shortUsd >= HIST_MIN_USD && x.levels.length > 0)
       .sort((a, b) => b.longUsd + b.shortUsd - (a.longUsd + a.shortUsd))
       .slice(0, HIST_MAX_COINS)
-      .map((x) => ({ coin: x.coin, t: new Date(slot).toISOString(), data: { px: x.px, ...heatRows(x.levels, x.px) } }));
+      .map((x) => ({ coin: x.coin, t: new Date(slot).toISOString(), data: { px: x.px, ...heatRowsFromPoints(lastPoints.get(x.coin) ?? [], x.px) } }));
   }
   try {
     if (DRY_RUN) {

@@ -645,22 +645,10 @@ export class LiqMapLayer extends Layer {
 // ─── Liquidation heatmap (map history behind the candles) ────────
 // One column per recorded frame (5 min), from its time to the next frame's;
 // each cell is a price row, brighter = more USD liquidated there. Palette is
-// deep purple → magenta → orange → yellow so it never reads as the order-book heatmap.
+// deep purple → violet → teal → yellow → white (OpenMarket-like), distinct from the order-book heatmap.
 const LIQ_STOPS: [number, number, number, number][] = [
-  [0, 40, 10, 70], [0.3, 110, 30, 140], [0.55, 200, 50, 120], [0.8, 245, 140, 40], [1, 255, 235, 120],
+  [0, 45, 12, 80], [0.3, 110, 40, 170], [0.55, 40, 170, 190], [0.8, 245, 225, 50], [1, 255, 255, 240],
 ];
-function liqHeatColor(v: number): string {
-  const x = Math.max(0, Math.min(1, v));
-  for (let i = 1; i < LIQ_STOPS.length; i++) {
-    const [p1, r1, g1, b1] = LIQ_STOPS[i];
-    if (x <= p1) {
-      const [p0, r0, g0, b0] = LIQ_STOPS[i - 1];
-      const f = (x - p0) / (p1 - p0);
-      return `rgba(${Math.round(r0 + (r1 - r0) * f)},${Math.round(g0 + (g1 - g0) * f)},${Math.round(b0 + (b1 - b0) * f)},${(0.06 + 0.84 * x * x).toFixed(3)})`;
-    }
-  }
-  return "rgba(255,235,120,0.9)";
-}
 
 export class LiqHeatLayer extends Layer {
   frames: LiqHeatFrame[] = [];
@@ -696,26 +684,31 @@ export class LiqHeatLayer extends Layer {
   private view = new View("bottom", (target) => this.drawHeat(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
+  private img: HTMLCanvasElement | null = null;
+
+  // Same approach as the order-book heatmap: rows re-binned onto one grid of ~1.5px
+  // for the current zoom (thin streaks when zoomed in, merged when zoomed out),
+  // percentile cut-offs of what's on screen, a contrast curve, one image per draw.
   private drawHeat(target: Target) {
     const tm = this.timeMap();
     const s = this.series;
-    if (!tm || !s || !this.frames.length) return;
+    if (!tm || !s || !this.frames.length) { this.lastSpans = []; return; }
     target.useBitmapCoordinateSpace(({ context: ctx, horizontalPixelRatio: hr, verticalPixelRatio: vr, bitmapSize }) => {
       const W = bitmapSize.width, H = bitmapSize.height;
-      const pTop = s.coordinateToPrice(0), pBot = s.coordinateToPrice(H / vr);
+      const mediaH = H / vr;
+      const pTop = s.coordinateToPrice(0), pBot = s.coordinateToPrice(mediaH);
       if (pTop == null || pBot == null) return;
       const hiP = Math.max(pTop as number, pBot as number), loP = Math.min(pTop as number, pBot as number);
-      // Scale on what's in view: 97th percentile of visible cells saturates.
-      const vals: number[] = [];
-      for (const f of this.frames) for (const [px, l, sh] of f.rows) if (px >= loP && px <= hiP) vals.push(l + sh);
-      if (!vals.length) return;
-      const lo = pctOf(vals, this.lower);
-      const scale = pctOf(vals, this.upper) || 1;
-      let prevX2 = -Infinity;
+      const nRows = Math.max(60, Math.min(900, Math.floor(mediaH / 1.5)));
+      const rowP = (hiP - loP) / nRows;
+      if (!(rowP > 0)) return;
+      const MAX_SPAN = 90 * 60_000;
+      const cols: { x1: number; x2: number; vals: Float32Array }[] = [];
       this.lastSpans = [];
+      let prevX2 = -Infinity;
       for (let i = 0; i < this.frames.length; i++) {
         const f = this.frames[i];
-        const t2 = this.frames[i + 1]?.t ?? Math.min(Date.now(), f.t + 5 * 60_000);
+        const t2 = Math.min(this.frames[i + 1]?.t ?? Math.min(Date.now(), f.t + 5 * 60_000), f.t + MAX_SPAN);
         const xa = tm.x(f.t), xb = tm.x(t2);
         if (xa == null || xb == null) continue;
         let x1 = Math.round(xa * hr);
@@ -725,20 +718,57 @@ export class LiqHeatLayer extends Layer {
         if (x2 - x1 < 1) continue;
         prevX2 = x2;
         this.lastSpans.push({ x1: x1 / hr, x2: x2 / hr, f });
+        const vals = new Float32Array(nRows);
+        const half = f.step / 2;
         for (const [px, l, sh] of f.rows) {
-          if (px < loP - f.step || px > hiP + f.step) continue;
-          if (l + sh <= lo) continue;
-          const v = Math.min(1, (l + sh - lo) / Math.max(scale - lo, 1e-9));
-          if (v < 0.02) continue;
-          const ya = s.priceToCoordinate(px + f.step / 2), yb = s.priceToCoordinate(px - f.step / 2);
-          if (ya == null || yb == null) continue;
-          const y1 = Math.round(Math.min(ya, yb) * vr), y2 = Math.round(Math.max(ya, yb) * vr);
-          ctx.globalAlpha = this.opacity;
-          ctx.fillStyle = liqHeatColor(v);
-          ctx.fillRect(x1, y1, x2 - x1, Math.max(1, y2 - y1));
+          const a = px - half, b = px + half;
+          if (b < loP || a > hiP) continue;
+          const u = l + sh;
+          const r0 = Math.max(0, Math.floor((a - loP) / rowP)), r1 = Math.min(nRows - 1, Math.floor((b - loP) / rowP));
+          if (r0 === r1) { vals[r0] += u; continue; }
+          for (let r = r0; r <= r1; r++) {
+            const rl = loP + r * rowP;
+            const ov = Math.min(b, rl + rowP) - Math.max(a, rl);
+            if (ov > 0) vals[r] += (u * ov) / f.step;
+          }
+        }
+        cols.push({ x1, x2, vals });
+      }
+      if (!cols.length) return;
+      const pool: number[] = [];
+      for (const c of cols) for (let r = 0; r < nRows; r++) if (c.vals[r] > 0) pool.push(c.vals[r]);
+      if (pool.length < 4) return;
+      const lo = pctOf(pool, this.lower), hi = pctOf(pool, this.upper) || 1;
+      const span = Math.max(hi - lo, 1e-9);
+      const iw = Math.min(W, 4096), sx = iw / W;
+      const img = (this.img ??= document.createElement("canvas"));
+      if (img.width !== iw || img.height !== nRows) { img.width = iw; img.height = nRows; }
+      const ictx = img.getContext("2d");
+      if (!ictx) return;
+      const data = ictx.createImageData(iw, nRows);
+      const px = data.data;
+      for (const c of cols) {
+        const cx1 = Math.max(0, Math.floor(c.x1 * sx)), cx2 = Math.min(iw, Math.max(cx1 + 1, Math.ceil(c.x2 * sx)));
+        for (let r = 0; r < nRows; r++) {
+          const u = c.vals[r];
+          if (u <= lo) continue;
+          const v = u >= hi ? 1 : Math.pow((u - lo) / span, 1.6);
+          const [cr, cg, cb] = stopColor(LIQ_STOPS, v);
+          const a = Math.round(255 * Math.min(1, (0.25 + 0.75 * Math.sqrt(v)) * this.opacity));
+          const y = nRows - 1 - r;
+          for (let x = cx1; x < cx2; x++) {
+            const o = (y * iw + x) * 4;
+            px[o] = cr; px[o + 1] = cg; px[o + 2] = cb; px[o + 3] = a;
+          }
         }
       }
-      ctx.globalAlpha = 1;
+      ictx.putImageData(data, 0, 0);
+      const yTop = s.priceToCoordinate(hiP), yBot = s.priceToCoordinate(loP);
+      if (yTop == null || yBot == null) return;
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, 0, 0, iw, nRows, 0, Math.round(yTop * vr), W, Math.round((yBot - yTop) * vr));
+      ctx.restore();
     });
   }
 }

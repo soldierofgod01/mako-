@@ -4,8 +4,8 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { NextResponse } from "next/server";
-import { supabaseSelect } from "@/lib/track/supabase";
-import type { LiqHeatFrame } from "@/lib/liqmap/liqmap";
+import { supabaseRpc } from "@/lib/track/supabase";
+import { coarsenHeat, type LiqHeatFrame } from "@/lib/liqmap/liqmap";
 
 export const dynamic = "force-dynamic";
 
@@ -26,11 +26,17 @@ export async function GET(req: Request) {
   const hit = cache.get(key);
   if (hit && now - hit.at < TTL) return NextResponse.json(hit.body);
   try {
-    const rows = await supabaseSelect<{ t: string; data: Omit<LiqHeatFrame, "t"> }[]>(
-      "liq_map_hist",
-      `select=t,data&coin=eq.${encodeURIComponent(coin)}&t=gte.${new Date(from).toISOString()}&order=t.asc&limit=2100`
-    );
-    const frames: LiqHeatFrame[] = rows.map((r) => ({ t: Date.parse(r.t), ...r.data }));
+    // One frame per `every` minutes, chosen in the database (~400 frames max).
+    const spanMin = (now - from) / 60_000;
+    const every = [5, 10, 15, 30, 60].find((m) => spanMin / m <= 400) ?? 60;
+    const rows = await supabaseRpc<{ t: string; data: Omit<LiqHeatFrame, "t"> }[]>("liq_hist_get", {
+      p_coin: coin, p_from: new Date(from).toISOString(), p_every_min: every,
+    });
+    let frames: LiqHeatFrame[] = rows.map((r) => ({ t: Date.parse(r.t), ...r.data }));
+    // Rows widened on multi-day spans (the chart can't show $13 rows at that zoom anyway).
+    const spanH = (now - from) / 3_600_000;
+    const widen = spanH > 72 ? 8 : spanH > 24 ? 4 : spanH > 8 ? 2 : 1;
+    if (widen > 1) frames = frames.map((f) => coarsenHeat(f, widen));
     const body = { coin, from, frames };
     cache.set(key, { at: now, body });
     if (cache.size > 300) cache.clear();

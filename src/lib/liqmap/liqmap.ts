@@ -123,11 +123,12 @@ export function nearestClusters(levels: LiqRow[], price: number, maxDist = 0.1, 
 }
 
 // ─── History (heatmap over time) ─────────────────────────────────
-// Every 5 min the recorder stores a coarse copy of the map for the biggest
-// coins: 0.2% rows within ±20% of mark. [price, long USD, short USD].
+// Every 5 min the recorder stores the map for every coin with $1M+ tracked:
+// 0.03% rows (≈$13 on BTC at 45k) within ±20% of mark, built straight from the
+// wallets' liquidation prices. [price, long USD, short USD].
 export type HeatRow = [number, number, number];
 export interface LiqHeatFrame { t: number; px: number; step: number; rows: HeatRow[] }
-export const HEAT_BUCKET = 0.002;
+export const HEAT_BUCKET = 0.0003;
 export const HEAT_RANGE = 0.2;
 
 export function heatRows(levels: LiqRow[], mark: number): { step: number; rows: HeatRow[] } {
@@ -142,6 +143,36 @@ export function heatRows(levels: LiqRow[], mark: number): { step: number; rows: 
     m.set(k, r);
   }
   return { step, rows: [...m.values()].filter((r) => r[1] + r[2] >= 1).sort((a, b) => b[0] - a[0]) };
+}
+
+/** Heat rows straight from liquidation points (finer than the 0.1% map levels). */
+export function heatRowsFromPoints(points: LiqPoint[], mark: number): { step: number; rows: HeatRow[] } {
+  const step = Number((mark * HEAT_BUCKET).toPrecision(3));
+  if (!(step > 0)) return { step: 0, rows: [] };
+  const m = new Map<number, HeatRow>();
+  for (const p of points) {
+    if (!(p.px > 0) || !(p.usd > 0) || Math.abs(p.px - mark) / mark > HEAT_RANGE) continue;
+    const k = Math.round(p.px / step);
+    const r = m.get(k) ?? [Number((k * step).toPrecision(7)), 0, 0];
+    if (p.long) r[1] += p.usd; else r[2] += p.usd;
+    m.set(k, r);
+  }
+  const rows = [...m.values()].map((r) => [r[0], Math.round(r[1]), Math.round(r[2])] as HeatRow).filter((r) => r[1] + r[2] >= 1);
+  return { step, rows: rows.sort((a, b) => b[0] - a[0]) };
+}
+
+/** Merge rows `factor` at a time (for long ranges: fewer, wider rows). */
+export function coarsenHeat(f: LiqHeatFrame, factor: number): LiqHeatFrame {
+  if (factor <= 1) return f;
+  const step = f.step * factor;
+  const m = new Map<number, HeatRow>();
+  for (const [px, l, s] of f.rows) {
+    const k = Math.round(px / step);
+    const r = m.get(k) ?? [Number((k * step).toPrecision(7)), 0, 0];
+    r[1] += l; r[2] += s;
+    m.set(k, r);
+  }
+  return { ...f, step, rows: [...m.values()] };
 }
 
 /**

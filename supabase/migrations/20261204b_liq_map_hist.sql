@@ -39,3 +39,16 @@ begin
   return jsonb_build_object('rows', v_n, 'hist', v_h);
 end $$;
 grant execute on function public.liq_ingest(text, jsonb, jsonb) to anon, authenticated;
+
+-- 5 Dec: thinned reads for long ranges.
+create or replace function public.liq_hist_get(p_coin text, p_from timestamptz, p_every_min int default 5)
+returns table (t timestamptz, data jsonb)
+language sql stable security definer set search_path to 'public'
+as $$
+  select h.t, h.data from liq_map_hist h
+  where h.coin = p_coin and h.t >= p_from
+    and (extract(epoch from h.t)::bigint / 60) % greatest(p_every_min, 5) = 0
+  order by h.t
+  limit 2100;
+$$;
+grant execute on function public.liq_hist_get(text, timestamptz, int) to anon, authenticated;
