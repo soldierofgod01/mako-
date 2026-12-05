@@ -107,11 +107,36 @@ function stopColor(stops: [number, number, number, number][], v: number): [numbe
   const f = (x - a) / (b - a || 1);
   return [Math.round(ar + (br - ar) * f), Math.round(ag + (bg - ag) * f), Math.round(ab + (bb - ab) * f)];
 }
-/** Value at a percentile of a list (sorted in place). */
+/**
+ * Colour table: 256 RGBA entries for t = 0..1 (t = position between the cut-offs; the last
+ * entry is "past the upper cut-off"). `curve` and the alpha ramp are baked in, so drawing a
+ * cell is one table read instead of a colour calculation (the hot loop runs ~1M times a frame).
+ */
+function colorLUT(stops: [number, number, number, number][], curve: number, a0: number, a1: number, alphaMul: number): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(256 * 4);
+  for (let i = 0; i < 256; i++) {
+    const v = i === 255 ? 1 : Math.pow(i / 254, curve) * 0.95;
+    const [r, g, b] = stopColor(stops, v);
+    out[i * 4] = r; out[i * 4 + 1] = g; out[i * 4 + 2] = b;
+    out[i * 4 + 3] = Math.round(255 * Math.min(1, (a0 + a1 * Math.sqrt(v)) * alphaMul));
+  }
+  return out;
+}
+
+/**
+ * Value at a percentile of a list. Big lists (a heatmap can hold 1M+ cells) are sampled
+ * evenly down to ~20k first: same percentile within a fraction of a percent, ~50× faster.
+ */
 function pctOf(vals: number[], p: number): number {
   if (!vals.length) return 0;
-  vals.sort((a, b) => a - b);
-  return vals[Math.min(vals.length - 1, Math.max(0, Math.floor(vals.length * p)))];
+  let v = vals;
+  if (vals.length > 20_000) {
+    const stride = vals.length / 20_000;
+    v = new Array(20_000);
+    for (let i = 0; i < 20_000; i++) v[i] = vals[Math.floor(i * stride)];
+  }
+  v.sort((a, b) => a - b);
+  return v[Math.min(v.length - 1, Math.max(0, Math.floor(v.length * p)))];
 }
 
 /** Magnifier (hover grid, OpenMarket-style): 3 time columns × 7 price rows around the cursor. */
@@ -140,6 +165,11 @@ export class HeatmapLayer extends Layer {
   tone: "bookmap" | "two" = "bookmap";
   private view = new View("bottom", (target) => this.drawHeat(target));
   private img: HTMLCanvasElement | null = null;
+  // Buffers reused across draws (a draw used to allocate thousands of small arrays).
+  private bufVals = new Float32Array(0);
+  private bufMask = new Uint8Array(0);
+  private bufPrev = new Float32Array(0);
+  private bufNext = new Float32Array(0);
   /** Columns from the last draw (media px), for the magnifier. */
   private lastCols: { x1: number; x2: number; f: HeatFrame; c: HeatFrame | null }[] = [];
   paneViews() { return this.enabled ? [this.view] : []; }
@@ -240,6 +270,13 @@ export class HeatmapLayer extends Layer {
       // Pass 1: one column per lead frame — fine values, which rows the fine book covers, and its coarse frame.
       type Raw = { x1: number; x2: number; t: number; fineVals: Float32Array; mask: Uint8Array; coarse: HeatFrame | null };
       const raws: Raw[] = [];
+      // At most one column per bitmap pixel; buffers sized for that and reused.
+      const maxCols = Math.min(lead.length, W) + 1;
+      const need = maxCols * nRows;
+      if (this.bufVals.length < need) {
+        this.bufVals = new Float32Array(need); this.bufMask = new Uint8Array(need);
+        this.bufPrev = new Float32Array(need); this.bufNext = new Float32Array(need);
+      }
       const leadIdx: number[] = [];
       for (let i = 0; i < lead.length; i++) {
         const f = lead[i];
@@ -252,8 +289,10 @@ export class HeatmapLayer extends Layer {
         if (x1 < prevX2) x1 = prevX2;
         if (x2 - x1 < 1) continue;
         prevX2 = x2;
-        const fineVals = new Float32Array(nRows);
-        const mask = new Uint8Array(nRows);
+        if (raws.length >= maxCols) break;
+        const off = raws.length * nRows;
+        const fineVals = this.bufVals.subarray(off, off + nRows); fineVals.fill(0);
+        const mask = this.bufMask.subarray(off, off + nRows); mask.fill(0);
         let cf: HeatFrame | null = null;
         if (lead === fine) {
           let fl = Infinity, fh = -Infinity;
@@ -271,18 +310,19 @@ export class HeatmapLayer extends Layer {
       // Walls tend to sit at one price for hours, so this tells us WHERE inside a coarse
       // $100 bin its dollars belong — a thin line instead of a block.
       const MEM_MS = 60 * 60_000;
-      const prevV = raws.map(() => new Float32Array(0)), nextV = raws.map(() => new Float32Array(0));
+      const prevV = raws.map((_, i) => this.bufPrev.subarray(i * nRows, (i + 1) * nRows));
+      const nextV = raws.map((_, i) => this.bufNext.subarray(i * nRows, (i + 1) * nRows));
       if (lead === fine) {
         const v = new Float32Array(nRows), vt = new Float64Array(nRows).fill(-Infinity);
         for (let i = 0; i < raws.length; i++) {
           const R = raws[i];
           for (let r = 0; r < nRows; r++) if (R.mask[r]) { v[r] = R.fineVals[r]; vt[r] = R.t; }
-          if (R.coarse) { const snap = new Float32Array(nRows); for (let r = 0; r < nRows; r++) if (R.t - vt[r] <= MEM_MS) snap[r] = v[r]; prevV[i] = snap; }
+          if (R.coarse) { const snap = prevV[i]; for (let r = 0; r < nRows; r++) snap[r] = R.t - vt[r] <= MEM_MS ? v[r] : 0; }
         }
         v.fill(0); vt.fill(Infinity);
         for (let i = raws.length - 1; i >= 0; i--) {
           const R = raws[i];
-          if (R.coarse) { const snap = new Float32Array(nRows); for (let r = 0; r < nRows; r++) if (vt[r] - R.t <= MEM_MS) snap[r] = v[r]; nextV[i] = snap; }
+          if (R.coarse) { const snap = nextV[i]; for (let r = 0; r < nRows; r++) snap[r] = vt[r] - R.t <= MEM_MS ? v[r] : 0; }
           for (let r = 0; r < nRows; r++) if (R.mask[r]) { v[r] = R.fineVals[r]; vt[r] = R.t; }
         }
       }
@@ -347,22 +387,22 @@ export class HeatmapLayer extends Layer {
       if (!ictx) return;
       const data = ictx.createImageData(iw, nRows);
       const px = data.data;
+      const lutMain = colorLUT(BOOK_STOPS, 1.7, 0.3, 0.7, alphaMul);
+      const lutBid = this.tone === "two" ? colorLUT(BID_STOPS, 1.7, 0.3, 0.7, alphaMul) : lutMain;
+      const lutAsk = this.tone === "two" ? colorLUT(ASK_STOPS, 1.7, 0.3, 0.7, alphaMul) : lutMain;
       for (const c of cols) {
         const cx1 = Math.max(0, Math.floor(c.x1 * sx)), cx2 = Math.min(iw, Math.max(cx1 + 1, Math.ceil(c.x2 * sx)));
         const mid = this.tone === "two" ? this.closeAt(c.t) : 0;
+        const midRow = this.tone === "two" ? (mid - loP) / rowP - 0.5 : -1;
         for (let r = 0; r < nRows; r++) {
           const u = c.vals[r];
           if (u <= lo) continue;
-          // Curve (^1.7): mid-size levels stay dark blue, only the top of the range goes hot — Bookmap's look.
-          const v = u >= hi ? 1 : Math.pow((u - lo) / span, 1.7) * 0.95;
-          const rowMid = loP + (r + 0.5) * rowP;
-          const stops = this.tone === "two" ? (rowMid < mid ? BID_STOPS : ASK_STOPS) : BOOK_STOPS;
-          const [cr, cg, cb] = stopColor(stops, v);
-          const a = Math.round(255 * Math.min(1, (0.3 + 0.7 * Math.sqrt(v)) * alphaMul));
-          const y = nRows - 1 - r;
+          const li = (u >= hi ? 255 : Math.min(254, Math.floor(((u - lo) / span) * 254))) * 4;
+          const lut = this.tone === "two" ? (r < midRow ? lutBid : lutAsk) : lutMain;
+          const o0 = ((nRows - 1 - r) * iw) * 4;
           for (let x = cx1; x < cx2; x++) {
-            const o = (y * iw + x) * 4;
-            px[o] = cr; px[o + 1] = cg; px[o + 2] = cb; px[o + 3] = a;
+            const o = o0 + x * 4;
+            px[o] = lut[li]; px[o + 1] = lut[li + 1]; px[o + 2] = lut[li + 2]; px[o + 3] = lut[li + 3];
           }
         }
       }
@@ -747,18 +787,17 @@ export class LiqHeatLayer extends Layer {
       if (!ictx) return;
       const data = ictx.createImageData(iw, nRows);
       const px = data.data;
+      const lut = colorLUT(LIQ_STOPS, 1.6, 0.25, 0.75, this.opacity);
       for (const c of cols) {
         const cx1 = Math.max(0, Math.floor(c.x1 * sx)), cx2 = Math.min(iw, Math.max(cx1 + 1, Math.ceil(c.x2 * sx)));
         for (let r = 0; r < nRows; r++) {
           const u = c.vals[r];
           if (u <= lo) continue;
-          const v = u >= hi ? 1 : Math.pow((u - lo) / span, 1.6);
-          const [cr, cg, cb] = stopColor(LIQ_STOPS, v);
-          const a = Math.round(255 * Math.min(1, (0.25 + 0.75 * Math.sqrt(v)) * this.opacity));
-          const y = nRows - 1 - r;
+          const li = (u >= hi ? 255 : Math.min(254, Math.floor(((u - lo) / span) * 254))) * 4;
+          const o0 = ((nRows - 1 - r) * iw) * 4;
           for (let x = cx1; x < cx2; x++) {
-            const o = (y * iw + x) * 4;
-            px[o] = cr; px[o + 1] = cg; px[o + 2] = cb; px[o + 3] = a;
+            const o = o0 + x * 4;
+            px[o] = lut[li]; px[o + 1] = lut[li + 1]; px[o + 2] = lut[li + 2]; px[o + 3] = lut[li + 3];
           }
         }
       }
