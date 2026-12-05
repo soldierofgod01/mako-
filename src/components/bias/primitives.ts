@@ -249,7 +249,7 @@ export class HeatmapLayer extends Layer {
       const coarse = this.frames.filter((f) => f.coarse);
       const lead = fine.length >= 2 ? fine : coarse;
       const MAX_SPAN = 5 * 60_000;
-      type Col = { x1: number; x2: number; vals: Float32Array; t: number };
+      type Col = { x1: number; x2: number; vals: Float32Array; t: number; tick: number };
       const cols: Col[] = [];
       let ci = 0;
       let prevX2 = -Infinity;
@@ -361,7 +361,7 @@ export class HeatmapLayer extends Layer {
             }
           }
         }
-        cols.push({ x1: R.x1, x2: R.x2, vals, t: R.t });
+        cols.push({ x1: R.x1, x2: R.x2, vals, t: R.t, tick: lead[leadIdx[i]].tick });
       }
       this.lastCols = raws.map((R, i) => ({ x1: R.x1 / hr, x2: R.x2 / hr, f: lead[leadIdx[i]], c: R.coarse }));
       if (!cols.length) return;
@@ -394,9 +394,17 @@ export class HeatmapLayer extends Layer {
         const cx1 = Math.max(0, Math.floor(c.x1 * sx)), cx2 = Math.min(iw, Math.max(cx1 + 1, Math.ceil(c.x2 * sx)));
         const mid = this.tone === "two" ? this.closeAt(c.t) : 0;
         const midRow = this.tone === "two" ? (mid - loP) / rowP - 0.5 : -1;
+        // Zoomed in far enough that a price level spans 3+ rows: leave its top row dark,
+        // so neighbouring levels read as separate lines (Bookmap's look), not one block.
+        const gapTick = c.tick > 0 && c.tick / rowP >= 3 ? c.tick : 0;
         for (let r = 0; r < nRows; r++) {
           const u = c.vals[r];
           if (u <= lo) continue;
+          if (gapTick) {
+            const centre = loP + (r + 0.5) * rowP;
+            const d = (((centre + gapTick / 2) % gapTick) + gapTick) % gapTick; // distance below the level's top edge
+            if (gapTick - d < rowP) continue;
+          }
           const li = (u >= hi ? 255 : Math.min(254, Math.floor(((u - lo) / span) * 254))) * 4;
           const lut = this.tone === "two" ? (r < midRow ? lutBid : lutAsk) : lutMain;
           const o0 = ((nRows - 1 - r) * iw) * 4;
