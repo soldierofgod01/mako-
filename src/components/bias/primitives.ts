@@ -248,7 +248,15 @@ export class HeatmapLayer extends Layer {
       const fine = this.frames.filter((f) => !f.coarse);
       const coarse = this.frames.filter((f) => f.coarse);
       const lead = fine.length >= 2 ? fine : coarse;
-      const MAX_SPAN = 5 * 60_000;
+      // History mixes 15-min rollups (older than 6h), 1-min frames and 1s live frames, so a
+      // frame's reach is set by its own spacing: up to 2.5× the gap since the frame before it.
+      // (A fixed 5-min cap drew 15-min frames a third wide → dotted columns.) Real recording
+      // gaps still stay dark. Coarse frames pair with fine ones within 20 min.
+      const reach = (list: HeatFrame[], i: number) => {
+        const prev = i > 0 ? list[i].t - list[i - 1].t : (list[i + 1]?.t ?? list[i].t + 60_000) - list[i].t;
+        return Math.max(90_000, 2.5 * Math.min(prev, 15 * 60_000));
+      };
+      const MAX_SPAN = 20 * 60_000;
       type Col = { x1: number; x2: number; vals: Float32Array; t: number; tick: number };
       const cols: Col[] = [];
       let ci = 0;
@@ -280,7 +288,7 @@ export class HeatmapLayer extends Layer {
       const leadIdx: number[] = [];
       for (let i = 0; i < lead.length; i++) {
         const f = lead[i];
-        const t2 = Math.min(lead[i + 1]?.t ?? Math.min(Date.now(), f.t + 60_000), f.t + MAX_SPAN);
+        const t2 = Math.min(lead[i + 1]?.t ?? Math.min(Date.now(), f.t + 60_000), f.t + reach(lead, i));
         const xa = tm.x(f.t), xb = tm.x(t2);
         if (xa == null || xb == null) continue;
         let x1 = Math.round(xa * hr);
