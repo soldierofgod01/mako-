@@ -30,7 +30,11 @@ interface AppStore {
 
 export const useAppStore = create<AppStore>((set) => ({
   activeModule: "screener",
-  setActiveModule: (m) => set({ activeModule: m }),
+  setActiveModule: (m) => {
+    // Remembered for "Start page: where I left off" (the hidden track page isn't).
+    if (m !== "track") { try { localStorage.setItem("mako:nav:module", m); } catch { /* ignore */ } }
+    set({ activeModule: m });
+  },
   radarView: "leaderboard",
   setRadarView: (v) => set({ radarView: v }),
   filters: { tier: "all", category: "all", minTradeSize: 0, side: "all" },

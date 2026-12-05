@@ -1,0 +1,171 @@
+// ════════════════════════════════════════════════════════════════
+// The user's own Mako: profile, trading defaults, chart look, accent.
+// One JSON blob under "mako:prefs:v1" (so it rides the account sync like
+// every other "mako:" key). Read after sync has hydrated — call loadPrefs().
+// ════════════════════════════════════════════════════════════════
+import { create } from "zustand";
+import type { ChartInterval } from "@/lib/hooks/use-orderflow";
+
+export const PREFS_KEY = "mako:prefs:v1";
+
+// ─── Accent ──────────────────────────────────────────────────────
+// Tints selected states (active tabs, pills, nav item). Silver is the
+// original look, so nothing changes unless the user picks another.
+export type AccentId = "silver" | "mint" | "ice" | "violet" | "rose" | "sand";
+export const ACCENTS: { id: AccentId; label: string; hex: string }[] = [
+  { id: "silver", label: "Silver", hex: "#EDEDEF" },
+  { id: "mint", label: "Mint", hex: "#5EEAB0" },
+  { id: "ice", label: "Ice", hex: "#9CCBFF" },
+  { id: "violet", label: "Violet", hex: "#B9A7FF" },
+  { id: "rose", label: "Rose", hex: "#FFA3BF" },
+  { id: "sand", label: "Sand", hex: "#E8D3AE" },
+];
+export const accentHex = (id: AccentId) => (ACCENTS.find((a) => a.id === id) ?? ACCENTS[0]).hex;
+
+// ─── Profile marks (avatar) ──────────────────────────────────────
+export type MarkId = "initial" | "star" | "bolt" | "wave" | "flame" | "diamond" | "crown" | "planet" | "target" | "mountain" | "anchor" | "fish" | "moon";
+export const MARKS: { id: MarkId; label: string }[] = [
+  { id: "initial", label: "Initial" },
+  { id: "star", label: "Star" },
+  { id: "bolt", label: "Bolt" },
+  { id: "wave", label: "Wave" },
+  { id: "flame", label: "Flame" },
+  { id: "diamond", label: "Diamond" },
+  { id: "crown", label: "Crown" },
+  { id: "planet", label: "Planet" },
+  { id: "target", label: "Target" },
+  { id: "mountain", label: "Peak" },
+  { id: "anchor", label: "Anchor" },
+  { id: "fish", label: "Shark" },
+  { id: "moon", label: "Moon" },
+];
+
+// ─── Chart look ──────────────────────────────────────────────────
+export interface ChartLook {
+  theme: ChartThemeId | "custom";
+  up: string;
+  down: string;
+  /** "card" = the panel shows through (Mako default); otherwise a solid colour. */
+  bg: "card" | string;
+  grid: "horz" | "both" | "none";
+  crosshair: "dashed" | "dotted" | "solid";
+  magnet: boolean;
+  priceLine: boolean;
+  textSize: 11 | 12 | 13 | 14;
+  /** "local" = the browser's zone. */
+  tz: string;
+}
+export type ChartThemeId = "mako" | "classic" | "mono" | "contrast" | "colourblind";
+export const CHART_THEMES: { id: ChartThemeId; label: string; sub: string; look: Omit<ChartLook, "theme" | "tz" | "textSize" | "magnet"> }[] = [
+  { id: "mako", label: "Mako", sub: "Emerald and red on the panel", look: { up: "#1FB880", down: "#EF4444", bg: "card", grid: "horz", crosshair: "dashed", priceLine: true } },
+  { id: "classic", label: "Classic", sub: "Teal and red, full grid", look: { up: "#089981", down: "#F23645", bg: "#0E0F13", grid: "both", crosshair: "dashed", priceLine: true } },
+  { id: "mono", label: "Mono", sub: "White up, grey down, no colour", look: { up: "#EDEDEF", down: "#5C5C66", bg: "card", grid: "none", crosshair: "dotted", priceLine: true } },
+  { id: "contrast", label: "High contrast", sub: "Bright candles on pure black", look: { up: "#00E676", down: "#FF3D57", bg: "#000000", grid: "horz", crosshair: "solid", priceLine: true } },
+  { id: "colourblind", label: "Colour-blind", sub: "Blue up, orange down", look: { up: "#3B82F6", down: "#F59E0B", bg: "card", grid: "horz", crosshair: "dashed", priceLine: true } },
+];
+export const DEFAULT_LOOK: ChartLook = { theme: "mako", ...CHART_THEMES[0].look, magnet: false, textSize: 12, tz: "local" };
+export const TIMEZONES: { v: string; label: string }[] = [
+  { v: "local", label: "My computer" },
+  { v: "UTC", label: "UTC" },
+  { v: "America/New_York", label: "New York" },
+  { v: "America/Chicago", label: "Chicago" },
+  { v: "America/Los_Angeles", label: "Los Angeles" },
+  { v: "Europe/London", label: "London" },
+  { v: "Europe/Berlin", label: "Berlin" },
+  { v: "Asia/Dubai", label: "Dubai" },
+  { v: "Asia/Kolkata", label: "India" },
+  { v: "Asia/Singapore", label: "Singapore" },
+  { v: "Asia/Hong_Kong", label: "Hong Kong" },
+  { v: "Asia/Tokyo", label: "Tokyo" },
+  { v: "Australia/Sydney", label: "Sydney" },
+];
+
+// ─── The whole thing ─────────────────────────────────────────────
+export type StartPage = "last" | "screener" | "terminal" | "analytics";
+export interface Prefs {
+  profile: { name: string; handle: string; mark: MarkId; tint: AccentId };
+  trading: {
+    /** null = reopen the last coin. */
+    coin: string | null;
+    /** null = reopen the last timeframe. */
+    tf: ChartInterval | null;
+    start: StartPage;
+    /** Timeframes shown as buttons in the chart toolbar. */
+    pinned: ChartInterval[];
+  };
+  look: ChartLook;
+  accent: AccentId;
+  /** Set once the user has saved their profile at least once. */
+  setupAt: number | null;
+}
+export const DEFAULT_PINNED: ChartInterval[] = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"];
+export const DEFAULT_PREFS: Prefs = {
+  profile: { name: "", handle: "", mark: "initial", tint: "silver" },
+  trading: { coin: null, tf: null, start: "last", pinned: DEFAULT_PINNED },
+  look: DEFAULT_LOOK,
+  accent: "silver",
+  setupAt: null,
+};
+
+const HEX = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
+/** Parse defensively: a bad or old blob never breaks the app, unknown values fall back. */
+export function parsePrefs(raw: string | null): Prefs {
+  if (!raw) return DEFAULT_PREFS;
+  try {
+    const p = JSON.parse(raw) as Partial<Prefs>;
+    const look = { ...DEFAULT_LOOK, ...(p.look ?? {}) } as ChartLook;
+    if (!HEX.test(look.up)) look.up = DEFAULT_LOOK.up;
+    if (!HEX.test(look.down)) look.down = DEFAULT_LOOK.down;
+    if (look.bg !== "card" && !HEX.test(look.bg)) look.bg = "card";
+    if (![11, 12, 13, 14].includes(look.textSize)) look.textSize = 12;
+    const trading = { ...DEFAULT_PREFS.trading, ...(p.trading ?? {}) };
+    if (!Array.isArray(trading.pinned) || !trading.pinned.length) trading.pinned = DEFAULT_PINNED;
+    return {
+      profile: { ...DEFAULT_PREFS.profile, ...(p.profile ?? {}) },
+      trading,
+      look,
+      accent: ACCENTS.some((a) => a.id === p.accent) ? (p.accent as AccentId) : "silver",
+      setupAt: typeof p.setupAt === "number" ? p.setupAt : null,
+    };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+interface PrefsStore extends Prefs {
+  loaded: boolean;
+  load: () => void;
+  update: (f: (p: Prefs) => Prefs) => void;
+  settingsOpen: false | SettingsTab;
+  openSettings: (tab?: SettingsTab) => void;
+  closeSettings: () => void;
+}
+export type SettingsTab = "profile" | "trading" | "chart" | "appearance";
+
+const pick = (s: PrefsStore): Prefs => ({ profile: s.profile, trading: s.trading, look: s.look, accent: s.accent, setupAt: s.setupAt });
+
+export const usePrefs = create<PrefsStore>((set, get) => ({
+  ...DEFAULT_PREFS,
+  loaded: false,
+  load: () => {
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(PREFS_KEY); } catch { /* ignore */ }
+    set({ ...parsePrefs(raw), loaded: true });
+  },
+  update: (f) => {
+    const next = f(pick(get()));
+    set(next);
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  },
+  settingsOpen: false,
+  openSettings: (tab = "profile") => set({ settingsOpen: tab }),
+  closeSettings: () => set({ settingsOpen: false }),
+}));
+
+/** Name to show: the profile name, else the email's local part. */
+export function displayName(p: Prefs["profile"], email?: string | null) {
+  return p.name.trim() || (email ? email.split("@")[0] : "Trader");
+}
+export function cleanHandle(h: string) {
+  return h.replace(/^@+/, "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 20);
+}

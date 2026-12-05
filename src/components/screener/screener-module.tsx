@@ -276,7 +276,7 @@ export function ScreenerModule() {
               <button
                 key={u}
                 onClick={() => setFundSaved(u)}
-                className={cn("h-full px-3 rounded-md text-[13px] font-medium", fund === u ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary")}
+                className={cn("h-full px-3 rounded-md text-[13px] font-medium", fund === u ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary")}
               >
                 {u === "apr" ? "APR" : u}
               </button>
@@ -289,7 +289,7 @@ export function ScreenerModule() {
                 <button
                   key={l}
                   onClick={() => setLayoutSaved(l)}
-                  className={cn("h-full px-3 rounded-md text-[13px] font-medium inline-flex items-center gap-1.5", layout === l ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary")}
+                  className={cn("h-full px-3 rounded-md text-[13px] font-medium inline-flex items-center gap-1.5", layout === l ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary")}
                 >
                   <Icon size={15} />
                   {label}
@@ -437,7 +437,7 @@ function PresetPill({ active, onClick, hint, children }: { active: boolean; onCl
       title={hint}
       className={cn(
         "h-9 px-4 rounded-full text-[13.5px] font-medium whitespace-nowrap inline-flex items-center gap-1.5 border transition-colors shrink-0",
-        active ? "bg-elevated-2 border-border-strong text-txt-primary" : "border-transparent text-txt-muted hover:text-txt-primary hover:bg-panel"
+        active ? "bg-elevated-2 border-border-strong text-sel" : "border-transparent text-txt-muted hover:text-txt-primary hover:bg-panel"
       )}
     >
       {children}

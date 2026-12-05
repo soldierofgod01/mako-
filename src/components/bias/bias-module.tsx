@@ -22,8 +22,14 @@ import { fmtUsd, HORIZONS, WARMUP_MINUTES, type BiasResult, type Signal } from "
 const warmupFor = (b: BiasResult | null | undefined) => HORIZONS.find((h) => h.id === b?.horizon)?.warmupMin ?? WARMUP_MINUTES;
 import { fmtPrice } from "@/lib/bias/format";
 import { cn } from "@/lib/utils";
+import { usePrefs } from "@/lib/prefs/prefs";
+import { GearSix } from "@phosphor-icons/react";
 
 export { fmtPrice };
+
+// The coin / timeframe from Settings → Trading apply when Mako opens, not on
+// every return to the Terminal (switching pages keeps what you were on).
+let startupApplied = false;
 
 // ════════════════════════════════════════════════════════════════
 // Terminal — pick a coin, read its range regime and order flow.
@@ -53,6 +59,8 @@ export function BiasModule() {
   useEffect(() => {
     try {
       if (new URLSearchParams(window.location.search).get("chart")) return;
+      const fixed = !startupApplied ? usePrefs.getState().trading.coin : null;
+      if (fixed) { if (fixed !== biasCoin) setBiasCoin(fixed); return; }
       const saved = localStorage.getItem("mako:bias:coin");
       if (saved && saved !== biasCoin) setBiasCoin(saved);
     } catch { /* ignore */ }
@@ -82,8 +90,11 @@ export function BiasModule() {
       if (sm === "log" || sm === "pct") setScaleModeState(sm);
       const v = localStorage.getItem("mako:chart:interval") as ChartInterval | null;
       const shared = new URLSearchParams(window.location.search).get("tf") as ChartInterval | null;
+      const fixedTf = !startupApplied ? usePrefs.getState().trading.tf : null;
       if (shared && shared in CHART_INTERVALS) setIntervalState(shared);
+      else if (fixedTf && fixedTf in CHART_INTERVALS) setIntervalState(fixedTf);
       else if (v && v in CHART_INTERVALS) setIntervalState(v);
+      startupApplied = true;
       const ind = localStorage.getItem("mako:chart:indicators:v2");
       if (ind) {
         const saved = { ...DEFAULT_INDICATORS, ...JSON.parse(ind) } as Indicators;
@@ -232,7 +243,7 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
           title={bookOpen ? "Hide order book" : "Show order book"}
           className={cn(
             "hidden lg:flex h-8 px-3 rounded-full text-[12.5px] font-medium whitespace-nowrap items-center gap-1.5 transition-colors",
-            bookOpen ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
+            bookOpen ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
           )}
         >
           <ListDashes size={15} />
@@ -243,7 +254,7 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
           title={panelOpen ? "Hide bias panel" : "Show bias panel"}
           className={cn(
             "h-8 px-3 rounded-full text-[12.5px] font-medium whitespace-nowrap flex items-center gap-1.5 transition-colors",
-            panelOpen ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
+            panelOpen ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
           )}
         >
           <SidebarSimple size={15} mirrored />
@@ -288,7 +299,6 @@ function Stat({ label, value, tone, wide }: { label: string; value: string; tone
 }
 
 /** Timeframes shown as pills; the rest live in the ▾ menu (TradingView-style favourites). */
-const PINNED_INTERVALS: ChartInterval[] = ["1m", "5m", "15m", "30m", "1h", "4h", "1d", "1w"];
 const INTERVAL_GROUPS: { label: string; items: ChartInterval[] }[] = [
   { label: "Minutes", items: ["1m", "3m", "5m", "15m", "30m"] },
   { label: "Hours", items: ["1h", "2h", "4h", "8h", "12h"] },
@@ -307,17 +317,21 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
   scaleMode: ScaleMode; onScaleMode: (m: ScaleMode) => void;
   onView: (k: ViewCmd["kind"]) => void;
 }) {
-  const shown = PINNED_INTERVALS.includes(interval) ? PINNED_INTERVALS : [...PINNED_INTERVALS, interval];
+  const pinned = usePrefs((s) => s.trading.pinned);
+  const openSettings = usePrefs((s) => s.openSettings);
+  const shown = pinned.includes(interval) ? pinned : [...pinned, interval];
   return (
-    <div className="h-10 shrink-0 flex items-center gap-2 px-2 border-b border-border">
+    // @container: on narrow chart columns the Indicators label and timeframe padding shrink so the
+    // camera and settings buttons on the right stay visible.
+    <div className="@container h-10 shrink-0 flex items-center gap-2 px-2 border-b border-border">
       <div className="flex items-center gap-0.5">
         {shown.map((i) => (
           <button
             key={i}
             onClick={() => onInterval(i)}
             className={cn(
-              "h-8 px-2.5 rounded-full text-[12.5px] font-medium ds-num whitespace-nowrap transition-colors",
-              interval === i ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary"
+              "h-8 px-2 @[860px]:px-2.5 rounded-full text-[12.5px] font-medium ds-num whitespace-nowrap transition-colors",
+              interval === i ? "bg-elevated-2 text-sel" : "text-txt-secondary hover:text-txt-primary"
             )}
           >
             {INTERVAL_LABEL[i]}
@@ -341,7 +355,7 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
                       <button
                         key={i}
                         onClick={() => { onInterval(i); close(); }}
-                        className={cn("h-7 rounded-md text-[12px] ds-num font-medium transition-colors", interval === i ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:bg-white/[0.05] hover:text-txt-primary")}
+                        className={cn("h-7 rounded-md text-[12px] ds-num font-medium transition-colors", interval === i ? "bg-elevated-2 text-sel" : "text-txt-secondary hover:bg-white/[0.05] hover:text-txt-primary")}
                       >
                         {INTERVAL_LABEL[i]}
                       </button>
@@ -395,6 +409,13 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
         </button>
         <span className="w-px h-5 bg-border mx-1" />
         <ShareButton snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide} coin={coin} interval={interval} label={INTERVAL_LABEL[interval] ?? interval} />
+        <button
+          onClick={() => openSettings("chart")}
+          title="Chart look: colours, grid, timezone"
+          className="h-8 w-8 rounded-lg flex items-center justify-center text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05] transition-colors"
+        >
+          <GearSix size={18} />
+        </button>
       </div>
     </div>
   );
@@ -585,10 +606,11 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
     <div ref={ref} className="relative">
       <button
         onClick={() => { setQ(""); setOpen((v) => !v); }}
+        title="Indicators"
         className={cn("h-8 px-2.5 rounded-lg text-[12.5px] font-medium flex items-center gap-2 transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
       >
         <ChartBar size={18} />
-        Indicators
+        <span className="hidden @[860px]:inline">Indicators</span>
         {active > 0 && <span className="ds-num text-[11px] text-txt-muted">{active}</span>}
       </button>
       {open && (
@@ -620,7 +642,7 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
                   onClick={() => setCat(g.key)}
                   className={cn(
                     "h-7 px-2 rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors",
-                    cat === g.key ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary hover:bg-white/[0.05]"
+                    cat === g.key ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary hover:bg-white/[0.05]"
                   )}
                 >
                   {g.short}

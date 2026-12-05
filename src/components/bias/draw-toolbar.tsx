@@ -217,7 +217,7 @@ function Btn({ on, title, onClick, children }: { on: boolean; title: string; onC
     <button
       onClick={onClick}
       title={title}
-      className={cn("h-9 w-9 shrink-0 rounded-lg flex items-center justify-center transition-colors", on ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
+      className={cn("h-9 w-9 shrink-0 rounded-lg flex items-center justify-center transition-colors", on ? "bg-elevated-2 text-sel" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
     >
       {children}
     </button>

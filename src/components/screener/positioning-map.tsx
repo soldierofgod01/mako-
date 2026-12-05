@@ -315,7 +315,7 @@ export function PositioningMap({
         <div className="h-12 shrink-0 flex items-center gap-2 px-4 border-b border-border overflow-x-auto whitespace-nowrap">
           <div className="flex items-center h-8 shrink-0 rounded-lg border border-border-strong p-0.5" title="Price-change window">
             {(["1h", "4h", "24h"] as Win[]).map((v) => (
-              <button key={v} onClick={() => pickWin(v)} className={cn("h-full px-2.5 rounded-md text-[12.5px] font-medium", win === v ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary")}>{v}</button>
+              <button key={v} onClick={() => pickWin(v)} className={cn("h-full px-2.5 rounded-md text-[12.5px] font-medium", win === v ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary")}>{v}</button>
             ))}
           </div>
           <span className="w-px h-5 bg-border mx-1.5 shrink-0" />
@@ -346,7 +346,7 @@ export function PositioningMap({
           <button
             onClick={toggleAll}
             title="Coins with no tracked wallets read on funding alone"
-            className={cn("xl:ml-auto h-8 px-3 rounded-full border text-[12.5px] font-medium shrink-0", showAll ? "bg-elevated-2 border-border-strong text-txt-primary" : "border-border text-txt-muted hover:text-txt-primary")}
+            className={cn("xl:ml-auto h-8 px-3 rounded-full border text-[12.5px] font-medium shrink-0", showAll ? "bg-elevated-2 border-border-strong text-sel" : "border-border text-txt-muted hover:text-txt-primary")}
           >
             Funding-only {showAll ? "shown" : `hidden${hiddenNoWallets ? ` · ${hiddenNoWallets}` : ""}`}
           </button>

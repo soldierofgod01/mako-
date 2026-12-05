@@ -73,7 +73,7 @@ export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin:
               onClick={() => pickUnit(u)}
               className={cn(
                 "h-5 px-1.5 xl:px-2 max-w-[76px] truncate rounded-full text-[10.5px] font-medium transition-colors",
-                unit === u ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-secondary"
+                unit === u ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-secondary"
               )}
             >
               {u === "coin" ? coin : "USD"}
@@ -92,7 +92,7 @@ function TabBtn({ active, onClick, children }: { active: boolean; onClick: () =>
       onClick={onClick}
       className={cn(
         "h-7 px-2 xl:px-2.5 rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors",
-        active ? "bg-elevated-2 text-txt-primary" : "text-txt-muted hover:text-txt-primary"
+        active ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary"
       )}
     >
       {children}

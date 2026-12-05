@@ -34,8 +34,8 @@ function RailItem({ label, icon: Icon, active, onClick, title }: { label: string
       )}
     >
       {/* Phosphor, regular weight (Sid's pick); the tile marks the active module. */}
-      <Icon size={20} weight="regular" className={cn(active ? "text-txt-primary" : "text-txt-muted group-hover:text-txt-primary")} />
-      <span className={cn("text-[10.5px] font-medium leading-none tracking-[-0.01em]", active ? "text-txt-primary" : "text-txt-muted group-hover:text-txt-secondary")}>
+      <Icon size={20} weight="regular" className={cn(active ? "text-sel" : "text-txt-muted group-hover:text-txt-primary")} />
+      <span className={cn("text-[10.5px] font-medium leading-none tracking-[-0.01em]", active ? "text-sel" : "text-txt-muted group-hover:text-txt-secondary")}>
         {label}
       </span>
     </button>

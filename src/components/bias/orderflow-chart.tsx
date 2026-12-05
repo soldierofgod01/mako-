@@ -47,6 +47,7 @@ import { DrawingController, type DrawUiState } from "./drawings";
 import { DrawTextEditor, DrawToolbar } from "./draw-toolbar";
 import { DrawSelectionBar } from "./draw-settings";
 import type { SnapApi } from "./chart-snapshot";
+import { usePrefs, type ChartLook } from "@/lib/prefs/prefs";
 
 // ════════════════════════════════════════════════════════════════
 // Mako chart — TradingView-standard presentation.
@@ -81,13 +82,28 @@ const LINE_COLOR = "#EDEDEF";
 const CLEAR = "rgba(0,0,0,0)";
 /** Candle series styling per chart type. Line / area / bars draw on their own series,
  *  so the candle series stays as an invisible anchor (legend, layers, markers, price lines). */
-function candleStyle(type: ChartType, footprint: boolean) {
-  if (footprint) return { upColor: "rgba(31,184,128,0.10)", downColor: "rgba(239,68,68,0.10)", borderUpColor: "rgba(31,184,128,0.35)", borderDownColor: "rgba(239,68,68,0.35)", wickUpColor: UP, wickDownColor: DOWN, lastValueVisible: true, priceLineVisible: true };
+function candleStyle(type: ChartType, footprint: boolean, look: Pick<ChartLook, "up" | "down" | "priceLine">) {
+  const U = look.up, D = look.down, pl = look.priceLine;
+  if (footprint) return { upColor: `${U}1A`, downColor: `${D}1A`, borderUpColor: `${U}59`, borderDownColor: `${D}59`, wickUpColor: U, wickDownColor: D, lastValueVisible: true, priceLineVisible: pl };
   if (type === "bars" || type === "line" || type === "area")
     return { upColor: CLEAR, downColor: CLEAR, borderUpColor: CLEAR, borderDownColor: CLEAR, wickUpColor: CLEAR, wickDownColor: CLEAR, lastValueVisible: false, priceLineVisible: false };
-  if (type === "hollow") return { upColor: CLEAR, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, lastValueVisible: true, priceLineVisible: true };
-  return { upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, lastValueVisible: true, priceLineVisible: true };
+  if (type === "hollow") return { upColor: CLEAR, downColor: D, borderUpColor: U, borderDownColor: D, wickUpColor: U, wickDownColor: D, lastValueVisible: true, priceLineVisible: pl };
+  return { upColor: U, downColor: D, borderUpColor: U, borderDownColor: D, wickUpColor: U, wickDownColor: D, lastValueVisible: true, priceLineVisible: pl };
 }
+
+/** Chart-wide options that follow Settings → Chart. */
+const CROSS_STYLE = { dashed: LineStyle.Dashed, dotted: LineStyle.SparseDotted, solid: LineStyle.Solid } as const;
+function lookOptions(look: ChartLook) {
+  const cross = { color: "rgba(237,237,239,0.35)", width: 1 as const, style: CROSS_STYLE[look.crosshair], labelBackgroundColor: "#26262B" };
+  return {
+    layout: { background: { type: ColorType.Solid, color: look.bg === "card" ? "transparent" : look.bg }, fontSize: look.textSize },
+    // Full grid is a touch stronger than the default rows-only grid so the choice is visible.
+    grid: { vertLines: { visible: look.grid === "both", color: "rgba(255,255,255,0.05)" }, horzLines: { visible: look.grid !== "none", color: look.grid === "both" ? "rgba(255,255,255,0.05)" : "rgba(255,255,255,0.035)" } },
+    crosshair: { mode: look.magnet ? CrosshairMode.MagnetOHLC : CrosshairMode.Normal, vertLine: cross, horzLine: cross },
+  };
+}
+type Fmt = (...a: never[]) => string;
+const tzOpt = (tz: string): { timeZone?: string } => (tz && tz !== "local" ? { timeZone: tz } : {});
 
 export type IndicatorId = "volume" | "vwap" | "vpvr" | "profile" | "heatmap" | "footprint" | "bubbles" | "liqs" | "liqheat" | "delta" | "cvd" | "dvol" | "rv" | "gex" | "oi" | "regimes" | "funding" | "absorption" | "barstats";
 export type IndicatorState = "off" | "on" | "hidden";
@@ -226,6 +242,10 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       if (out[id] === "on" && (unsupportedReason(id, interval, coin, settings) || !visibleOn(settings.showOn, id, ivMs))) out[id] = "hidden";
     return out;
   }, [rawIndicators, interval, coin, settings]);
+  const look = usePrefs((s) => s.look);
+  const lookRef = useRef(look);
+  lookRef.current = look;
+  const baseFmtRef = useRef<{ tick?: Fmt; time?: Fmt }>({});
   const wrapRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -325,7 +345,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const c = createChart(wrapRef.current, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: "transparent" }, // canvas shows through (depth pass)
+        background: { type: ColorType.Solid, color: "transparent" }, // canvas shows through (depth pass); Settings → Chart can set a solid colour
         textColor: AXIS_TEXT,
         fontFamily: FONT,
         fontSize: 12,
@@ -353,22 +373,28 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         // TradingView-style ticks: year / month / day at those boundaries, clock time otherwise.
         tickMarkFormatter: (t: number, type: TickMarkType) => {
           const d = new Date(t * 1000);
-          if (type === TickMarkType.Year) return String(d.getFullYear());
-          if (type === TickMarkType.Month) return d.toLocaleDateString([], { month: "short" });
-          if (type === TickMarkType.DayOfMonth) return String(d.getDate());
-          return d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" });
+          const z = tzOpt(lookRef.current.tz);
+          if (type === TickMarkType.Year) return d.toLocaleDateString([], { year: "numeric", ...z });
+          if (type === TickMarkType.Month) return d.toLocaleDateString([], { month: "short", ...z });
+          if (type === TickMarkType.DayOfMonth) return d.toLocaleDateString([], { day: "numeric", ...z });
+          return d.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", ...z });
         },
       },
       localization: {
         // Crosshair label: date only on daily-and-up charts.
         timeFormatter: (t: number) =>
           new Date(t * 1000).toLocaleString([], CHART_INTERVALS[intervalRef.current] >= 86_400_000
-            ? { weekday: "short", day: "numeric", month: "short", year: "2-digit" }
-            : { hour12: false, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+            ? { weekday: "short", day: "numeric", month: "short", year: "2-digit", ...tzOpt(lookRef.current.tz) }
+            : { hour12: false, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", ...tzOpt(lookRef.current.tz) }),
       },
     });
+    c.applyOptions(lookOptions(lookRef.current));
+    baseFmtRef.current = {
+      tick: (c.options().timeScale as { tickMarkFormatter?: Fmt }).tickMarkFormatter,
+      time: (c.options().localization as { timeFormatter?: Fmt }).timeFormatter,
+    };
     candleRef.current = c.addSeries(CandlestickSeries, {
-      ...candleStyle(typeRef.current, false),
+      ...candleStyle(typeRef.current, false, lookRef.current),
       // Line / area charts scale to their own series (closes), not the hidden wicks.
       autoscaleInfoProvider: (orig: () => AutoscaleInfo | null) => (typeRef.current === "line" || typeRef.current === "area" ? null : orig()),
     });
@@ -1044,8 +1070,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const c = chartRef.current;
     if (!c) return;
     if (altRef.current) { try { c.removeSeries(altRef.current); } catch { /* ignore */ } altRef.current = null; }
-    const common = { priceLineVisible: true, lastValueVisible: true };
-    if (chartType === "bars") altRef.current = c.addSeries(BarSeries, { ...common, upColor: UP, downColor: DOWN, thinBars: false }, 0);
+    const common = { priceLineVisible: lookRef.current.priceLine, lastValueVisible: true };
+    if (chartType === "bars") altRef.current = c.addSeries(BarSeries, { ...common, upColor: lookRef.current.up, downColor: lookRef.current.down, thinBars: false }, 0);
     else if (chartType === "line") altRef.current = c.addSeries(LineSeries, { ...common, color: LINE_COLOR, lineWidth: 2, crosshairMarkerVisible: true, crosshairMarkerRadius: 3 }, 0);
     else if (chartType === "area") altRef.current = c.addSeries(AreaSeries, { ...common, lineColor: LINE_COLOR, topColor: "rgba(237,237,239,0.16)", bottomColor: "rgba(237,237,239,0)", lineWidth: 2, crosshairMarkerVisible: true, crosshairMarkerRadius: 3 }, 0);
     if (altRef.current && precRef.current >= 0) {
@@ -1055,6 +1081,23 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     dataKeyRef.current = ""; // force a full redraw in the new style
     try { c.priceScale("right", 0).applyOptions({ autoScale: true }); } catch { /* ignore */ }
   }, [chartType]);
+
+  // ── Chart look (Settings → Chart): colours, canvas, crosshair, text, timezone ──
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    c.applyOptions(lookOptions(look));
+    // Formatters read lookRef; re-set them so the axis redraws in the new timezone.
+    const { tick, time } = baseFmtRef.current;
+    if (tick && time) c.applyOptions({ timeScale: { tickMarkFormatter: ((...a: never[]) => tick(...a)) as never }, localization: { timeFormatter: ((...a: never[]) => time(...a)) as never } });
+    candleRef.current?.applyOptions(candleStyle(chartType, indicators.footprint === "on", look));
+    const alt = altRef.current;
+    if (alt) {
+      alt.applyOptions({ priceLineVisible: look.priceLine });
+      if (chartType === "bars") (alt as ISeriesApi<"Bar">).applyOptions({ upColor: look.up, downColor: look.down });
+    }
+    dataKeyRef.current = ""; // countdown pill colour
+  }, [look, chartType, indicators.footprint]);
 
   // ── Candles, volume, VWAP, delta/CVD ──
   useEffect(() => {
@@ -1080,7 +1123,10 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       altRef.current?.applyOptions({ priceFormat: fmt });
     }
 
-    const volUp = css(settings.volume.up), volDn = css(settings.volume.down);
+    // Volume bars follow the chart theme's candle colours until the user sets their own in Volume's settings.
+    const lk = lookRef.current;
+    const volUp = css(settings.volume.up === DEFAULT_SETTINGS.volume.up ? `${lk.up}47` : settings.volume.up);
+    const volDn = css(settings.volume.down === DEFAULT_SETTINGS.volume.down ? `${lk.down}47` : settings.volume.down);
     const key = `${chart.coin}|${chart.interval}|${chartType}|${k[0].t}|${k.length}|${volUp}|${volDn}`;
     try {
       const volBar = (c: typeof last) => ({ time: ts(c.t), value: c.v * c.c, color: c.c >= c.o ? volUp : volDn });
@@ -1104,7 +1150,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         cd.price = dLast.c;
         cd.endsAt = barEnd(last.t, chart.interval);
         const lineLike = chartType === "line" || chartType === "area";
-        cd.back = lineLike ? LINE_COLOR : dLast.c >= dLast.o ? UP : DOWN;
+        cd.back = lineLike ? LINE_COLOR : dLast.c >= dLast.o ? lookRef.current.up : lookRef.current.down;
         cd.text = lineLike ? "#0B0B0D" : "#FFFFFF";
         cd.refresh();
       }
@@ -1177,7 +1223,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     } catch {
       dataKeyRef.current = "";
     }
-  }, [chart, displayCandles, chartType, indicators.vwap, indicators.delta, indicators.cvd, showLower, settings.vwap, settings.cvd, settings.delta, settings.volume.up, settings.volume.down]);
+  }, [chart, displayCandles, chartType, indicators.vwap, indicators.delta, indicators.cvd, showLower, settings.vwap, settings.cvd, settings.delta, settings.volume.up, settings.volume.down, look.up, look.down]);
 
   // ── High / low of the visible range (small labels, no markers drawn) ──
   useEffect(() => {
@@ -1273,7 +1319,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       }
       fpWasOn.current = fp.enabled;
     }
-    candleRef.current?.applyOptions(candleStyle(chartType, fp.enabled));
+    candleRef.current?.applyOptions(candleStyle(chartType, fp.enabled, lookRef.current));
     for (const l of [heat, fp, bub]) l.refresh();
   }, [chart, of.layers, bookHeat, settings.heatmap, of.allPrints, of.whaleMin, interval, chartType, indicators.heatmap, indicators.footprint, indicators.bubbles, settings.bubbles.min]);
 
@@ -1549,7 +1595,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const prec = leg ? precisionFor(leg.c) : 2;
   const chg = leg ? leg.c - leg.o : 0;
   const chgPct = leg && leg.o ? (chg / leg.o) * 100 : 0;
-  const tone = chg >= 0 ? "text-positive" : "text-negative";
+  // Legend numbers take the chart theme's candle colours.
+  const toneStyle = { color: chg >= 0 ? look.up : look.down };
   const atT = hoverT ?? lastK?.t ?? null;
   const deltaAt = atT != null && chart ? chart.delta.find((d) => d.t === atT)?.net : undefined;
   const vwapNow = chart && on(indicators.vwap) ? vwapSeries(chart.candles, { src: settings.vwap.src, anchor: settings.vwap.anchor }).slice(-1)[0]?.v : undefined;
@@ -1811,11 +1858,11 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         </div>
         {leg && (
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 ds-num text-[12.5px] whitespace-nowrap">
-            <span className="text-txt-muted">O <span className={tone}>{leg.o.toFixed(prec)}</span></span>
-            <span className="text-txt-muted">H <span className={tone}>{leg.h.toFixed(prec)}</span></span>
-            <span className="text-txt-muted">L <span className={tone}>{leg.l.toFixed(prec)}</span></span>
-            <span className="text-txt-muted">C <span className={tone}>{leg.c.toFixed(prec)}</span></span>
-            <span className={tone}>{chg >= 0 ? "+" : ""}{chg.toFixed(prec)} ({chgPct >= 0 ? "+" : ""}{chgPct.toFixed(2)}%)</span>
+            <span className="text-txt-muted">O <span style={toneStyle}>{leg.o.toFixed(prec)}</span></span>
+            <span className="text-txt-muted">H <span style={toneStyle}>{leg.h.toFixed(prec)}</span></span>
+            <span className="text-txt-muted">L <span style={toneStyle}>{leg.l.toFixed(prec)}</span></span>
+            <span className="text-txt-muted">C <span style={toneStyle}>{leg.c.toFixed(prec)}</span></span>
+            <span style={toneStyle}>{chg >= 0 ? "+" : ""}{chg.toFixed(prec)} ({chgPct >= 0 ? "+" : ""}{chgPct.toFixed(2)}%)</span>
           </div>
         )}
         {priceInds.length + priceStudies.length > 0 && legendOpen && (

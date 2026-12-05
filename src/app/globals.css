@@ -56,6 +56,9 @@
      active nav, focus, structural signature) ─── */
   --color-accent: #33FFA3;
   --color-accent-soft: rgba(51, 255, 163, 0.10);
+  /* User-picked accent for selected states (Settings → Appearance). Silver =
+     the original white; the app sets the variable on <html> at runtime. */
+  --color-sel: #EDEDEF;
 
   /* Legacy module-color aliases — kept so old modules compile.
      New design uses --color-accent for all of these. */

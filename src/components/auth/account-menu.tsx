@@ -1,13 +1,17 @@
 "use client";
-// Account button for the nav rail: initial in a circle → small menu with
-// the signed-in email and Sign out. Replaces Clerk's UserButton.
+// Account button for the nav rail: the user's mark → small menu with their
+// name / handle, Settings and Sign out. Replaces Clerk's UserButton.
 import { useEffect, useRef, useState } from "react";
 import { useClerk, useUser } from "@clerk/nextjs";
-import { SignOut } from "@phosphor-icons/react";
+import { GearSix, SignOut } from "@phosphor-icons/react";
+import { displayName, usePrefs } from "@/lib/prefs/prefs";
+import { Avatar } from "@/components/settings/avatar";
 
 export function AccountMenu() {
   const { user } = useUser();
   const { signOut } = useClerk();
+  const profile = usePrefs((s) => s.profile);
+  const openSettings = usePrefs((s) => s.openSettings);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -27,30 +31,36 @@ export function AccountMenu() {
 
   if (!user) return null;
   const email = user.primaryEmailAddress?.emailAddress ?? "";
-  const initial = (user.firstName || email || "?").charAt(0).toUpperCase();
+  const name = displayName(profile, email);
+  const initial = name.charAt(0).toUpperCase() || "?";
 
   return (
     <div ref={ref} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        title={email}
+        title={name}
         aria-label="Account"
-        className="w-8 h-8 rounded-full overflow-hidden bg-white/[0.07] ring-1 ring-inset ring-white/[0.1] text-[12px] font-semibold text-txt-primary flex items-center justify-center hover:bg-white/[0.11] transition-colors"
+        className="rounded-full transition-opacity hover:opacity-85"
       >
-        {user.hasImage ? (
-          // eslint-disable-next-line @next/next/no-img-element -- avatar from Google
-          <img src={user.imageUrl} alt="" className="w-full h-full object-cover" />
-        ) : (
-          initial
-        )}
+        <Avatar mark={profile.mark} tint={profile.tint} initial={initial} size={32} />
       </button>
 
       {open && (
-        <div className="absolute left-[calc(100%+10px)] bottom-0 z-50 w-[230px] ds-card-panel p-1.5">
-          <div className="px-2.5 pt-2 pb-2.5 border-b border-white/[0.06] mb-1">
-            <div className="text-[11px] text-txt-muted">Signed in as</div>
-            <div className="text-[12.5px] text-txt-primary truncate mt-0.5">{email}</div>
+        <div className="absolute left-[calc(100%+10px)] bottom-0 z-50 w-[240px] ds-card-panel p-1.5">
+          <div className="px-2.5 pt-2 pb-2.5 border-b border-white/[0.06] mb-1 flex items-center gap-2.5">
+            <Avatar mark={profile.mark} tint={profile.tint} initial={initial} size={36} />
+            <div className="min-w-0">
+              <div className="text-[13px] font-semibold text-txt-primary truncate">{name}</div>
+              <div className="text-[11.5px] text-txt-muted truncate">{profile.handle ? `@${profile.handle}` : email}</div>
+            </div>
           </div>
+          <button
+            onClick={() => { setOpen(false); openSettings("profile"); }}
+            className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05] transition-colors"
+          >
+            <GearSix size={15} />
+            Settings
+          </button>
           <button
             onClick={() => signOut({ redirectUrl: "/sign-in" })}
             className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05] transition-colors"

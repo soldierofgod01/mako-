@@ -1,23 +1,54 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { useAuth } from "@clerk/nextjs";
 import { SideNav } from "@/components/layout/side-nav";
 import { BiasModule } from "@/components/bias/bias-module";
 import { ScreenerModule } from "@/components/screener/screener-module";
 import { AnalyticsModule } from "@/components/analytics/analytics-module";
 import { TrackRecordModule } from "@/components/track/track-record-module";
+import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { useAppStore } from "@/stores/app-store";
+import { accentHex, usePrefs } from "@/lib/prefs/prefs";
+import { hydrate } from "@/lib/prefs/sync";
+
+const PAGES = ["screener", "terminal", "analytics"];
 
 export function AppShell() {
   const { activeModule, setActiveModule, setBiasCoin } = useAppStore();
+  const { userId, isLoaded } = useAuth();
+  const loadPrefs = usePrefs((s) => s.load);
+  const accent = usePrefs((s) => s.accent);
+  // Modules read their saved settings from browser storage when they mount,
+  // so they wait until the account's settings have been pulled in (≤3.5s).
+  const [ready, setReady] = useState(false);
 
-  // Hidden route: the track record isn't in the rail yet — open it with /?track.
-  // Shared chart links (/?chart=BTC&tf=15m) open the Terminal on that coin; the Terminal reads tf.
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search);
-    if (q.has("track")) setActiveModule("track");
-    const coin = q.get("chart");
-    if (coin && /^[A-Za-z0-9]{1,20}$/.test(coin)) { setBiasCoin(coin); setActiveModule("terminal"); }
-  }, [setActiveModule, setBiasCoin]);
+    if (!isLoaded || ready) return;
+    let dead = false;
+    (userId ? hydrate(userId) : Promise.resolve()).finally(() => {
+      if (dead) return;
+      loadPrefs();
+      const { trading } = usePrefs.getState();
+      const q = new URLSearchParams(window.location.search);
+      // Hidden route: the track record isn't in the rail yet — open it with /?track.
+      // Shared chart links (/?chart=BTC&tf=15m) open the Terminal on that coin; the Terminal reads tf.
+      const coin = q.get("chart");
+      if (q.has("track")) setActiveModule("track");
+      else if (coin && /^[A-Za-z0-9]{1,20}$/.test(coin)) { setBiasCoin(coin); setActiveModule("terminal"); }
+      else {
+        let start: string = trading.start;
+        if (start === "last") { try { start = localStorage.getItem("mako:nav:module") ?? "screener"; } catch { start = "screener"; } }
+        if (PAGES.includes(start)) setActiveModule(start);
+      }
+      setReady(true);
+    });
+    return () => { dead = true; };
+  }, [isLoaded, userId, ready, loadPrefs, setActiveModule, setBiasCoin]);
+
+  // Accent: one CSS variable drives every selected state (text-sel).
+  useEffect(() => {
+    document.documentElement.style.setProperty("--color-sel", accentHex(accent));
+  }, [accent]);
 
   // No splash / hub - app opens straight into the dashboard (v20).
   return (
@@ -27,12 +58,14 @@ export function AppShell() {
         {/* Floating panels: modules lay themselves out as rounded cards with
             8px gaps; the darker void shows between them. */}
         <main className="flex-1 flex flex-col overflow-hidden py-2 pr-2">
-          {activeModule === "screener" && <ScreenerModule />}
-          {activeModule === "terminal" && <BiasModule />}
-          {activeModule === "analytics" && <div className="flex-1 flex flex-col overflow-hidden ds-card-panel"><AnalyticsModule /></div>}
-          {activeModule === "track" && <div className="flex-1 flex flex-col overflow-hidden ds-card-panel"><TrackRecordModule /></div>}
+          {!ready && <div className="flex-1 ds-card-panel" />}
+          {ready && activeModule === "screener" && <ScreenerModule />}
+          {ready && activeModule === "terminal" && <BiasModule />}
+          {ready && activeModule === "analytics" && <div className="flex-1 flex flex-col overflow-hidden ds-card-panel"><AnalyticsModule /></div>}
+          {ready && activeModule === "track" && <div className="flex-1 flex flex-col overflow-hidden ds-card-panel"><TrackRecordModule /></div>}
         </main>
       </div>
+      <SettingsDialog />
     </div>
   );
 }
