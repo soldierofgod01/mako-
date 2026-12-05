@@ -40,8 +40,9 @@ export async function GET(req: Request) {
     let frames: LiqHeatFrame[] = rows.map((r) => ({ t: Date.parse(r.t), ...r.data }));
     // Rows widened on multi-day spans (the chart can't show $13 rows at that zoom anyway).
     const spanH = (now - start) / 3_600_000;
-    const widen = spanH > 72 ? 8 : spanH > 24 ? 4 : spanH > 8 ? 2 : 1;
-    if (widen > 1) frames = frames.map((f) => coarsenHeat(f, widen));
+    // Target row width (fraction of price) for the span; frames already at least that wide stay as they are.
+    const target = spanH > 72 ? 0.0024 : spanH > 24 ? 0.0012 : spanH > 8 ? 0.0006 : 0;
+    if (target > 0) frames = frames.map((f) => coarsenHeat(f, Math.floor((f.px * target) / f.step)));
     const body = { coin, from, frames };
     cache.set(key, { at: now, body });
     if (cache.size > 300) cache.clear();
