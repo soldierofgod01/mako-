@@ -750,7 +750,12 @@ export class LiqHeatLayer extends Layer {
       const nRows = Math.max(60, Math.min(900, Math.floor(mediaH / 1.5)));
       const rowP = (hiP - loP) / nRows;
       if (!(rowP > 0)) return;
-      const MAX_SPAN = 90 * 60_000;
+      // A frame covers the time to the next one, but at most 2.5× the normal spacing:
+      // a recording gap stays dark instead of the last frame being stretched across it.
+      const gaps: number[] = [];
+      for (let i = 1; i < this.frames.length; i++) gaps.push(this.frames[i].t - this.frames[i - 1].t);
+      gaps.sort((a, b) => a - b);
+      const MAX_SPAN = Math.max(10 * 60_000, 2.5 * (gaps[Math.floor(gaps.length / 2)] ?? 5 * 60_000));
       const cols: { x1: number; x2: number; vals: Float32Array }[] = [];
       this.lastSpans = [];
       let prevX2 = -Infinity;
