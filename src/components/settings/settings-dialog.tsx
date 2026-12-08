@@ -403,16 +403,13 @@ function AppearanceTab() {
   const radius = usePrefs((s) => s.radius);
   const update = usePrefs((s) => s.update);
   const theme = appTheme(themeId);
-  // Picking an app theme also gives the chart its candle colours (changeable after in Chart).
-  const pickTheme = (id: AppThemeId) => update((s) => {
-    const t = appTheme(id);
-    return { ...s, appTheme: id, look: { ...s.look, up: t.up, down: t.down, theme: id === "mako" ? "mako" : "custom" } };
-  });
+  // Shades keep Mako's colours, so the chart's own colours are left alone.
+  const pickTheme = (id: AppThemeId) => update((s) => ({ ...s, appTheme: id }));
   return (
     <div className="flex flex-col gap-5">
-      <Section title="App theme">
-        <div className="text-[12.5px] text-[#8E8E96] pb-2">Colours for the whole app: panels, text, accent and up/down. Your candle colours follow; change them after in Chart.</div>
-        <div className="grid grid-cols-4 gap-2">
+      <Section title="Shade">
+        <div className="text-[12.5px] text-[#8E8E96] pb-2">How dark the whole app is.</div>
+        <div className="grid grid-cols-3 gap-2">
           {APP_THEMES.map((t) => {
             const on = themeId === t.id;
             return (
@@ -429,7 +426,7 @@ function AppearanceTab() {
         <div className="flex flex-wrap gap-2 pt-1">
           <button onClick={() => update((s) => ({ ...s, accent: "theme" }))} className={cn("h-9 pl-2 pr-3 rounded-full border flex items-center gap-2 text-[12.5px] font-medium transition-colors", accent === "theme" ? "border-white/[0.3] bg-white/[0.06] text-white" : "border-white/[0.07] text-[#9B9BA0] hover:text-white hover:border-white/[0.16]")}>
             <span className="w-5 h-5 rounded-full" style={{ background: theme.accent, boxShadow: accent === "theme" ? `0 0 0 2px #141417, 0 0 0 3px ${theme.accent}` : undefined }} />
-            Theme&apos;s own
+            Default
           </button>
         </div>
         <AccentPicker value={accent === "theme" ? null : accent} onChange={(id) => update((s) => ({ ...s, accent: id }))} />
