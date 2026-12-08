@@ -29,7 +29,7 @@ export function ShareButton({ snapRef, biasRef, panelOpen, setSnapWide, coin, in
       <button
         onClick={() => setOpen(true)}
         title="Screenshot: download, copy or share this chart"
-        className={cn("h-8 w-8 rounded-lg flex items-center justify-center transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
+        className={cn("h-8 w-8 rounded-lg flex items-center justify-center transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-elevated")}
       >
         <Camera size={18} />
       </button>
@@ -147,10 +147,10 @@ function ScreenshotDialog({ snapRef, biasRef, panelOpen, setSnapWide, coin, inte
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onMouseDown={onClose}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(960px,calc(100vw-48px))] max-h-[calc(100vh-48px)] flex flex-col rounded-2xl border border-white/[0.1] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
+      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(960px,calc(100vw-48px))] max-h-[calc(100vh-48px)] flex flex-col rounded-2xl border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
         <div className="h-14 shrink-0 px-5 flex items-center justify-between">
           <span className="text-[16px] font-semibold text-white">Screenshot</span>
-          <button onClick={onClose} title="Close" className="h-8 w-8 rounded-lg flex items-center justify-center text-[#B4B4BA] hover:text-white hover:bg-white/[0.06]"><X size={16} /></button>
+          <button onClick={onClose} title="Close" className="h-8 w-8 rounded-lg flex items-center justify-center text-[#B4B4BA] hover:text-white hover:bg-elevated-2"><X size={16} /></button>
         </div>
 
         <div className="flex-1 min-h-0 px-5">
@@ -164,7 +164,7 @@ function ScreenshotDialog({ snapRef, biasRef, panelOpen, setSnapWide, coin, inte
 
         <div className="shrink-0 px-5 pt-4 pb-4 flex flex-wrap items-end gap-x-6 gap-y-3">
           <Field label="Capture area">
-            <div className="h-9 flex items-center rounded-lg bg-white/[0.04] border border-white/[0.08] p-[2px]">
+            <div className="h-9 flex items-center rounded-lg bg-elevated border border-white/[0.08] p-[2px]">
               {([["chart", "Chart"], ["chart+bias", "Chart + Bias"]] as const).map(([v, l]) => (
                 <button
                   key={v}
@@ -186,7 +186,7 @@ function ScreenshotDialog({ snapRef, biasRef, panelOpen, setSnapWide, coin, inte
             <div className="flex items-center gap-2">
               <ColorSwatch value={st.c1} onChange={(c) => set({ c1: c.slice(0, 7), frame: true, border: st.border || 24 })} size={34} alpha={false} title="Start colour" />
               <ColorSwatch value={st.c2} onChange={(c) => set({ c2: c.slice(0, 7), frame: true, border: st.border || 24 })} size={34} alpha={false} title="End colour" />
-              <span className="w-px h-6 bg-white/[0.08] mx-1" />
+              <span className="w-px h-6 bg-elevated-2 mx-1" />
               {SNAP_PRESETS.map((p) => (
                 <button
                   key={p.name}
@@ -241,7 +241,7 @@ function Btn({ onClick, icon, children, disabled, primary }: { onClick: () => vo
     <button
       onClick={onClick}
       disabled={disabled}
-      className={cn("h-9 px-3.5 rounded-lg flex items-center gap-2 text-[13px] font-semibold transition-colors disabled:opacity-40", primary ? "bg-white text-black hover:bg-white/90" : "bg-white/[0.05] border border-white/[0.1] text-white hover:bg-white/[0.1]")}
+      className={cn("h-9 px-3.5 rounded-lg flex items-center gap-2 text-[13px] font-semibold transition-colors disabled:opacity-40", primary ? "bg-white text-black hover:bg-white/90" : "bg-elevated border border-white/[0.1] text-white hover:bg-white/[0.1]")}
     >
       {icon}{children}
     </button>

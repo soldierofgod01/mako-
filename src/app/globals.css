@@ -61,8 +61,8 @@
   --color-sel: #EDEDEF;
   /* Theme steps used by tiles, menus and small chips (App theme sets them at runtime). */
   --color-tile: #0C0C0F;
-  --color-popover: #141417;
-  --color-chip: #26262B;
+  --color-popover: #0B0B0E;
+  --color-chip: #131318;
 
   /* Legacy module-color aliases — kept so old modules compile.
      New design uses --color-accent for all of these. */

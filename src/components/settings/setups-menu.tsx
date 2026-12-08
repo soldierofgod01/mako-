@@ -94,7 +94,7 @@ export function SetupsMenu() {
                     autoFocus value={naming} maxLength={32} placeholder="Setup name, e.g. Scalp BTC"
                     onChange={(e) => setNaming(e.target.value)}
                     onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") saveNew(); if (e.key === "Escape") setNaming(null); }}
-                    className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-white/[0.04] border border-white/[0.1] focus:border-white/[0.25] outline-none text-white placeholder:text-[#5A5A62]"
+                    className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-elevated border border-white/[0.1] focus:border-white/[0.25] outline-none text-white placeholder:text-[#5A5A62]"
                   />
                   <button onClick={saveNew} className="h-8 px-3 rounded-lg bg-white/[0.12] font-semibold text-white hover:bg-white/[0.16]">Save</button>
                 </div>
@@ -109,7 +109,7 @@ export function SetupsMenu() {
           <div className="mt-1 pt-1.5 border-t border-white/[0.06]">
             <div className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-txt-muted">Starters</div>
             {STARTER_SETUPS.map((s) => (
-              <div key={s.id} className="group flex items-center gap-2 h-9 px-2.5 rounded-lg hover:bg-white/[0.05]">
+              <div key={s.id} className="group flex items-center gap-2 h-9 px-2.5 rounded-lg hover:bg-elevated">
                 <button onClick={() => { apply(s); setOpen(false); flash(`Setup: ${s.name}`); }} className="flex-1 min-w-0 text-left text-txt-primary truncate">
                   {s.name}
                   <span className="ml-2 text-[11.5px] text-txt-muted">{STARTER_SUB[s.id]}</span>
@@ -146,15 +146,15 @@ function SetupRow({ s, active, onApply, onFlash }: { s: Setup; active: boolean; 
           autoFocus value={editing} maxLength={32}
           onChange={(e) => setEditing(e.target.value)}
           onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") { rename(s.id, editing); setEditing(null); } if (e.key === "Escape") setEditing(null); }}
-          className="flex-1 h-8 px-2.5 rounded-lg bg-white/[0.04] border border-white/[0.1] outline-none text-white"
+          className="flex-1 h-8 px-2.5 rounded-lg bg-elevated border border-white/[0.1] outline-none text-white"
         />
         <button onClick={() => { rename(s.id, editing); setEditing(null); }} className="h-8 px-3 rounded-lg bg-white/[0.12] font-semibold text-white">OK</button>
       </div>
     );
   }
   return (
-    <div className={cn("relative group flex items-center gap-2 h-9 px-2 rounded-lg", active ? "bg-white/[0.06]" : "hover:bg-white/[0.04]")}>
-      <span className={cn("w-5 h-5 shrink-0 rounded-md flex items-center justify-center text-[11px] font-semibold ds-num", s.slot ? "bg-white/[0.08] text-txt-secondary" : "text-transparent")}>{s.slot ?? "·"}</span>
+    <div className={cn("relative group flex items-center gap-2 h-9 px-2 rounded-lg", active ? "bg-elevated-2" : "hover:bg-elevated")}>
+      <span className={cn("w-5 h-5 shrink-0 rounded-md flex items-center justify-center text-[11px] font-semibold ds-num", s.slot ? "bg-elevated-2 text-txt-secondary" : "text-transparent")}>{s.slot ?? "·"}</span>
       <button onClick={onApply} className={cn("flex-1 min-w-0 text-left truncate", active ? "text-sel font-medium" : "text-txt-primary")}>{s.name}</button>
       {active && <Check size={13} className="text-sel shrink-0" />}
       <button onClick={() => toggleStar(s.id)} title={s.starred ? "Unstar" : "Star (keeps it at the top)"} className={cn("shrink-0", s.starred ? "text-[#E8D3AE]" : "text-txt-muted opacity-0 group-hover:opacity-100 hover:text-white")}>
@@ -162,7 +162,7 @@ function SetupRow({ s, active, onApply, onFlash }: { s: Setup; active: boolean; 
       </button>
       <button onClick={() => setMenu((v) => !v)} title="More" className="shrink-0 text-txt-muted hover:text-white"><DotsThree size={18} weight="bold" /></button>
       {menu && (
-        <div className="absolute right-1 top-[calc(100%-2px)] z-[55] w-[210px] rounded-xl border border-white/[0.1] bg-popover p-1 shadow-xl" onMouseLeave={() => { setMenu(false); setConfirmDel(false); }}>
+        <div className="absolute right-1 top-[calc(100%-2px)] z-[55] w-[210px] rounded-xl border border-white/[0.12] bg-popover p-1 shadow-xl" onMouseLeave={() => { setMenu(false); setConfirmDel(false); }}>
           <MenuItem onClick={() => { update(s.id); setMenu(false); onFlash(`Updated “${s.name}”`); }}>Save current chart into it</MenuItem>
           <MenuItem onClick={() => { setEditing(s.name); setMenu(false); }}>Rename</MenuItem>
           <MenuItem onClick={async () => { try { await navigator.clipboard.writeText(await setupLink(s)); onFlash("Link copied. Anyone signed in can save a copy"); } catch { onFlash("Couldn't copy the link"); } setMenu(false); }}>
@@ -171,9 +171,9 @@ function SetupRow({ s, active, onApply, onFlash }: { s: Setup; active: boolean; 
           <div className="px-2.5 pt-1.5 pb-1 text-[11px] text-txt-muted">Key</div>
           <div className="px-2 pb-1.5 grid grid-cols-10 gap-0.5">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => (
-              <button key={n} onClick={() => setSlot(s.id, n)} className={cn("h-6 rounded text-[11px] ds-num", s.slot === n ? "bg-white/[0.16] text-white" : "text-txt-secondary hover:bg-white/[0.06]")}>{n}</button>
+              <button key={n} onClick={() => setSlot(s.id, n)} className={cn("h-6 rounded text-[11px] ds-num", s.slot === n ? "bg-white/[0.16] text-white" : "text-txt-secondary hover:bg-elevated-2")}>{n}</button>
             ))}
-            <button onClick={() => setSlot(s.id, null)} title="No key" className={cn("h-6 rounded text-[11px]", s.slot == null ? "bg-white/[0.16] text-white" : "text-txt-secondary hover:bg-white/[0.06]")}>–</button>
+            <button onClick={() => setSlot(s.id, null)} title="No key" className={cn("h-6 rounded text-[11px]", s.slot == null ? "bg-white/[0.16] text-white" : "text-txt-secondary hover:bg-elevated-2")}>–</button>
           </div>
           <div className="border-t border-white/[0.06] mt-0.5 pt-0.5">
             {confirmDel ? (
@@ -190,7 +190,7 @@ function SetupRow({ s, active, onApply, onFlash }: { s: Setup; active: boolean; 
 
 function MenuItem({ children, onClick, danger }: { children: React.ReactNode; onClick: () => void; danger?: boolean }) {
   return (
-    <button onClick={onClick} className={cn("w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-left text-[12.5px] transition-colors", danger ? "text-[#F87171] hover:bg-[#EF4444]/[0.08]" : "text-txt-secondary hover:text-white hover:bg-white/[0.05]")}>
+    <button onClick={onClick} className={cn("w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-left text-[12.5px] transition-colors", danger ? "text-[#F87171] hover:bg-[#EF4444]/[0.08]" : "text-txt-secondary hover:text-white hover:bg-elevated")}>
       {children}
     </button>
   );
@@ -206,7 +206,7 @@ export function IncomingSetupDialog({ onOpenTerminal }: { onOpenTerminal: () => 
   try { count = Object.values(JSON.parse(incoming.data["mako:chart:indicators:v2"] ?? "{}")).filter((v) => v === "on").length; } catch { /* ignore */ }
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60" onMouseDown={() => setIncoming(null)}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-[400px] rounded-2xl border border-white/[0.1] bg-popover p-5 shadow-2xl">
+      <div onMouseDown={(e) => e.stopPropagation()} className="w-[400px] rounded-2xl border border-white/[0.12] bg-popover p-5 shadow-2xl">
         <div className="text-[12px] text-txt-muted">Setup shared with you</div>
         <div className="mt-1 text-[18px] font-semibold text-white">{incoming.name}</div>
         <div className="mt-1 text-[12.5px] text-txt-secondary">{[tf, count ? `${count} indicator${count === 1 ? "" : "s"}` : null, incoming.look ? "chart colours" : null].filter(Boolean).join(" · ")}</div>

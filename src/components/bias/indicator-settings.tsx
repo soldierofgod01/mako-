@@ -54,12 +54,12 @@ export function IndicatorSettingsPanel({ target, iv, onClose }: { target: Settin
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
-      className="pointer-events-auto w-[340px] max-h-[min(560px,calc(100%-16px))] flex flex-col rounded-xl border border-white/[0.1] bg-popover shadow-[0_16px_48px_rgba(0,0,0,0.6)]"
+      className="pointer-events-auto w-[340px] max-h-[min(560px,calc(100%-16px))] flex flex-col rounded-xl border border-white/[0.12] bg-popover shadow-[0_16px_48px_rgba(0,0,0,0.6)]"
     >
       <div className="h-12 shrink-0 pl-4 pr-2 flex items-center gap-1.5 border-b border-white/[0.07]">
         <span className="flex-1 min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.06em] text-white" title={target.desc}>{target.title}</span>
-        <button onClick={target.reset} title="Back to the default settings" className="h-7 px-2.5 rounded-lg text-[12.5px] font-medium text-[#D4D4D8] hover:text-white hover:bg-white/[0.06]">Reset</button>
-        <button onClick={onClose} title="Close" className="h-7 w-7 rounded-lg flex items-center justify-center text-txt-muted hover:text-txt-primary hover:bg-white/[0.05]"><X size={14} /></button>
+        <button onClick={target.reset} title="Back to the default settings" className="h-7 px-2.5 rounded-lg text-[12.5px] font-medium text-[#D4D4D8] hover:text-white hover:bg-elevated-2">Reset</button>
+        <button onClick={onClose} title="Close" className="h-7 w-7 rounded-lg flex items-center justify-center text-txt-muted hover:text-txt-primary hover:bg-elevated"><X size={14} /></button>
       </div>
       <div className="shrink-0 px-4 flex items-center gap-5 border-b border-white/[0.07]">
         {tabs.map((t) => (

@@ -102,7 +102,7 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
     <div
       ref={root}
       onMouseDown={(e) => e.stopPropagation()}
-      className="fixed z-[80] w-[240px] rounded-xl border border-white/[0.1] bg-popover shadow-2xl p-2.5 select-none"
+      className="fixed z-[80] w-[240px] rounded-xl border border-white/[0.12] bg-popover shadow-2xl p-2.5 select-none"
       style={{ left: at.x, top: at.y }}
     >
       <div
@@ -130,7 +130,7 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
         </div>
       )}
       <div className="mt-2.5 flex items-center gap-1.5">
-        <div className="flex-1 h-7 px-2 flex items-center gap-1 rounded-md bg-white/[0.04] border border-white/[0.1]">
+        <div className="flex-1 h-7 px-2 flex items-center gap-1 rounded-md bg-elevated border border-white/[0.1]">
           <span className="text-[11.5px] text-[#8E8E96]">#</span>
           <input
             value={hexTxt}
@@ -144,7 +144,7 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
           />
         </div>
         {alpha && (
-          <div className="w-[62px] h-7 px-2 flex items-center gap-1 rounded-md bg-white/[0.04] border border-white/[0.1]">
+          <div className="w-[62px] h-7 px-2 flex items-center gap-1 rounded-md bg-elevated border border-white/[0.1]">
             <input
               value={Math.round(a * 100)}
               onChange={(e) => { const v = Math.min(100, Math.max(0, parseInt(e.target.value || "0", 10))) / 100; setA(v); emit(hsv, v); }}
