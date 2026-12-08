@@ -9,7 +9,7 @@
 //   Appearance accent colour for selected states
 // Everything applies instantly and saves to the account.
 // ════════════════════════════════════════════════════════════════
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useUser } from "@clerk/nextjs";
 import { ChartLineUp, Check, Sliders, UserCircle, X, type Icon as PhIcon } from "@phosphor-icons/react";
@@ -20,7 +20,7 @@ import {
 } from "@/lib/prefs/prefs";
 import { CHART_INTERVALS, INTERVAL_LABEL, type ChartInterval } from "@/lib/hooks/use-orderflow";
 import { onSyncStatus, syncStatus } from "@/lib/prefs/sync";
-import { Avatar } from "./avatar";
+import { Avatar, preparePfp } from "./avatar";
 import { Num, Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
 import { ColorSwatch } from "@/components/bias/draw-color";
 
@@ -98,16 +98,52 @@ function ProfileTab() {
   const email = user?.primaryEmailAddress?.emailAddress ?? "";
   const name = displayName(profile, email);
   const setP = (p: Partial<typeof profile>) => update((s) => ({ ...s, profile: { ...s.profile, ...p }, setupAt: s.setupAt ?? Date.now() }));
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState<false | "up" | "rm">(false);
+  const [err, setErr] = useState<string | null>(null);
+  // Profile photos live on the Clerk account (no Mako storage needed).
+  const upload = async (f: File | undefined) => {
+    if (!f || !user) return;
+    setErr(null); setBusy("up");
+    try {
+      const blob = await preparePfp(f);
+      await user.setProfileImage({ file: blob });
+      await user.reload();
+    } catch (e) {
+      setErr(e instanceof Error && e.message ? e.message : "Upload failed, try again");
+    } finally {
+      setBusy(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+  const removePhoto = async () => {
+    if (!user) return;
+    setErr(null); setBusy("rm");
+    try { await user.setProfileImage({ file: null }); await user.reload(); } catch { setErr("Couldn't remove it, try again"); } finally { setBusy(false); }
+  };
   return (
     <div className="flex flex-col gap-5">
       {/* Card preview */}
       <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 flex items-center gap-4">
-        <Avatar seed={user?.id ?? email} initial={name.charAt(0).toUpperCase()} size={56} />
-        <div className="min-w-0">
+        <button onClick={() => fileRef.current?.click()} title="Upload a photo" className="relative group rounded-full shrink-0">
+          <Avatar seed={user?.id ?? email} initial={name.charAt(0).toUpperCase()} size={56} imageUrl={user?.hasImage ? user.imageUrl : null} />
+          <span className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[10.5px] font-medium text-white">{busy === "up" ? "…" : "Change"}</span>
+        </button>
+        <div className="min-w-0 flex-1">
           <div className="text-[17px] font-semibold text-white truncate">{name}</div>
           <div className="text-[13px] text-[#9B9BA0] truncate">{profile.handle ? `@${profile.handle}` : email}</div>
         </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {user?.hasImage && (
+            <button onClick={removePhoto} disabled={!!busy} className="h-8 px-3 rounded-lg text-[12.5px] text-[#B4B4BA] hover:text-white disabled:opacity-50">{busy === "rm" ? "Removing…" : "Remove"}</button>
+          )}
+          <button onClick={() => fileRef.current?.click()} disabled={!!busy} className="h-8 px-3 rounded-lg border border-white/[0.12] text-[12.5px] font-medium text-white hover:border-white/[0.25] disabled:opacity-50">
+            {busy === "up" ? "Uploading…" : user?.hasImage ? "Change photo" : "Upload photo"}
+          </button>
+        </div>
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => void upload(e.target.files?.[0])} />
       </div>
+      {err && <div className="-mt-3 text-[12px] text-[#F87171]">{err}</div>}
 
       <Section title="About you">
         <Row label="Display name">
@@ -117,7 +153,6 @@ function ProfileTab() {
           <TextInput value={profile.handle} prefix="@" placeholder="yourhandle" max={20} onChange={(v) => setP({ handle: cleanHandle(v) })} />
         </Row>
       </Section>
-
     </div>
   );
 }

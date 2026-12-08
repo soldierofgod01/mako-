@@ -42,13 +42,13 @@ export function AccountMenu() {
         aria-label="Account"
         className="rounded-full transition-opacity hover:opacity-85"
       >
-        <Avatar seed={user.id} initial={initial} size={32} />
+        <Avatar seed={user.id} initial={initial} size={32} imageUrl={user.hasImage ? user.imageUrl : null} />
       </button>
 
       {open && (
         <div className="absolute left-[calc(100%+10px)] bottom-0 z-50 w-[240px] ds-card-panel p-1.5">
           <div className="px-2.5 pt-2 pb-2.5 border-b border-white/[0.06] mb-1 flex items-center gap-2.5">
-            <Avatar seed={user.id} initial={initial} size={36} />
+            <Avatar seed={user.id} initial={initial} size={36} imageUrl={user.hasImage ? user.imageUrl : null} />
             <div className="min-w-0">
               <div className="text-[13px] font-semibold text-txt-primary truncate">{name}</div>
               <div className="text-[11.5px] text-txt-muted truncate">{profile.handle ? `@${profile.handle}` : email}</div>
