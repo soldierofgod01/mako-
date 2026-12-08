@@ -149,24 +149,126 @@ function ProfileTab() {
         <Row label="Display name">
           <TextInput value={profile.name} placeholder={email.split("@")[0]} max={32} onChange={(v) => setP({ name: v })} />
         </Row>
-        <Row label="Handle" hint="Shown under your name. Letters, numbers and _ only">
-          <TextInput value={profile.handle} prefix="@" placeholder="yourhandle" max={20} onChange={(v) => setP({ handle: cleanHandle(v) })} />
-        </Row>
+        <HandleField current={profile.handle} onSaved={(h) => setP({ handle: h })} />
       </Section>
     </div>
   );
 }
 
-function TextInput({ value, onChange, placeholder, prefix, max }: { value: string; onChange: (v: string) => void; placeholder?: string; prefix?: string; max: number }) {
+// ─── Handle: unique across Mako, checked live against the server ──
+type HandleStatus = "ok" | "mine" | "invalid" | "reserved" | "taken" | "cooldown";
+const HANDLE_MSG: Record<HandleStatus, { text: string; tone: string }> = {
+  ok: { text: "Available", tone: "text-[#1FB880]" },
+  mine: { text: "This is your handle", tone: "text-[#8E8E96]" },
+  invalid: { text: "3–20 letters, numbers or _", tone: "text-[#F87171]" },
+  reserved: { text: "Reserved", tone: "text-[#F87171]" },
+  taken: { text: "Taken", tone: "text-[#F87171]" },
+  cooldown: { text: "Recently dropped, held for 7 days", tone: "text-[#F87171]" },
+};
+
+function HandleField({ current, onSaved }: { current: string; onSaved: (h: string) => void }) {
+  const [mode, setMode] = useState<"loading" | "on" | "off">("loading");
+  const [draft, setDraft] = useState(current);
+  const [status, setStatus] = useState<HandleStatus | "checking" | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  // The server is the source of truth; a handle typed before this existed is dropped.
+  useEffect(() => {
+    let dead = false;
+    fetch("/api/handle", { cache: "no-store" })
+      .then(async (r) => {
+        if (dead) return;
+        if (r.status === 503) { setMode("off"); return; }
+        if (!r.ok) throw new Error();
+        const h = ((await r.json()).handle as string | null) ?? "";
+        setMode("on"); setDraft(h);
+        if (h !== current) onSaved(h);
+      })
+      .catch(() => { if (!dead) setMode("off"); });
+    return () => { dead = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const h = draft.toLowerCase();
+  const saved = current.toLowerCase();
+  useEffect(() => {
+    if (mode !== "on" || !h || h === saved) { setStatus(h && h === saved ? "mine" : null); return; }
+    setStatus("checking");
+    const ctl = new AbortController();
+    const t = setTimeout(() => {
+      fetch(`/api/handle?check=${encodeURIComponent(h)}`, { signal: ctl.signal, cache: "no-store" })
+        .then((r) => r.json())
+        .then((j) => setStatus(j.status as HandleStatus))
+        .catch(() => { /* aborted or offline */ });
+    }, 350);
+    return () => { clearTimeout(t); ctl.abort(); };
+  }, [h, saved, mode]);
+
+  const save = async () => {
+    setSaving(true); setErr(null);
+    try {
+      const r = await fetch("/api/handle", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ handle: h }) });
+      const j = await r.json();
+      if (j.status === "ok") { onSaved(j.handle); setDraft(j.handle); setStatus("mine"); }
+      else if (j.status) setStatus(j.status);
+      else setErr("Couldn't save, try again");
+    } catch { setErr("Couldn't save, try again"); } finally { setSaving(false); }
+  };
+  const remove = async () => {
+    setSaving(true); setErr(null);
+    try {
+      const r = await fetch("/api/handle", { method: "DELETE" });
+      if (!r.ok) throw new Error();
+      onSaved(""); setDraft(""); setStatus(null);
+    } catch { setErr("Couldn't remove, try again"); } finally { setSaving(false); }
+  };
+
+  const msg = status && status !== "checking" ? HANDLE_MSG[status] : null;
+  const canSave = mode === "on" && status === "ok" && !saving;
   return (
-    <div className="w-[240px] h-9 px-2.5 flex items-center gap-1 rounded-lg bg-elevated border border-white/[0.12] focus-within:border-white/[0.25]">
+    <Row
+      label="Handle"
+      hint={mode === "off" ? "Handles turn on once account sync is live" : "Unique on Mako. Letters, numbers and _"}
+    >
+      <div className="flex flex-col items-end gap-1">
+        <div className="flex items-center gap-2">
+          <TextInput
+            value={draft}
+            prefix="@"
+            placeholder={mode === "loading" ? "…" : "yourhandle"}
+            max={20}
+            disabled={mode !== "on"}
+            onChange={(v) => setDraft(cleanHandle(v))}
+            onEnter={() => { if (canSave) void save(); }}
+          />
+          {status === "ok" ? (
+            <button onClick={save} disabled={!canSave} className="h-9 px-3 rounded-lg border border-white/[0.12] text-[12.5px] font-medium text-white hover:border-white/[0.25] disabled:opacity-50">
+              {saving ? "Saving…" : "Save"}
+            </button>
+          ) : current && h === saved ? (
+            <button onClick={remove} disabled={saving} className="h-9 px-2 text-[12.5px] text-[#8E8E96] hover:text-white disabled:opacity-50">Remove</button>
+          ) : null}
+        </div>
+        <div className={`h-4 text-[11.5px] ${err ? "text-[#F87171]" : msg?.tone ?? "text-[#6B6B72]"}`}>
+          {err ?? (status === "checking" ? "Checking…" : msg?.text ?? "")}
+        </div>
+      </div>
+    </Row>
+  );
+}
+
+function TextInput({ value, onChange, placeholder, prefix, max, disabled, onEnter }: { value: string; onChange: (v: string) => void; placeholder?: string; prefix?: string; max: number; disabled?: boolean; onEnter?: () => void }) {
+  return (
+    <div className={`w-[240px] h-9 px-2.5 flex items-center gap-1 rounded-lg bg-elevated border border-white/[0.12] focus-within:border-white/[0.25] ${disabled ? "opacity-60" : ""}`}>
       {prefix && <span className="text-[13px] text-[#8E8E96]">{prefix}</span>}
       <input
         value={value}
         maxLength={max}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => e.stopPropagation()}
+        disabled={disabled}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") onEnter?.(); }}
         className="w-full min-w-0 bg-transparent outline-none text-[13.5px] text-white placeholder:text-[#5A5A62]"
       />
     </div>

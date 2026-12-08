@@ -33,6 +33,17 @@ export function AppShell() {
       if (dead) return;
       loadPrefs();
       useSetups.getState().load();
+      // The handle shown in the account menu must be the one actually claimed on the server.
+      if (userId) {
+        fetch("/api/handle", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j) => {
+            if (!j) return;
+            const h = (j.handle as string | null) ?? "";
+            if (usePrefs.getState().profile.handle !== h) usePrefs.getState().update((s) => ({ ...s, profile: { ...s.profile, handle: h } }));
+          })
+          .catch(() => { /* keep what's there */ });
+      }
       const { trading } = usePrefs.getState();
       const q = new URLSearchParams(window.location.search);
       // Hidden route: the track record isn't in the rail yet — open it with /?track.
