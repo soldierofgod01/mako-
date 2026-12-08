@@ -20,6 +20,7 @@ export function SetupsMenu() {
   const [toast, setToast] = useState<string | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   const active = list.find((s) => s.id === activeId);
+  const flash = (m: string) => { setToast(m); window.setTimeout(() => setToast(null), 1800); };
 
   useEffect(() => {
     if (!open) return;
@@ -43,7 +44,6 @@ export function SetupsMenu() {
     return () => window.removeEventListener("keydown", onKey);
   }, [applySlot]);
 
-  const flash = (m: string) => { setToast(m); window.setTimeout(() => setToast(null), 1800); };
 
   const saveNew = () => {
     const s = useSetups.getState().save(naming ?? "", { withLook });
