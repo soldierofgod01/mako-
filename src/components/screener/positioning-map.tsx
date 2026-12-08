@@ -605,7 +605,7 @@ function HoverCard({ d, w, h }: { d: Dot; w: number; h: number }) {
   const top = Math.max(8, Math.min(h - CH - 8, d.y - CH / 2));
   const r = d.r;
   return (
-    <div className="pointer-events-none absolute z-20 rounded-xl border border-border-strong bg-elevated shadow-2xl px-3.5 py-3 text-[13px]" style={{ left, top, width: CW }}>
+    <div className="pointer-events-none absolute z-20 rounded-xl border border-white/[0.12] bg-popover shadow-2xl px-3.5 py-3 text-[13px]" style={{ left, top, width: CW }}>
       <div className="flex items-center gap-2 mb-2">
         <TokenIcon symbol={r.coin} size={18} />
         <span className="text-[14px] font-semibold text-txt-primary">{r.coin}</span>

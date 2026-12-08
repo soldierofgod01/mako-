@@ -123,7 +123,7 @@ export function DrawToolbar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingContro
       <button
         onClick={() => { if (!ui.count) return; if (confirmClear) { ctrl?.removeAll(); setConfirmClear(false); } else setConfirmClear(true); }}
         title={!ui.count ? "No drawings on this coin" : confirmClear ? "Click again to remove every drawing on this coin" : "Remove all drawings"}
-        className={cn("h-9 w-9 shrink-0 rounded-lg flex items-center justify-center transition-colors", confirmClear ? "bg-negative/15 text-negative" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
+        className={cn("h-9 w-9 shrink-0 rounded-lg flex items-center justify-center transition-colors", confirmClear ? "bg-negative/15 text-negative" : "text-txt-secondary hover:text-txt-primary hover:bg-elevated")}
       >
         <Trash size={21} />
       </button>
@@ -187,7 +187,7 @@ function ToolGroup({ group, ui, ctrl }: { group: Group; ui: DrawUiState; ctrl: D
       {menu && (
         <div
           ref={menuRef}
-          className="fixed z-[60] w-[264px] max-h-[calc(100vh-16px)] overflow-y-auto rounded-xl border border-border-strong bg-elevated shadow-2xl py-1.5"
+          className="fixed z-[60] w-[264px] max-h-[calc(100vh-16px)] overflow-y-auto rounded-xl border border-white/[0.12] bg-popover shadow-2xl py-1.5"
           style={{ top: menu.top, left: menu.left }}
         >
           {group.sections.map((s, si) => (
@@ -197,7 +197,7 @@ function ToolGroup({ group, ui, ctrl }: { group: Group; ui: DrawUiState; ctrl: D
                 <button
                   key={t.id}
                   onClick={() => choose(t.id)}
-                  className={cn("w-full h-[34px] px-3 flex items-center gap-2.5 text-left transition-colors hover:bg-white/[0.05]", ui.tool === t.id ? "text-txt-primary bg-white/[0.04]" : "text-txt-secondary")}
+                  className={cn("w-full h-[34px] px-3 flex items-center gap-2.5 text-left transition-colors hover:bg-elevated", ui.tool === t.id ? "text-txt-primary bg-elevated" : "text-txt-secondary")}
                 >
                   <t.Icon size={18} />
                   <span className="flex-1 min-w-0 text-[12.5px] truncate">{KINDS[t.id].label}</span>
@@ -217,7 +217,7 @@ function Btn({ on, title, onClick, children }: { on: boolean; title: string; onC
     <button
       onClick={onClick}
       title={title}
-      className={cn("h-9 w-9 shrink-0 rounded-lg flex items-center justify-center transition-colors", on ? "bg-elevated-2 text-sel" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
+      className={cn("h-9 w-9 shrink-0 rounded-lg flex items-center justify-center transition-colors", on ? "bg-elevated-2 text-sel" : "text-txt-secondary hover:text-txt-primary hover:bg-elevated")}
     >
       {children}
     </button>

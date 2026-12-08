@@ -79,7 +79,7 @@ export function CoinFinder({ open, onClose }: { open: boolean; onClose: () => vo
   return (
     <div className="fixed inset-0 z-[90] flex items-start justify-center pt-[14vh] bg-black/60 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div
-        className="w-[520px] max-w-[92vw] rounded-xl border border-white/[0.09] bg-bg-base shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_24px_60px_-12px_rgba(0,0,0,0.9)] overflow-hidden animate-slide-in"
+        className="w-[520px] max-w-[92vw] rounded-xl border border-white/[0.12] bg-popover shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_24px_60px_-12px_rgba(0,0,0,0.9)] overflow-hidden animate-slide-in"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-4 h-[52px] border-b border-border">
@@ -104,7 +104,7 @@ export function CoinFinder({ open, onClose }: { open: boolean; onClose: () => vo
               data-i={i}
               onMouseEnter={() => setSel(i)}
               onClick={() => pick(m.coin)}
-              className={cn("w-full flex items-center gap-3 px-4 h-11 text-left transition-colors", i === sel ? "bg-white/[0.05]" : "")}
+              className={cn("w-full flex items-center gap-3 px-4 h-11 text-left transition-colors", i === sel ? "bg-elevated" : "")}
             >
               <TokenIcon symbol={m.coin} size={22} />
               <span className="text-[14px] font-semibold text-txt-primary w-24 truncate">{m.coin}</span>

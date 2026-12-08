@@ -46,7 +46,7 @@ export function AccountMenu() {
       </button>
 
       {open && (
-        <div className="absolute left-[calc(100%+10px)] bottom-0 z-50 w-[240px] ds-card-panel p-1.5">
+        <div className="absolute left-[calc(100%+10px)] bottom-0 z-50 w-[240px] rounded-xl border border-white/[0.12] bg-popover shadow-2xl p-1.5">
           <div className="px-2.5 pt-2 pb-2.5 border-b border-white/[0.06] mb-1 flex items-center gap-2.5">
             <Avatar seed={user.id} initial={initial} size={36} imageUrl={user.hasImage ? user.imageUrl : null} />
             <div className="min-w-0">
@@ -56,14 +56,14 @@ export function AccountMenu() {
           </div>
           <button
             onClick={() => { setOpen(false); openSettings("profile"); }}
-            className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05] transition-colors"
+            className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-elevated transition-colors"
           >
             <GearSix size={15} />
             Settings
           </button>
           <button
             onClick={() => signOut({ redirectUrl: "/sign-in" })}
-            className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05] transition-colors"
+            className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-elevated transition-colors"
           >
             <SignOut size={15} />
             Sign out

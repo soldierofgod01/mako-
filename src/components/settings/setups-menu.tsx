@@ -70,7 +70,7 @@ export function SetupsMenu() {
       )}
 
       {open && (
-        <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[340px] ds-card-panel p-1.5 text-[12.5px]">
+        <div className="absolute right-0 top-[calc(100%+6px)] z-50 w-[340px] rounded-xl border border-white/[0.12] bg-popover shadow-2xl p-1.5 text-[12.5px]">
           <div className="px-2.5 pt-1.5 pb-1 flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wide text-txt-muted">Your setups</span>
             <span className="text-[11px] text-txt-muted">{list.length}/{MAX_SETUPS}</span>

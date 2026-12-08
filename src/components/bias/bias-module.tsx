@@ -452,7 +452,7 @@ function Dropdown({ trigger, title, children }: { trigger: (open: boolean) => Re
     <div ref={ref} className="relative">
       <button onClick={() => setOpen((v) => !v)} title={title} className="flex">{trigger(open)}</button>
       {open && (
-        <div className="absolute left-0 top-9 z-50 rounded-lg border border-border-strong bg-elevated shadow-2xl">
+        <div className="absolute left-0 top-9 z-50 rounded-lg border border-white/[0.12] bg-popover shadow-2xl">
           {children(() => setOpen(false))}
         </div>
       )}
@@ -616,7 +616,7 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
         {active > 0 && <span className="ds-num text-[11px] text-txt-muted">{active}</span>}
       </button>
       {open && (
-        <div onWheel={(e) => e.stopPropagation()} className="absolute right-0 top-9 z-50 w-[388px] rounded-xl border border-border-strong bg-elevated shadow-2xl flex flex-col max-h-[min(600px,calc(100vh-170px))]">
+        <div onWheel={(e) => e.stopPropagation()} className="absolute right-0 top-9 z-50 w-[388px] rounded-xl border border-white/[0.12] bg-popover shadow-2xl flex flex-col max-h-[min(600px,calc(100vh-170px))]">
           <div className="p-2 border-b border-border">
             <div className="h-8 flex items-center gap-2 px-2.5 rounded-full bg-panel border border-border">
               <Search className="w-3.5 h-3.5 text-txt-muted shrink-0" />
@@ -644,7 +644,7 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
                   onClick={() => setCat(g.key)}
                   className={cn(
                     "h-7 px-2 rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors",
-                    cat === g.key ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary hover:bg-white/[0.05]"
+                    cat === g.key ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
                   )}
                 >
                   {g.short}
@@ -666,7 +666,7 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
                       disabled={locked}
                       onClick={() => toggle(i.id)}
                       title={why ?? i.desc}
-                      className={cn("w-full flex items-start gap-3 px-3 py-1.5 text-left", locked ? "cursor-default" : "hover:bg-white/[0.04]")}
+                      className={cn("w-full flex items-start gap-3 px-3 py-1.5 text-left", locked ? "cursor-default" : "hover:bg-elevated")}
                     >
                       <span className={cn("mt-[3px] w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0", isOn ? "bg-accent border-accent" : "border-border-strong", locked && "opacity-40")}>
                         {isOn && <Check className="w-2.5 h-2.5 text-black" strokeWidth={3} />}
@@ -687,7 +687,7 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
                   key={d.type}
                   onClick={() => addStudy(d.type)}
                   title={n ? "Add another copy with its own settings" : d.desc}
-                  className="group w-full flex items-start gap-3 px-3 py-1.5 text-left hover:bg-white/[0.04]"
+                  className="group w-full flex items-start gap-3 px-3 py-1.5 text-left hover:bg-elevated"
                 >
                   <span className={cn("mt-[3px] w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0", n ? "bg-accent border-accent" : "border-border-strong")}>
                     {n ? <span className="text-[9.5px] font-bold text-black ds-num leading-none">{n}</span> : <Plus className="w-2.5 h-2.5 text-txt-muted group-hover:text-txt-primary" strokeWidth={3} />}
@@ -760,7 +760,7 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
         <CaretDown size={14} className="text-txt-muted" />
       </button>
       {open && (
-        <div className="absolute left-0 top-11 z-50 w-[300px] ds-panel shadow-2xl overflow-hidden">
+        <div className="absolute left-0 top-11 z-50 w-[300px] rounded-xl border border-white/[0.12] bg-popover shadow-2xl overflow-hidden">
           <div className="flex items-center gap-2 px-3 h-10 border-b border-border">
             <Search className="w-3.5 h-3.5 text-txt-muted" />
             <input

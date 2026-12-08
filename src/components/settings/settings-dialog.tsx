@@ -43,7 +43,7 @@ export function SettingsDialog() {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onMouseDown={close}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(820px,calc(100vw-48px))] h-[min(600px,calc(100vh-48px))] flex rounded-2xl border border-white/[0.12] bg-bg-base shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden">
+      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(820px,calc(100vw-48px))] h-[min(600px,calc(100vh-48px))] flex rounded-2xl border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden">
         {/* Tab rail */}
         <div className="w-[188px] shrink-0 border-r border-white/[0.06] p-3 flex flex-col">
           <div className="px-2 pt-1 pb-4 text-[16px] font-semibold text-white">Settings</div>
@@ -124,7 +124,7 @@ function ProfileTab() {
   return (
     <div className="flex flex-col gap-5">
       {/* Card preview */}
-      <div className="rounded-xl border border-white/[0.06] bg-panel p-4 flex items-center gap-4">
+      <div className="rounded-xl border border-white/[0.06] bg-elevated p-4 flex items-center gap-4">
         <button onClick={() => fileRef.current?.click()} title="Upload a photo" className="relative group rounded-full shrink-0">
           <Avatar seed={user?.id ?? email} initial={name.charAt(0).toUpperCase()} size={56} imageUrl={user?.hasImage ? user.imageUrl : null} />
           <span className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[10.5px] font-medium text-white">{busy === "up" ? "…" : "Change"}</span>
@@ -159,7 +159,7 @@ function ProfileTab() {
 
 function TextInput({ value, onChange, placeholder, prefix, max }: { value: string; onChange: (v: string) => void; placeholder?: string; prefix?: string; max: number }) {
   return (
-    <div className="w-[240px] h-9 px-2.5 flex items-center gap-1 rounded-lg bg-panel border border-white/[0.12] focus-within:border-white/[0.25]">
+    <div className="w-[240px] h-9 px-2.5 flex items-center gap-1 rounded-lg bg-elevated border border-white/[0.12] focus-within:border-white/[0.25]">
       {prefix && <span className="text-[13px] text-[#8E8E96]">{prefix}</span>}
       <input
         value={value}
@@ -265,7 +265,7 @@ function ChartTab() {
             const on = look.theme === t.id;
             return (
               <div key={t.id} className="relative group">
-                <button title={t.sub} onClick={() => setL({ ...t.look, theme: t.id }, true)} className={cn("w-full rounded-xl border px-3 pt-2.5 pb-3 text-left transition-colors", on ? "border-white/[0.24] bg-elevated-2" : "border-white/[0.06] bg-panel hover:border-white/[0.14]")}>
+                <button title={t.sub} onClick={() => setL({ ...t.look, theme: t.id }, true)} className={cn("w-full rounded-xl border px-3 pt-2.5 pb-3 text-left transition-colors", on ? "border-white/[0.24] bg-elevated-2" : "border-white/[0.06] bg-elevated hover:border-white/[0.14]")}>
                   <div className="flex items-center justify-between gap-1 text-[13px] font-medium text-white"><span className="truncate">{t.label}</span>{on && <Check size={13} className="shrink-0" />}</div>
                   <ThemeStrip bg={t.look.bg} up={t.look.up} down={t.look.down} />
                 </button>
@@ -294,7 +294,7 @@ function ChartTab() {
                 autoFocus value={naming} maxLength={24} placeholder="Theme name"
                 onChange={(e) => setNaming(e.target.value)}
                 onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") saveTheme(); if (e.key === "Escape") setNaming(null); }}
-                className="w-[200px] h-8 px-2.5 rounded-lg bg-panel border border-white/[0.12] focus:border-white/[0.25] outline-none text-[12.5px] text-white placeholder:text-[#5A5A62]"
+                className="w-[200px] h-8 px-2.5 rounded-lg bg-elevated border border-white/[0.12] focus:border-white/[0.25] outline-none text-[12.5px] text-white placeholder:text-[#5A5A62]"
               />
               <button onClick={saveTheme} className="h-8 px-3 rounded-lg bg-white/[0.12] text-[12.5px] font-semibold text-white hover:bg-white/[0.16]">Save</button>
               <button onClick={() => setNaming(null)} className="h-8 px-2 text-[12.5px] text-[#8E8E96] hover:text-white">Cancel</button>
@@ -358,7 +358,7 @@ function ChartPreview({ look }: { look: ChartLook }) {
   const dash = look.crosshair === "dashed" ? "4 3" : look.crosshair === "dotted" ? "1 3" : undefined;
   const cx = pad + step * 21 + step / 2, cy = y(PREVIEW[21].c);
   return (
-    <div className="rounded-xl border border-white/[0.06] overflow-hidden" style={{ background: look.bg === "card" ? "#0B0B0E" : look.bg }}>
+    <div className="rounded-xl border border-white/[0.06] overflow-hidden" style={{ background: look.bg === "card" ? "#070709" : look.bg }}>
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full block" style={{ height: H }}>
         {look.grid !== "none" && [0.2, 0.4, 0.6, 0.8].map((f) => <line key={f} x1={0} x2={W - 50} y1={H * f} y2={H * f} stroke="rgba(255,255,255,0.05)" />)}
         {look.grid === "both" && [0.2, 0.4, 0.6, 0.8].map((f) => <line key={f} y1={0} y2={H} x1={(W - 50) * f} x2={(W - 50) * f} stroke="rgba(255,255,255,0.05)" />)}

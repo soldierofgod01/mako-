@@ -461,7 +461,7 @@ function ColumnPicker({ view, hidden, setHidden, reset }: { view: View; hidden: 
         <Columns3 className="w-4 h-4" />
       </button>
       {open && (
-        <div className="absolute right-0 top-12 z-50 w-[230px] rounded-xl border border-border-strong bg-elevated shadow-2xl py-2">
+        <div className="absolute right-0 top-12 z-50 w-[230px] rounded-xl border border-white/[0.12] bg-popover shadow-2xl py-2">
           {optional.length === 0 && <p className="px-4 py-2 text-[13px] text-txt-muted">No optional columns in this view.</p>}
           {optional.map((c) => {
             const isOn = !hidden.includes(c.id);
