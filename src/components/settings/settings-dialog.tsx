@@ -12,7 +12,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useUser } from "@clerk/nextjs";
-import { ChartLineUp, Check, Palette, Sliders, UserCircle, X, type Icon as PhIcon } from "@phosphor-icons/react";
+import { ChartLineUp, Check, Sliders, UserCircle, X, type Icon as PhIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import {
   ACCENTS, CHART_THEMES, DEFAULT_LOOK, DEFAULT_PINNED, MARKS, MAX_SAVED_THEMES, TIMEZONES, accentHex, cleanHandle, displayName, themeLookOf, usePrefs,
@@ -28,7 +28,6 @@ const TABS: { id: SettingsTab; label: string; icon: PhIcon }[] = [
   { id: "profile", label: "Profile", icon: UserCircle },
   { id: "trading", label: "Trading", icon: Sliders },
   { id: "chart", label: "Chart", icon: ChartLineUp },
-  { id: "appearance", label: "Appearance", icon: Palette },
 ];
 
 export function SettingsDialog() {
@@ -72,7 +71,6 @@ export function SettingsDialog() {
             {open === "profile" && <ProfileTab />}
             {open === "trading" && <TradingTab />}
             {open === "chart" && <ChartTab />}
-            {open === "appearance" && <AppearanceTab />}
           </div>
         </div>
       </div>
@@ -392,24 +390,6 @@ function MiniCandles({ up, down, bg }: { up: string; down: string; bg: string })
         );
       })}
     </svg>
-  );
-}
-
-// ─── Appearance ──────────────────────────────────────────────────
-// The Mako look itself (near-black, silver) is not a setting: coloured themes,
-// shades and accents were tried on 8 Dec and dropped (Sid: they ruin the vibe /
-// barely differ). The theme-token plumbing stays for a possible light mode later.
-function AppearanceTab() {
-  const radius = usePrefs((s) => s.radius);
-  const update = usePrefs((s) => s.update);
-  return (
-    <div className="flex flex-col gap-5">
-      <Section title="Shape">
-        <Row label="Corner radius" hint="How rounded the panels are">
-          <Seg value={radius} options={[{ v: "none", label: "None" }, { v: "small", label: "Small" }, { v: "default", label: "Default" }, { v: "large", label: "Large" }]} onChange={(v) => update((s) => ({ ...s, radius: v }))} />
-        </Row>
-      </Section>
-    </div>
   );
 }
 

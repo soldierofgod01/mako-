@@ -189,7 +189,7 @@ interface PrefsStore extends Prefs {
   openSettings: (tab?: SettingsTab) => void;
   closeSettings: () => void;
 }
-export type SettingsTab = "profile" | "trading" | "chart" | "appearance";
+export type SettingsTab = "profile" | "trading" | "chart";
 
 const pick = (s: PrefsStore): Prefs => ({ profile: s.profile, trading: s.trading, look: s.look, themes: s.themes, appTheme: s.appTheme, radius: s.radius, accent: s.accent, setupAt: s.setupAt });
 

@@ -20,7 +20,6 @@ export function AppShell() {
   const { activeModule, setActiveModule, setBiasCoin } = useAppStore();
   const { userId, isLoaded } = useAuth();
   const loadPrefs = usePrefs((s) => s.load);
-  const radius = usePrefs((s) => s.radius);
   // Applying a setup bumps this so the Terminal remounts and re-reads its saved state.
   const setupEpoch = useSetups((s) => s.epoch);
   // Modules read their saved settings from browser storage when they mount,
@@ -57,14 +56,14 @@ export function AppShell() {
     return () => { dead = true; };
   }, [isLoaded, userId, ready, loadPrefs, setActiveModule, setBiasCoin]);
 
-  // Mako palette + the user's corner radius: CSS variables on <html> that every colour token reads.
+  // Mako palette as CSS variables on <html> (every colour token reads them).
   useEffect(() => {
     const root = document.documentElement;
-    // Always the Mako palette + silver (themes / accents dropped 8 Dec); only the radius is the user's.
+    // Always the Mako palette, silver and default radius (themes / accents / radius dropped 8 Dec).
     const mako = appTheme("mako");
-    for (const [k, v] of Object.entries(themeVars(mako, mako.accent, radius))) root.style.setProperty(k, v);
+    for (const [k, v] of Object.entries(themeVars(mako, mako.accent, "default"))) root.style.setProperty(k, v);
     root.style.colorScheme = "dark";
-  }, [radius]);
+  }, []);
 
   // No splash / hub - app opens straight into the dashboard (v20).
   return (
