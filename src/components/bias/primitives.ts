@@ -21,7 +21,7 @@ import type {
 import type { Trade } from "@/lib/bias/engine";
 import { imbalanceAt, type FootprintBar, type HeatFrame } from "@/lib/bias/footprint";
 import { bandLevels, type LiqBand, type LiqHeatFrame, type LiqRow } from "@/lib/liqmap/liqmap";
-import { profileEdge, rowAlpha, snapRow } from "./profile-paint";
+import { rowAlpha, snapRow } from "./profile-paint";
 
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -504,12 +504,11 @@ export class ProfileLayer extends Layer {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const maxW = mediaSize.width * this.widthFrac;
       const left = this.side === "left";
-      const edge: { x: number; y: number; h: number }[] = [];
       for (const b of this.bins) {
         const ya = s.priceToCoordinate(b.hi);
         const yb = s.priceToCoordinate(b.lo);
         if (ya == null || yb == null) continue;
-        const { top, h, tall } = snapRow(ctx, ya, yb);
+        const { top, h } = snapRow(ctx, ya, yb);
         if (top > mediaSize.height || top + h < 0) continue;
         const net = b.buy - b.sell;
         const w = ((delta ? Math.abs(net) : b.vol) / maxV) * maxW;
@@ -533,13 +532,11 @@ export class ProfileLayer extends Layer {
           ctx.fillStyle = `rgba(237,237,239,${a * 0.75})`;
           ctx.fillRect(x0, top, w, h);
         }
-        if (!tall && !delta) edge.push({ x: left ? x0 + w : x0, y: top, h });
         if (isPoc) {
           ctx.fillStyle = "rgba(237,237,239,0.85)";
           ctx.fillRect(left ? x0 + w - 1.5 : x0, top, 1.5, h);
         }
       }
-      profileEdge(ctx, edge);
     });
   }
 }

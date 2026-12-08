@@ -4,7 +4,7 @@
 
 import { volumeProfile, type VolumeProfile } from "@/lib/bias/chart-math";
 import type { Candle } from "@/lib/bias/engine";
-import { profileEdge, rowAlpha, snapRow } from "./profile-paint";
+import { rowAlpha, snapRow } from "./profile-paint";
 import {
   arrowHead, dashArray, distToPoly, distToSeg, dot, extendSeg, far, fillPoly, fmtSpan, GREEN, HIT, inBox, inPoly, line, pill, poly, RED,
   rgba, signedPct, solid, tag, tagFit, text, textBlock, FONT,
@@ -1177,19 +1177,17 @@ function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean, layer: "un
   for (const b of prof.bins) { maxV = Math.max(maxV, b.vol); maxD = Math.max(maxD, Math.abs(b.buy - b.sell)); maxSide = Math.max(maxSide, b.buy, b.sell); }
   const pocBin = prof.bins.findIndex((b) => prof.poc >= b.lo && prof.poc <= b.hi);
   const outline: Scr[] = [];
-  const edge: { x: number; y: number; h: number }[] = [];
   const disp = o.display ?? "total";
   prof.bins.forEach((b, bi) => {
     const ya = k.y(b.hi), yb = k.y(b.lo);
     if (ya == null || yb == null) return;
-    const rh = Math.abs(yb - ya), { top, h, tall } = snapRow(ctx, ya, yb);
+    const rh = Math.abs(yb - ya), { top, h } = snapRow(ctx, ya, yb);
     const midP = (b.lo + b.hi) / 2;
     const inVa = midP >= prof.val && midP <= prof.vah;
     const a = rowAlpha(bi === pocBin, inVa);
     // Custom outside-VA colours replace the faded default.
     const bc = !inVa && o.buyOut ? rgba(o.buyOut, 1) : rgba(buyC, a), sc = !inVa && o.sellOut ? rgba(o.sellOut, 1) : rgba(sellC, a);
     const delta = b.buy - b.sell;
-    if (under && disp === "total" && !tall && b.vol > 0) edge.push({ x: base + dir * (b.vol / maxV) * maxW, y: top, h });
     if (!under) {
       // fills live under the candles
     } else if (disp === "total") {
@@ -1224,7 +1222,6 @@ function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean, layer: "un
       text(ctx, lbl, base + dir * (end + 3), top + rh / 2, "rgba(220,220,226,0.85)", right ? "right" : "left", px, 500);
     }
   });
-  profileEdge(ctx, edge);
   if (under) {
     if (outline.length > 1) poly(ctx, { color: d.style.color, width: 1.25, dash: false }, outline, false, 0.9);
     return;
