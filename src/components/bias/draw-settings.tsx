@@ -13,6 +13,8 @@ import {
   type LevelStyle, type LineStyle, type Pt, type StatKey,
 } from "./drawings";
 import { ColorSwatch, joinColor, splitColor } from "./draw-color";
+import { usePrefs } from "@/lib/prefs/prefs";
+import { themePair } from "./theme-colors";
 
 type Sel = NonNullable<DrawUiState["selected"]>;
 /** Price rounded to the chart axis precision (same rule as the price scale). */
@@ -742,7 +744,15 @@ function FrvpSource({ o, set }: P) {
     </div>
   );
 }
+/** Shown when a colour has been picked by hand: go back to following the chart theme. */
+export function ThemeReset({ own, reset }: { own: string | undefined; reset: () => void }) {
+  if (own === undefined) return <span className="text-[11.5px] text-[#8E8E96]">Theme</span>;
+  return <button onClick={reset} className="text-[11.5px] text-[#B4B4BA] hover:text-white underline underline-offset-4 decoration-white/20">Use theme</button>;
+}
+
 function FrvpStyle({ d, o, set }: P) {
+  const look = usePrefs((s) => s.look);
+  const theme = themePair(look);
   const border = o.border ?? { on: o.box !== false, color: joinColor(splitColor(d.style.color).hex, 0.35), line: "dashed" as LineStyle, width: 1 };
   const dflt = FRVP_DEFAULT();
   const lv = (key: "poc" | "vah" | "val", name: string) => {
@@ -781,10 +791,10 @@ function FrvpStyle({ d, o, set }: P) {
           </Row>
         </Section>
         <Section title="Colors">
-          <Row label="Buy"><ColorSwatch withHex value={o.buyColor ?? "#1FB880"} onChange={(c) => set({ buyColor: c })} /></Row>
-          <Row label="Sell"><ColorSwatch withHex value={o.sellColor ?? "#EF4444"} onChange={(c) => set({ sellColor: c })} /></Row>
-          <Row label="Buy (outside VA)"><ColorSwatch withHex value={o.buyOut ?? joinColor(splitColor(o.buyColor ?? "#1FB880").hex, 0.15)} onChange={(c) => set({ buyOut: c })} /></Row>
-          <Row label="Sell (outside VA)"><ColorSwatch withHex value={o.sellOut ?? joinColor(splitColor(o.sellColor ?? "#EF4444").hex, 0.15)} onChange={(c) => set({ sellOut: c })} /></Row>
+          <Row label="Buy"><ThemeReset own={o.buyColor} reset={() => set({ buyColor: undefined, buyOut: undefined })} /><ColorSwatch withHex value={o.buyColor ?? theme.up} onChange={(c) => set({ buyColor: c })} /></Row>
+          <Row label="Sell"><ThemeReset own={o.sellColor} reset={() => set({ sellColor: undefined, sellOut: undefined })} /><ColorSwatch withHex value={o.sellColor ?? theme.down} onChange={(c) => set({ sellColor: c })} /></Row>
+          <Row label="Buy (outside VA)"><ColorSwatch withHex value={o.buyOut ?? joinColor(splitColor(o.buyColor ?? theme.up).hex, 0.15)} onChange={(c) => set({ buyOut: c })} /></Row>
+          <Row label="Sell (outside VA)"><ColorSwatch withHex value={o.sellOut ?? joinColor(splitColor(o.sellColor ?? theme.down).hex, 0.15)} onChange={(c) => set({ sellOut: c })} /></Row>
         </Section>
       </div>
       <div>

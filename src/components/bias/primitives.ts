@@ -21,6 +21,7 @@ import type {
 import type { Trade } from "@/lib/bias/engine";
 import { imbalanceAt, type FootprintBar, type HeatFrame } from "@/lib/bias/footprint";
 import { bandLevels, type LiqBand, type LiqHeatFrame, type LiqRow } from "@/lib/liqmap/liqmap";
+import { profileEdge, rowAlpha, snapRow } from "./profile-paint";
 
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -472,7 +473,8 @@ export class ProfileLayer extends Layer {
   down = "239,68,68";
   /** Which indicator these rows belong to (for double-click → settings). */
   owner: "vpvr" | "profile" | null = null;
-  private view = new View("normal", (target) => this.drawProfile(target));
+  // Under the candles, so price stays readable through the profile.
+  private view = new View("bottom", (target) => this.drawProfile(target));
   paneViews() { return this.enabled ? [this.view] : []; }
   /** Is (x, y) — pane pixels — on a drawn row? Rows thinner than 12px count as 12px wide. */
   hit(x: number, y: number, paneWidth: number): boolean {
@@ -491,8 +493,8 @@ export class ProfileLayer extends Layer {
     return false;
   }
 
-  // Rows are split buy (left part, green) | sell (right part, red), anchored to the
-  // right edge. Value area brighter, outside dimmer, POC row brightest.
+  // Rows are split buy | sell, anchored to the chosen edge. Value area brighter,
+  // outside dimmer, POC row brightest.
   private drawProfile(target: Target) {
     const s = this.series;
     if (!s || !this.bins.length) return;
@@ -502,12 +504,12 @@ export class ProfileLayer extends Layer {
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const maxW = mediaSize.width * this.widthFrac;
       const left = this.side === "left";
+      const edge: { x: number; y: number; h: number }[] = [];
       for (const b of this.bins) {
         const ya = s.priceToCoordinate(b.hi);
         const yb = s.priceToCoordinate(b.lo);
         if (ya == null || yb == null) continue;
-        const top = Math.min(ya, yb);
-        const h = Math.max(1, Math.abs(yb - ya) - (Math.abs(yb - ya) > 3 ? 1 : 0));
+        const { top, h, tall } = snapRow(ctx, ya, yb);
         if (top > mediaSize.height || top + h < 0) continue;
         const net = b.buy - b.sell;
         const w = ((delta ? Math.abs(net) : b.vol) / maxV) * maxW;
@@ -515,7 +517,7 @@ export class ProfileLayer extends Layer {
         const mid = (b.lo + b.hi) / 2;
         const isPoc = this.poc >= b.lo && this.poc <= b.hi;
         const inVa = mid >= this.val && mid <= this.vah;
-        const a = isPoc ? 0.62 : inVa ? 0.36 : 0.15;
+        const a = rowAlpha(isPoc, inVa);
         // Row spans [x0, x0 + w]; buy part and POC mark sit on the inner (candle) side.
         const x0 = left ? 2 : mediaSize.width - 2 - w;
         if (this.display === "split") {
@@ -531,11 +533,13 @@ export class ProfileLayer extends Layer {
           ctx.fillStyle = `rgba(237,237,239,${a * 0.75})`;
           ctx.fillRect(x0, top, w, h);
         }
+        if (!tall && !delta) edge.push({ x: left ? x0 + w : x0, y: top, h });
         if (isPoc) {
           ctx.fillStyle = "rgba(237,237,239,0.85)";
           ctx.fillRect(left ? x0 + w - 1.5 : x0, top, 1.5, h);
         }
       }
+      profileEdge(ctx, edge);
     });
   }
 }

@@ -49,6 +49,7 @@ import { DrawTextEditor, DrawToolbar } from "./draw-toolbar";
 import { DrawSelectionBar } from "./draw-settings";
 import type { SnapApi } from "./chart-snapshot";
 import { usePrefs, type ChartLook } from "@/lib/prefs/prefs";
+import { autoColor, themePair, type ThemePair } from "./theme-colors";
 
 // ════════════════════════════════════════════════════════════════
 // Mako chart — TradingView-standard presentation.
@@ -147,24 +148,29 @@ export const DEFAULT_INDICATORS: Indicators = {
 const on = (s: IndicatorState) => s === "on";
 
 /** Legend swatch per indicator — matches what's drawn. */
-const SWATCH: Partial<Record<IndicatorId, string>> = {
-  volume: "linear-gradient(90deg, rgba(31,184,128,0.6) 50%, rgba(239,68,68,0.6) 50%)",
-  vwap: "#E0B341",
-  vpvr: "linear-gradient(90deg, rgba(31,184,128,0.8) 50%, rgba(239,68,68,0.8) 50%)",
-  profile: "linear-gradient(90deg, rgba(31,184,128,0.8) 50%, rgba(239,68,68,0.8) 50%)",
-  liqs: "linear-gradient(90deg, #F59E0B 50%, #60A5FA 50%)",
-  gex: "#A78BFA",
-  delta: "linear-gradient(90deg, #1FB880 50%, #EF4444 50%)",
-  cvd: "#EDEDEF",
-  dvol: "#A78BFA",
-  rv: "#38BDF8",
-  oi: "linear-gradient(90deg, #1FB880 50%, #EF4444 50%)",
-  regimes: "linear-gradient(90deg, #1FB880 25%, #EF4444 25% 50%, #38BDF8 50% 75%, #F59E0B 75%)",
-  funding: "linear-gradient(90deg, #1FB880 50%, #EF4444 50%)",
-  absorption: "linear-gradient(90deg, #38BDF8 50%, #F59E0B 50%)",
-  barstats: "#9B9BA0",
-  bubbles: "linear-gradient(90deg, #1FB880 50%, #EF4444 50%)",
-};
+const split = (up: string, down: string) => `linear-gradient(90deg, ${up} 50%, ${down} 50%)`;
+function swatchFor(id: IndicatorId, s: ChartSettings, look: ThemePair): string | undefined {
+  const pair = themePair(look);
+  const both = (v: { up: string; down: string }) => split(css(autoColor(v.up, "up", pair)), css(autoColor(v.down, "down", pair)));
+  switch (id) {
+    case "volume": return split(css(s.volume.up === DEFAULT_SETTINGS.volume.up ? `${look.up}99` : s.volume.up), css(s.volume.down === DEFAULT_SETTINGS.volume.down ? `${look.down}99` : s.volume.down));
+    case "vpvr": return both(s.vpvr);
+    case "profile": return both(s.profile);
+    case "delta": return both(s.delta);
+    case "oi": return both(s.oi);
+    case "funding": return both(s.funding);
+    case "vwap": return "#E0B341";
+    case "liqs": return split("#F59E0B", "#60A5FA");
+    case "gex": case "dvol": return "#A78BFA";
+    case "cvd": return "#EDEDEF";
+    case "rv": return "#38BDF8";
+    case "regimes": return "linear-gradient(90deg, #1FB880 25%, #EF4444 25% 50%, #38BDF8 50% 75%, #F59E0B 75%)";
+    case "absorption": return split("#38BDF8", "#F59E0B");
+    case "barstats": return "#9B9BA0";
+    case "bubbles": return split("#1FB880", "#EF4444");
+    default: return undefined;
+  }
+}
 
 /** Hyperliquid prices carry at most 5 significant figures, so BTC trades in whole
  *  dollars (60,367) and a $0.012345 coin in 6 decimals. Show exactly that many. */
@@ -410,6 +416,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     // Drawings live on the candle series (price pane) and take mouse input on the chart wrapper.
     const dc = new DrawingController();
     dc.onState = setDrawUi;
+    dc.theme = themePair(lookRef.current);
     dc.fmt = (p) => { const d = precisionFor(Math.abs(p) || 1); return p.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); };
     candleRef.current.attachPrimitive(dc);
     dc.bind(wrapRef.current);
@@ -444,6 +451,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       l.enabled = false;
       candleRef.current.attachPrimitive(l);
     }
+    // Volume profile drawings fill below the candles. Attached after the heatmaps so they stay above those.
+    candleRef.current.attachPrimitive(dc.underlay);
     const studyMap = studyRefs.current;
     hlRef.current = createSeriesMarkers(candleRef.current, []);
     absMarkRef.current = createSeriesMarkers(candleRef.current, []);
@@ -989,7 +998,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
   useEffect(() => {
     try {
-      const oiUp = css(settings.oi.up), oiDn = css(settings.oi.down);
+      const pair = themePair(lookRef.current);
+      const oiUp = css(autoColor(settings.oi.up, "up", pair)), oiDn = css(autoColor(settings.oi.down, "down", pair));
       const oiLine = settings.oi.plot === "line";
       oiLineRef.current?.applyOptions({ upColor: oiUp, downColor: oiDn, borderUpColor: oiUp, borderDownColor: oiDn, wickUpColor: oiUp, wickDownColor: oiDn });
       oiLine2Ref.current?.applyOptions({ color: css(settings.oi.color) });
@@ -1002,7 +1012,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
           : []
       );
       const fu = FUND_UNITS[settings.funding.unit];
-      const fUp = settings.funding.up, fDn = settings.funding.down;
+      const fUp = autoColor(settings.funding.up, "up", pair), fDn = autoColor(settings.funding.down, "down", pair);
       fundRef.current?.applyOptions({
         topLineColor: withAlpha(fUp, 0.9), topFillColor1: withAlpha(fUp, 0.28), topFillColor2: withAlpha(fUp, 0.04),
         bottomLineColor: withAlpha(fDn, 0.9), bottomFillColor1: withAlpha(fDn, 0.04), bottomFillColor2: withAlpha(fDn, 0.28),
@@ -1016,7 +1026,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
           chart.candles.filter((k) => deltaByT.has(k.t)).map((k) => {
             const d = deltaByT.get(k.t)!;
             const f = flagged.get(k.t);
-            const color = f ? (f === 1 ? "rgba(245,158,11,1)" : "rgba(56,189,248,1)") : d.net >= 0 ? "rgba(31,184,128,0.28)" : "rgba(239,68,68,0.28)";
+            const color = f ? (f === 1 ? "rgba(245,158,11,1)" : "rgba(56,189,248,1)") : withAlpha(d.net >= 0 ? pair.up : pair.down, 0.28);
             return { time: ts(k.t), value: d.net, color };
           })
         );
@@ -1047,7 +1057,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         st.refresh();
       }
     } catch { /* ignore */ }
-  }, [oiBars, fundBars, absMarks, deltaByT, chart, showOi, showFund, showStats, showReg, showAbs, regimeView, settings.oi, settings.funding, settings.barstats.cvd]);
+  }, [oiBars, fundBars, absMarks, deltaByT, chart, showOi, showFund, showStats, showReg, showAbs, regimeView, settings.oi, settings.funding, settings.barstats.cvd, look.up, look.down]);
 
   // ── Gamma levels: flip + biggest dealer-gamma strikes as price lines ──
   useEffect(() => {
@@ -1096,6 +1106,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const c = chartRef.current;
     if (!c) return;
     c.applyOptions(lookOptions(look));
+    drawRef.current?.setTheme(themePair(look));
     // Formatters read lookRef; re-set them so the axis redraws in the new timezone.
     const { tick, time } = baseFmtRef.current;
     if (tick && time) c.applyOptions({ timeScale: { tickMarkFormatter: ((...a: never[]) => tick(...a)) as never }, localization: { timeFormatter: ((...a: never[]) => time(...a)) as never } });
@@ -1231,13 +1242,15 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         deltaRef.current.applyOptions({ priceScaleId: cvdOn ? "delta" : "right" });
         // Shade bars by size: the biggest 10% read solid, small ones fade.
         const ds = settings.delta;
+        const pair = themePair(lookRef.current);
+        const dUp = autoColor(ds.up, "up", pair), dDn = autoColor(ds.down, "down", pair);
         const mags = deltas.map((d) => Math.abs(d.net)).sort((a, b) => a - b);
         const p90 = mags[Math.floor(mags.length * 0.9)] || 1;
         deltaRef.current.setData(
           on(indicators.delta)
             ? deltas.map((d) => {
                 const a = ds.shade ? 0.3 + 0.6 * Math.min(1, Math.abs(d.net) / p90) : 0.75;
-                return { time: ts(d.t), value: d.net, color: withAlpha(d.net >= 0 ? ds.up : ds.down, +a.toFixed(2)) };
+                return { time: ts(d.t), value: d.net, color: withAlpha(d.net >= 0 ? dUp : dDn, +a.toFixed(2)) };
               })
             : []
         );
@@ -1263,7 +1276,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         const cvdOnLine = on(indicators.cvd) && cs_.plot === "line";
         const cvdOnCandles = on(indicators.cvd) && cs_.plot === "candles";
         cvdRef.current?.applyOptions({ color: css(cs_.color), lineWidth: cs_.width as 1, priceScaleId: cvdOnLine ? "right" : "cvd" });
-        cvdCandleRef.current?.applyOptions({ priceScaleId: cvdOnCandles ? "right" : "cvd" });
+        const cu = pair.up, cd_ = pair.down;
+        cvdCandleRef.current?.applyOptions({ priceScaleId: cvdOnCandles ? "right" : "cvd", upColor: cu, downColor: cd_, borderUpColor: cu, borderDownColor: cd_, wickUpColor: cu, wickDownColor: cd_ });
         cvdRef.current?.setData(cvdOnLine ? usable.map((p) => ({ time: ts(p.t), value: p.c })) : []);
         cvdCandleRef.current?.setData(cvdOnCandles ? usable.map((p) => ({ time: ts(p.t), open: p.o, high: Math.max(p.o, p.c), low: Math.min(p.o, p.c), close: p.c })) : []);
       }
@@ -1394,8 +1408,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       p.owner = active ? (useVp ? "vpvr" : "profile") : null;
       p.side = ps.side;
       p.display = ps.display;
-      p.up = rgbOf(ps.up);
-      p.down = rgbOf(ps.down);
+      const pair = themePair(lookRef.current);
+      p.up = rgbOf(autoColor(ps.up, "up", pair));
+      p.down = rgbOf(autoColor(ps.down, "down", pair));
       p.widthFrac = ps.width / 100;
       if (active) { p.bins = active.bins; p.poc = active.poc; p.vah = active.vah; p.val = active.val; }
       p.refresh();
@@ -1438,8 +1453,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     if (showLines && active) {
       const lab = { axisLabelVisible: true, axisLabelColor: "#26262B", axisLabelTextColor: "#EDEDEF" };
       linesRef.current.push(cs.createPriceLine({ price: active.poc, color: "rgba(237,237,239,0.6)", lineWidth: 1, lineStyle: LineStyle.Solid, title: "POC", ...lab }));
-      linesRef.current.push(cs.createPriceLine({ price: active.vah, color: "rgba(237,237,239,0.28)", lineWidth: 1, lineStyle: LineStyle.Dashed, title: "VAH", ...lab }));
-      linesRef.current.push(cs.createPriceLine({ price: active.val, color: "rgba(237,237,239,0.28)", lineWidth: 1, lineStyle: LineStyle.Dashed, title: "VAL", ...lab }));
+      linesRef.current.push(cs.createPriceLine({ price: active.vah, color: "rgba(237,237,239,0.28)", lineWidth: 1, lineStyle: LineStyle.Solid, title: "VAH", ...lab }));
+      linesRef.current.push(cs.createPriceLine({ price: active.val, color: "rgba(237,237,239,0.28)", lineWidth: 1, lineStyle: LineStyle.Solid, title: "VAL", ...lab }));
     }
     for (const l of liqs) {
       const longSide = l.longUsd >= l.shortUsd;
@@ -1458,7 +1473,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         title: `liq ${fmtUsd(n!.usd).replace("+", "")}`,
       }));
     }
-  }, [liqView, profile, vpvr, liqLevels, of.lastPx, indicators.profile, indicators.vpvr, indicators.liqs, indicators.footprint, settings.vpvr, settings.profile, settings.liqs]);
+  }, [liqView, profile, vpvr, liqLevels, of.lastPx, indicators.profile, indicators.vpvr, indicators.liqs, indicators.footprint, settings.vpvr, settings.profile, settings.liqs, look.up, look.down]);
 
   // ── Leave room on the right for a right-side profile, so it doesn't sit on the newest candles ──
   const profileGap = (() => {
@@ -1753,7 +1768,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     onRemove: () => remove(id),
     onSettings: SETTING_FIELDS[id] ? () => openSettings(id) : undefined,
     settingsOpen: settingsFor === id,
-    dot: SWATCH[id],
+    dot: swatchFor(id, settings, look),
   });
   const paneLegend = (id: IndicatorId, top: number | null | undefined, left = 6) =>
     drawn(id) && top != null ? (
@@ -1873,7 +1888,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const id = settingsFor as IndicatorId;
     const fields = SETTING_FIELDS[id];
     if (!fields || rawIndicators[id] === undefined || rawIndicators[id] === "off") return null;
-    const sk = id as keyof Omit<ChartSettings, "showOn">;
+    const sk = id as keyof Omit<ChartSettings, "showOn" | "rev">;
     const info = INDICATORS.find((i) => i.id === id);
     return {
       key: id, title: info?.label ?? id, desc: info?.desc, fields, values: settings[sk] as unknown as Values,

@@ -22,12 +22,16 @@ export interface SettingField {
   step?: number;
   suffix?: string;
   hint?: string;
+  /** Colour fields that can follow the chart theme: which candle colour "auto" means. */
+  auto?: "up" | "down";
   /** Only shown (and only matters) when this returns true. */
   when?: (v: Values) => boolean;
 }
 export type LineKind = "solid" | "dashed" | "dotted";
 
 export interface ChartSettings {
+  /** Saved-format revision (see loadSettings). */
+  rev: number;
   volume: { height: number; up: string; down: string };
   vwap: { anchor: "day" | "week" | "month"; src: "hlc3" | "close" | "hl2" | "ohlc4"; band1: boolean; mult1: number; band2: boolean; mult2: number; fill: boolean; color: string; width: number };
   vpvr: { rows: number; va: number; display: "split" | "total" | "delta"; width: number; side: "right" | "left"; lines: boolean; up: string; down: string };
@@ -50,15 +54,17 @@ export interface ChartSettings {
   showOn: Record<string, number[] | undefined>;
 }
 
+export const SETTINGS_REV = 3;
 export const DEFAULT_SETTINGS: ChartSettings = {
+  rev: SETTINGS_REV,
   volume: { height: 18, up: "#1FB88047", down: "#EF444447" },
   vwap: { anchor: "day", src: "hlc3", band1: true, mult1: 1, band2: false, mult2: 2, fill: true, color: "#E0B341", width: 1 },
-  vpvr: { rows: 80, va: 70, display: "split", width: 22, side: "right", lines: true, up: "#1FB880", down: "#EF4444" },
-  profile: { rows: 48, va: 70, display: "split", width: 22, side: "right", lines: true, up: "#1FB880", down: "#EF4444" },
-  delta: { shade: true, up: "#1FB880", down: "#EF4444" },
+  vpvr: { rows: 80, va: 70, display: "split", width: 22, side: "right", lines: true, up: "auto", down: "auto" },
+  profile: { rows: 48, va: 70, display: "split", width: 22, side: "right", lines: true, up: "auto", down: "auto" },
+  delta: { shade: true, up: "auto", down: "auto" },
   cvd: { reset: "never", window: 200, plot: "line", color: "#EDEDEF", width: 1 },
-  oi: { plot: "candles", up: "#1FB880", down: "#EF4444", color: "#EDEDEF" },
-  funding: { unit: "1h", up: "#1FB880", down: "#EF4444" },
+  oi: { plot: "candles", up: "auto", down: "auto", color: "#EDEDEF" },
+  funding: { unit: "1h", up: "auto", down: "auto" },
   regimes: { window: 24 },
   absorption: { strength: "normal" },
   barstats: { cvd: "day" },
@@ -77,6 +83,8 @@ export const SETTINGS_KEY_V1 = "mako:chart:settings:v1";
 
 const style = (f: Omit<SettingField, "tab">): SettingField => ({ ...f, tab: "style" });
 const color = (key: string, label: string, section?: string): SettingField => style({ key, label, type: "color", section });
+/** A colour that follows the chart theme until the user picks one. */
+const themed = (key: "up" | "down", label: string): SettingField => ({ ...color(key, label, "Colours"), auto: key });
 
 const SRC_OPTS = [
   { v: "hlc3", label: "Typical (H+L+C)/3", sub: "The standard VWAP price" },
@@ -95,8 +103,8 @@ const PROFILE_FIELDS = (rowsDefaultMax: number): SettingField[] => [
   ] }),
   style({ key: "width", label: "Width", type: "number", min: 5, max: 50, step: 1, suffix: "%", section: "Rows", hint: "Longest row as a share of the chart width" }),
   style({ key: "side", label: "Side", type: "select", section: "Rows", options: [{ v: "right", label: "Right" }, { v: "left", label: "Left" }] }),
-  color("up", "Buy", "Colours"),
-  color("down", "Sell", "Colours"),
+  themed("up", "Buy"),
+  themed("down", "Sell"),
 ];
 
 export const SETTING_FIELDS: Partial<Record<IndicatorId, SettingField[]>> = {
@@ -141,8 +149,8 @@ export const SETTING_FIELDS: Partial<Record<IndicatorId, SettingField[]>> = {
   profile: PROFILE_FIELDS(160),
   delta: [
     style({ key: "shade", label: "Shade by size", type: "toggle", hint: "Big bars solid, small bars faded" }),
-    color("up", "Buying", "Colours"),
-    color("down", "Selling", "Colours"),
+    themed("up", "Buying"),
+    themed("down", "Selling"),
   ],
   cvd: [
     { key: "reset", label: "Reset", type: "select", section: "Calculation", options: [
@@ -163,8 +171,8 @@ export const SETTING_FIELDS: Partial<Record<IndicatorId, SettingField[]>> = {
       { v: "candles", label: "Candles", sub: "Open, high, low and close of OI in each bar" },
       { v: "line", label: "Line", sub: "OI at each bar's close" },
     ] }),
-    color("up", "Rising", "Colours"),
-    color("down", "Falling", "Colours"),
+    themed("up", "Rising"),
+    themed("down", "Falling"),
     { ...color("color", "Line", "Colours"), when: (v) => v.plot === "line" },
   ],
   funding: [
@@ -174,8 +182,8 @@ export const SETTING_FIELDS: Partial<Record<IndicatorId, SettingField[]>> = {
       { v: "24h", label: "Per day" },
       { v: "apr", label: "Annualised (APR)", sub: "Compare with a yield or cost of carry" },
     ] },
-    color("up", "Longs pay", "Colours"),
-    color("down", "Shorts pay", "Colours"),
+    themed("up", "Longs pay"),
+    themed("down", "Shorts pay"),
   ],
   regimes: [
     { key: "window", label: "Summary window", type: "number", min: 6, max: 200, step: 1, suffix: "bars", hint: "Bars the positioning card sums over" },
@@ -237,7 +245,7 @@ export function validField(f: SettingField, v: unknown): FieldValue | undefined 
       return Math.min(f.max ?? Infinity, Math.max(f.min ?? -Infinity, v));
     }
     case "toggle": return typeof v === "boolean" ? v : undefined;
-    case "color": return typeof v === "string" && COLOR_RE.test(v.trim()) ? v : undefined;
+    case "color": return typeof v === "string" && ((f.auto && v === "auto") || COLOR_RE.test(v.trim())) ? v : undefined;
     case "width": return typeof v === "number" && v >= 1 && v <= 4 ? v : undefined;
     case "line": return v === "solid" || v === "dashed" || v === "dotted" ? v : undefined;
   }
@@ -270,9 +278,17 @@ export function loadSettings(raw: string | null, rawV1?: string | null): ChartSe
     } catch { saved = null; }
   }
   if (!saved) return out as unknown as ChartSettings;
+  // Before rev 3 the whole object was saved with fixed green / red, whether or not
+  // the user had touched them. Those become "auto" so they follow the theme. Once a
+  // save carries rev 3, a green or red the user picks is kept.
+  const old = saved.rev !== SETTINGS_REV;
   for (const [id, fields] of Object.entries(SETTING_FIELDS)) {
     if (!fields) continue;
     out[id] = mergeValues(out[id], fields, saved[id]);
+    if (!old) continue;
+    for (const f of fields) {
+      if (f.auto && String(out[id][f.key]).toUpperCase() === (f.auto === "up" ? "#1FB880" : "#EF4444")) out[id][f.key] = "auto";
+    }
   }
   const so = saved.showOn;
   if (so && typeof so === "object") {

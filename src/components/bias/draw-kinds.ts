@@ -4,6 +4,7 @@
 
 import { volumeProfile, type VolumeProfile } from "@/lib/bias/chart-math";
 import type { Candle } from "@/lib/bias/engine";
+import { profileEdge, rowAlpha, snapRow } from "./profile-paint";
 import {
   arrowHead, dashArray, distToPoly, distToSeg, dot, extendSeg, far, fillPoly, fmtSpan, GREEN, HIT, inBox, inPoly, line, pill, poly, RED,
   rgba, signedPct, solid, tag, tagFit, text, textBlock, FONT,
@@ -22,9 +23,12 @@ export interface KindDef {
   widths?: boolean;
   style?: () => DrawStyle;
   opts?: () => DrawOpts | undefined;
-  axis?: (d: Drawing) => number[];
+  /** Prices to tag on the price axis. */
+  axis?: (d: Drawing, selected: boolean, k: Kit | null) => number[];
   timeAxis?: (d: Drawing) => number[];
   draw: (ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean) => void;
+  /** Painted under the candles (filled areas). */
+  under?: (ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean) => void;
   hit: (k: Kit, d: Drawing, s: Scr[], x: number, y: number) => boolean;
   handles?: (k: Kit, d: Drawing, s: Scr[]) => Scr[];
   apply?: (k: Kit, d: Drawing, h: number, cur: Pt) => void;
@@ -579,7 +583,15 @@ export const KINDS: Record<DrawKind, KindDef> = {
   },
   frvp: {
     label: "Fixed range volume profile", points: 2, colors: true, opts: FRVP_DEFAULT,
-    draw: (ctx, k, d, s, sel) => drawFrvp(ctx, k, d, s, sel),
+    under: (ctx, k, d, s, sel) => drawFrvp(ctx, k, d, s, sel, "under"),
+    draw: (ctx, k, d, s, sel) => drawFrvp(ctx, k, d, s, sel, "over"),
+    // A selected profile shows its levels on the price axis.
+    axis: (d, selected, k) => {
+      const prof = selected && k ? frvpProfile(k, d) : null;
+      if (!prof) return [];
+      const o = d.opts ?? {};
+      return [...(o.poc?.on === false ? [] : [prof.poc]), ...(o.vah?.on === false ? [] : [prof.vah]), ...(o.val?.on === false ? [] : [prof.val])];
+    },
     hit: (k, d, s, x, y) => {
       const prof = frvpProfile(k, d);
       if (!prof) return distToSeg(x, y, s[0].x, s[0].y, s[1].x, s[1].y) <= HIT;
@@ -1127,21 +1139,27 @@ function nakedEnd(k: Kit, iFrom: number, price: number) {
   return k.W;
 }
 
-function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean) {
+function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean, layer: "under" | "over") {
+  const under = layer === "under";
   if (s.length < 2) return;
   const o: DrawOpts = { ...FRVP_DEFAULT(), ...(d.opts ?? {}) };
   const prof = frvpProfile(k, d);
   const x0 = Math.min(s[0].x, s[1].x), x1 = Math.max(s[0].x, s[1].x);
-  if (!prof) { line(ctx, { ...d.style, dash: true }, x0, s[0].y, x1, s[0].y, 0.6); return; }
+  if (!prof) { if (!under) line(ctx, { ...d.style, dash: true }, x0, s[0].y, x1, s[0].y, 0.6); return; }
   const yHi = k.y(prof.bins[prof.bins.length - 1].hi), yLo = k.y(prof.bins[0].lo);
   if (yHi == null || yLo == null) return;
   const r = barRange(k, d.pts[0].t, d.pts[1].t);
 
   // Range: boundary lines, background, border.
-  if (o.boundary) { line(ctx, { color: d.style.color, width: 1, dash: true }, x0, 0, x0, k.H, 0.35); line(ctx, { color: d.style.color, width: 1, dash: true }, x1, 0, x1, k.H, 0.35); }
-  if (o.bg !== false) { ctx.fillStyle = o.bgColor ? rgba(o.bgColor, 1) : rgba(d.style.color, 0.03); ctx.fillRect(x0, yHi, x1 - x0, yLo - yHi); }
+  if (under && o.bg !== false) {
+    ctx.fillStyle = o.bgColor ? rgba(o.bgColor, 1) : rgba(d.style.color, 0.03); ctx.fillRect(x0, yHi, x1 - x0, yLo - yHi);
+    // A second, fainter wash marks the value area.
+    const ya = k.y(prof.vah), yb = k.y(prof.val);
+    if (!o.bgColor && ya != null && yb != null) { ctx.fillStyle = rgba(d.style.color, 0.025); ctx.fillRect(x0, ya, x1 - x0, yb - ya); }
+  }
+  if (!under && o.boundary) { line(ctx, { color: d.style.color, width: 1, dash: true }, x0, 0, x0, k.H, 0.35); line(ctx, { color: d.style.color, width: 1, dash: true }, x1, 0, x1, k.H, 0.35); }
   const border = o.border ?? { on: o.box !== false, color: d.style.color, line: "dashed" as const, width: 1 };
-  if (border.on || sel) {
+  if (!under && (border.on || sel)) {
     ctx.strokeStyle = o.border ? rgba(border.color, sel ? 1 : 0.9) : rgba(d.style.color, sel ? 0.5 : 0.22);
     ctx.lineWidth = border.width;
     ctx.setLineDash(dashArray({ dash: false, line: border.line }));
@@ -1150,7 +1168,7 @@ function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean) {
   }
 
   // Rows.
-  const buyC = o.buyColor ?? GREEN, sellC = o.sellColor ?? RED;
+  const buyC = o.buyColor ?? k.theme.up, sellC = o.sellColor ?? k.theme.down;
   const maxW = Math.max(30, ((x1 - x0) * (o.widthPct ?? 35)) / 100);
   const right = o.orient === "right";
   const base = right ? x1 : x0, dir = right ? -1 : 1;
@@ -1159,18 +1177,22 @@ function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean) {
   for (const b of prof.bins) { maxV = Math.max(maxV, b.vol); maxD = Math.max(maxD, Math.abs(b.buy - b.sell)); maxSide = Math.max(maxSide, b.buy, b.sell); }
   const pocBin = prof.bins.findIndex((b) => prof.poc >= b.lo && prof.poc <= b.hi);
   const outline: Scr[] = [];
+  const edge: { x: number; y: number; h: number }[] = [];
   const disp = o.display ?? "total";
   prof.bins.forEach((b, bi) => {
     const ya = k.y(b.hi), yb = k.y(b.lo);
     if (ya == null || yb == null) return;
-    const top = Math.min(ya, yb), rh = Math.abs(yb - ya), h = Math.max(1, rh - (rh > 3 ? 1 : 0));
+    const rh = Math.abs(yb - ya), { top, h, tall } = snapRow(ctx, ya, yb);
     const midP = (b.lo + b.hi) / 2;
     const inVa = midP >= prof.val && midP <= prof.vah;
-    const a = bi === pocBin ? 0.62 : inVa ? 0.36 : 0.15;
+    const a = rowAlpha(bi === pocBin, inVa);
     // Custom outside-VA colours replace the faded default.
     const bc = !inVa && o.buyOut ? rgba(o.buyOut, 1) : rgba(buyC, a), sc = !inVa && o.sellOut ? rgba(o.sellOut, 1) : rgba(sellC, a);
     const delta = b.buy - b.sell;
-    if (disp === "total") {
+    if (under && disp === "total" && !tall && b.vol > 0) edge.push({ x: base + dir * (b.vol / maxV) * maxW, y: top, h });
+    if (!under) {
+      // fills live under the candles
+    } else if (disp === "total") {
       const bw = (b.vol / maxV) * maxW, wb = b.vol > 0 ? bw * (b.buy / b.vol) : 0;
       if (bw >= 0.5) { ctx.fillStyle = bc; rect(0, wb, top, h); ctx.fillStyle = sc; rect(wb, bw - wb, top, h); }
     } else if (disp === "delta") {
@@ -1188,7 +1210,7 @@ function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean) {
       ctx.fillStyle = sc; rect(half - (b.sell / maxSide) * half, (b.sell / maxSide) * half, top, h);
       ctx.fillStyle = bc; rect(half, (b.buy / maxSide) * half, top, h);
     }
-    if (o.showValues && rh >= 9 && disp !== "none") {
+    if (!under && o.showValues && rh >= 9 && disp !== "none") {
       const usdK = o.unit === "coin" ? 1 : midP;
       const dp = o.decimals ?? -1;
       const vt = o.valueText ?? "volume";
@@ -1202,7 +1224,11 @@ function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean) {
       text(ctx, lbl, base + dir * (end + 3), top + rh / 2, "rgba(220,220,226,0.85)", right ? "right" : "left", px, 500);
     }
   });
-  if (outline.length > 1) poly(ctx, { color: d.style.color, width: 1.25, dash: false }, outline, false, 0.9);
+  profileEdge(ctx, edge);
+  if (under) {
+    if (outline.length > 1) poly(ctx, { color: d.style.color, width: 1.25, dash: false }, outline, false, 0.9);
+    return;
+  }
 
   // Range candle (open / high / low / close of the whole range).
   if (o.rangeCandle && o.rangeCandle !== "none" && r) {
@@ -1220,18 +1246,18 @@ function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean) {
   }
 
   // POC / VAH / VAL.
-  const lvl = (ls: LevelStyle | undefined, price: number, name: string, dash: boolean, fallback: { color: string }) => {
+  const lvl = (ls: LevelStyle | undefined, price: number, name: string, fallback: { color: string }) => {
     const L = ls ?? { on: true, color: fallback.color, label: true, naked: false };
     if (!L.on) return;
     const y = k.y(price);
     if (y == null) return;
     const xe = L.naked || (name === "POC" && o.extendPoc) ? (r ? nakedEnd(k, r.i1, price) : k.W) : x1;
-    line(ctx, { color: L.color, width: name === "POC" ? 1.25 : 1, dash }, x0, y, xe, y, name === "POC" ? 0.9 : 0.6);
+    line(ctx, { color: L.color, width: name === "POC" ? 1.5 : 1, dash: false }, x0, y, xe, y, name === "POC" ? 0.95 : 0.5);
     if (L.label) tagFit(ctx, k.W, `${name} ${k.fmt(price)}`, x1 + 3, x1 - 3, y, name === "POC" ? undefined : "rgba(200,200,206,0.85)");
   };
-  lvl(o.poc, prof.poc, "POC", false, { color: d.style.color });
-  lvl(o.vah, prof.vah, "VAH", true, { color: d.style.color });
-  lvl(o.val, prof.val, "VAL", true, { color: d.style.color });
+  lvl(o.poc, prof.poc, "POC", { color: d.style.color });
+  lvl(o.vah, prof.vah, "VAH", { color: d.style.color });
+  lvl(o.val, prof.val, "VAL", { color: d.style.color });
 
   // Profile stats under the range.
   const want = o.frvpStats ?? [];

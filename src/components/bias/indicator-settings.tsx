@@ -7,7 +7,9 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CHART_INTERVALS } from "@/lib/hooks/use-orderflow";
 import type { FieldValue, SettingField, Values } from "./chart-settings";
-import { Chip, LineGlyph, Num, Row, Section, Seg, Select, Toggle } from "./draw-settings";
+import { Chip, LineGlyph, Num, Row, Section, Seg, Select, ThemeReset, Toggle } from "./draw-settings";
+import { usePrefs } from "@/lib/prefs/prefs";
+import { themePair } from "./theme-colors";
 import { ColorSwatch } from "./draw-color";
 
 type Tab = "inputs" | "style" | "show";
@@ -91,6 +93,7 @@ export function IndicatorSettingsPanel({ target, iv, onClose }: { target: Settin
 function FieldRow({ f, target }: { f: SettingField; target: SettingsTarget }) {
   const v = target.values[f.key];
   const set = (x: FieldValue) => target.set(f.key, x);
+  const look = usePrefs((s) => s.look);
   let ctl: React.ReactNode = null;
   switch (f.type) {
     case "select":
@@ -103,7 +106,12 @@ function FieldRow({ f, target }: { f: SettingField; target: SettingsTarget }) {
       ctl = <Toggle on={!!v} onChange={set} />;
       break;
     case "color":
-      ctl = <ColorSwatch value={String(v)} onChange={set} withHex />;
+      ctl = f.auto ? (
+        <>
+          <ThemeReset own={v === "auto" ? undefined : String(v)} reset={() => set("auto")} />
+          <ColorSwatch value={v === "auto" ? themePair(look)[f.auto] : String(v)} onChange={set} withHex />
+        </>
+      ) : <ColorSwatch value={String(v)} onChange={set} withHex />;
       break;
     case "width":
       ctl = <Seg value={v as number} onChange={set} options={[1, 2, 3, 4].map((w) => ({ v: w, title: `${w}px`, label: <span className="w-4 rounded-full bg-current" style={{ height: w }} /> }))} />;

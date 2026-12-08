@@ -110,6 +110,9 @@ export class DrawingController implements ISeriesPrimitive<Time> {
 
   /** Price formatter (set by the chart so it matches the axis). */
   fmt: (p: number) => string = (p) => p.toFixed(2);
+  /** Chart theme colours, for profiles with no colour of their own. */
+  theme = { up: "#1FB880", down: "#EF4444" };
+  setTheme(t: { up: string; down: string }) { this.theme = t; this.refresh(); }
   onState: (s: DrawUiState) => void = () => {};
 
   // ── lightweight-charts primitive ────────────────────────────────
@@ -132,6 +135,28 @@ export class DrawingController implements ISeriesPrimitive<Time> {
   };
   paneViews() { return this.visible() ? [this.view] : []; }
 
+  /** Second layer under the candles, for the filled body of volume profiles. */
+  private underView: IPrimitivePaneView = {
+    zOrder: () => "bottom",
+    renderer: () => ({ draw: (t: Target) => { try { this.drawUnder(t); } catch { /* never break the chart */ } } }),
+  };
+  readonly underlay: ISeriesPrimitive<Time> = { paneViews: () => (this.visible() ? [this.underView] : []) };
+  private drawUnder(target: Target) {
+    target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+      const k = this.kit(mediaSize.width, mediaSize.height);
+      if (!k) return;
+      for (const d of this.all()) {
+        const under = KINDS[d.kind].under;
+        if (!under) continue;
+        const s = d.pts.map((p) => this.scr(p));
+        if (s.some((v) => v == null)) continue;
+        ctx.save();
+        try { under(ctx, k, d, s as Scr[], d.id === this.selectedId || d === this.draft); } catch { /* skip one bad drawing */ }
+        ctx.restore();
+      }
+    });
+  }
+
   /** Drawings shown on this timeframe ("Show on" in settings). */
   private shown(d: Drawing) { const ivs = d.opts?.ivs; return !ivs || ivs.includes(this.iv); }
   private all() { const a = this.drawings.filter((d) => this.shown(d)); return this.draft ? [...a, this.draft] : a; }
@@ -140,7 +165,8 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     if (!this.visible()) return [];
     const out: ISeriesPrimitiveAxisView[] = [];
     for (const d of this.all()) {
-      for (const p of KINDS[d.kind].axis?.(d) ?? []) {
+      const selected = d.id === this.selectedId;
+      for (const p of KINDS[d.kind].axis?.(d, selected, this.kit(0, 0)) ?? []) {
         out.push({
           coordinate: () => this.series?.priceToCoordinate(p) ?? -1000,
           text: () => this.fmt(p),
@@ -433,7 +459,7 @@ export class DrawingController implements ISeriesPrimitive<Time> {
     if (!this.chart || !this.series) return null;
     const series = this.series;
     return {
-      W, H, chart: this.chart, series, candles: this.candles, iv: this.iv, flow: this.flow, fmt: this.fmt,
+      W, H, chart: this.chart, series, candles: this.candles, iv: this.iv, flow: this.flow, fmt: this.fmt, theme: this.theme,
       y: (p) => series.priceToCoordinate(p),
       x: (t) => this.xOf(t),
       logical: (t) => this.toLogical(t),
