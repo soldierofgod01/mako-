@@ -1,31 +1,32 @@
 "use client";
-// The user's mark: a Phosphor glyph (or their initial) on a dark disc, with
-// the glyph and a faint ring in their chosen tint. Used in the nav rail
-// account button and in Settings.
-import { Anchor, Crown, Diamond, FishSimple, Flame, Lightning, Moon, Mountains, Planet, Star, Target, Waves, type Icon as PhIcon } from "@phosphor-icons/react";
-import { accentHex, type AccentId, type MarkId } from "@/lib/prefs/prefs";
+// The user's avatar: their initial on a dark disc, tinted with a colour picked
+// from their account id. Random per user, but the same on every device and
+// every visit (no setting to manage). Used in the nav rail and in Settings.
 
-const GLYPH: Record<Exclude<MarkId, "initial">, PhIcon> = {
-  star: Star, bolt: Lightning, wave: Waves, flame: Flame, diamond: Diamond, crown: Crown,
-  planet: Planet, target: Target, mountain: Mountains, anchor: Anchor, fish: FishSimple, moon: Moon,
-};
+const COLOURS = [
+  "#9CCBFF", "#B9A7FF", "#FFA3BF", "#E8D3AE", "#7FE0C2", "#F5B97A",
+  "#8FD3FF", "#D7A8FF", "#FF9E8A", "#C8E38A", "#7FB8FF", "#F0C4E8",
+];
 
-export function Avatar({ mark, tint, initial, size = 32 }: { mark: MarkId; tint: AccentId; initial: string; size?: number }) {
-  const c = accentHex(tint);
-  const G = mark === "initial" ? null : GLYPH[mark];
+/** Stable colour for a user id (FNV-1a hash → palette). */
+export function avatarColour(seed: string) {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return COLOURS[(h >>> 0) % COLOURS.length];
+}
+
+export function Avatar({ seed, initial, size = 32 }: { seed: string; initial: string; size?: number }) {
+  const c = avatarColour(seed);
   return (
     <span
       style={{
-        width: size, height: size,
-        color: c,
-        background: `radial-gradient(120% 120% at 30% 20%, ${c}26 0%, #101014 62%)`,
-        boxShadow: `inset 0 0 0 1px ${c}38`,
+        width: size, height: size, color: c,
+        background: `radial-gradient(120% 120% at 30% 20%, ${c}2E 0%, #101014 62%)`,
+        boxShadow: `inset 0 0 0 1px ${c}40`,
       }}
       className="rounded-full flex items-center justify-center shrink-0 select-none"
     >
-      {G ? <G size={Math.round(size * 0.5)} weight="fill" /> : (
-        <span style={{ fontSize: Math.round(size * 0.42) }} className="font-semibold leading-none">{initial}</span>
-      )}
+      <span style={{ fontSize: Math.round(size * 0.42) }} className="font-semibold leading-none">{initial || "?"}</span>
     </span>
   );
 }

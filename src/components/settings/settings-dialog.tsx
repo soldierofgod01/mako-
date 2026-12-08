@@ -15,8 +15,8 @@ import { useUser } from "@clerk/nextjs";
 import { ChartLineUp, Check, Sliders, UserCircle, X, type Icon as PhIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import {
-  ACCENTS, CHART_THEMES, DEFAULT_LOOK, DEFAULT_PINNED, MARKS, MAX_SAVED_THEMES, TIMEZONES, accentHex, cleanHandle, displayName, themeLookOf, usePrefs,
-  type AccentId, type ChartLook, type SettingsTab, type StartPage,
+  CHART_THEMES, DEFAULT_LOOK, DEFAULT_PINNED, MAX_SAVED_THEMES, TIMEZONES, cleanHandle, displayName, themeLookOf, usePrefs,
+  type ChartLook, type SettingsTab, type StartPage,
 } from "@/lib/prefs/prefs";
 import { CHART_INTERVALS, INTERVAL_LABEL, type ChartInterval } from "@/lib/hooks/use-orderflow";
 import { onSyncStatus, syncStatus } from "@/lib/prefs/sync";
@@ -102,7 +102,7 @@ function ProfileTab() {
     <div className="flex flex-col gap-5">
       {/* Card preview */}
       <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 flex items-center gap-4">
-        <Avatar mark={profile.mark} tint={profile.tint} initial={name.charAt(0).toUpperCase()} size={56} />
+        <Avatar seed={user?.id ?? email} initial={name.charAt(0).toUpperCase()} size={56} />
         <div className="min-w-0">
           <div className="text-[17px] font-semibold text-white truncate">{name}</div>
           <div className="text-[13px] text-[#9B9BA0] truncate">{profile.handle ? `@${profile.handle}` : email}</div>
@@ -118,19 +118,6 @@ function ProfileTab() {
         </Row>
       </Section>
 
-      <Section title="Mark">
-        <div className="grid grid-cols-7 gap-2 pt-1">
-          {MARKS.map((m) => (
-            <button key={m.id} title={m.label} onClick={() => setP({ mark: m.id })} className={cn("h-14 rounded-xl flex items-center justify-center border transition-colors", profile.mark === m.id ? "border-white/[0.3] bg-white/[0.06]" : "border-white/[0.06] hover:border-white/[0.16] hover:bg-white/[0.03]")}>
-              <Avatar mark={m.id} tint={profile.tint} initial={name.charAt(0).toUpperCase()} size={34} />
-            </button>
-          ))}
-        </div>
-      </Section>
-
-      <Section title="Mark colour">
-        <AccentPicker value={profile.tint} onChange={(id) => setP({ tint: id })} />
-      </Section>
     </div>
   );
 }
@@ -390,21 +377,5 @@ function MiniCandles({ up, down, bg }: { up: string; down: string; bg: string })
         );
       })}
     </svg>
-  );
-}
-
-function AccentPicker({ value, onChange }: { value: AccentId | null; onChange: (id: AccentId) => void }) {
-  return (
-    <div className="flex flex-wrap gap-2 pt-1">
-      {ACCENTS.map((a) => {
-        const on = value === a.id;
-        return (
-          <button key={a.id} onClick={() => onChange(a.id)} className={cn("h-9 pl-2 pr-3 rounded-full border flex items-center gap-2 text-[12.5px] font-medium transition-colors", on ? "border-white/[0.3] bg-white/[0.06] text-white" : "border-white/[0.07] text-[#9B9BA0] hover:text-white hover:border-white/[0.16]")}>
-            <span className="w-5 h-5 rounded-full" style={{ background: accentHex(a.id), boxShadow: on ? `0 0 0 2px #141417, 0 0 0 3px ${accentHex(a.id)}` : undefined }} />
-            {a.label}
-          </button>
-        );
-      })}
-    </div>
   );
 }
