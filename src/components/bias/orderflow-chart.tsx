@@ -1198,7 +1198,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         cd.endsAt = barEnd(last.t, chart.interval);
         const lineLike = chartType === "line" || chartType === "area";
         cd.back = lineLike ? LINE_COLOR : dLast.c >= dLast.o ? lookRef.current.up : lookRef.current.down;
-        cd.text = lineLike ? "#0B0B0D" : "#FFFFFF";
+        cd.text = isLight(cd.back) ? "#0B0B0D" : "#FFFFFF";
         cd.refresh();
       }
       const vs = settings.vwap;
@@ -1644,7 +1644,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const chg = leg ? leg.c - leg.o : 0;
   const chgPct = leg && leg.o ? (chg / leg.o) * 100 : 0;
   // Legend numbers take the chart theme's candle colours.
-  const toneStyle = { color: chg >= 0 ? look.up : look.down };
+  // Lifted toward white when a theme colour is too dark to read (Mono's grey down).
+  const toneStyle = { color: readable(chg >= 0 ? look.up : look.down) };
   const atT = hoverT ?? lastK?.t ?? null;
   const deltaAt = atT != null && chart ? chart.delta.find((d) => d.t === atT)?.net : undefined;
   const vwapNow = chart && on(indicators.vwap) ? vwapSeries(chart.candles, { src: settings.vwap.src, anchor: settings.vwap.anchor }).slice(-1)[0]?.v : undefined;
@@ -2016,9 +2017,9 @@ function LegendRow({ label, value, values, hidden, blocked, onHide, onRemove, on
       )}
     >
       {dot && <span className={cn("w-2.5 h-[3px] rounded-full shrink-0", blocked && "opacity-40")} style={{ background: dot }} />}
-      <span className={cn(hidden || blocked ? "text-txt-dim" : "text-txt-secondary")}>{label}</span>
-      {value && <span className={cn(blocked ? "text-txt-muted" : "ds-num", !blocked && (hidden ? "text-txt-dim" : "text-txt-primary"))}>{value}</span>}
-      {!hidden && values?.map((v, i) => <span key={i} className="ds-num" style={{ color: v.color }}>{v.text}</span>)}
+      <span className={cn("whitespace-nowrap shrink-0", hidden || blocked ? "text-txt-dim" : "text-txt-secondary")}>{label}</span>
+      {value && <span title={value} className={cn("whitespace-nowrap truncate min-w-0 max-w-[300px]", blocked ? "text-txt-muted" : "ds-num", !blocked && (hidden ? "text-txt-dim" : "text-txt-primary"))}>{value}</span>}
+      {!hidden && values?.map((v, i) => <span key={i} className="ds-num whitespace-nowrap shrink-0" style={{ color: v.color }}>{v.text}</span>)}
       <span className={cn("items-center gap-0.5", settingsOpen ? "flex" : "hidden group-hover:flex")}>
         {onSettings && (
           <button onClick={onSettings} className={cn(btn, settingsOpen && "text-white bg-white/[0.1]")} title="Settings">
@@ -2034,6 +2035,32 @@ function LegendRow({ label, value, values, hidden, blocked, onHide, onRemove, on
       </span>
     </div>
   );
+}
+
+function hexRgb(c: string): [number, number, number] | null {
+  const m = /^#?([0-9a-f]{6})/i.exec(c.trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function lum(c: string) {
+  const rgb = hexRgb(c);
+  if (!rgb) return 0.5;
+  const [r, g, b] = rgb.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+/** True when dark text reads better than white on this colour. */
+function isLight(c: string) { return lum(c) > 0.4; }
+/** Keeps a theme colour but lifts it toward white until it reads on the near-black chart (≥ ~4.7:1). */
+function readable(c: string) {
+  const rgb = hexRgb(c);
+  if (!rgb || lum(c) >= 0.2) return c;
+  for (let t = 0.1; t <= 1; t += 0.1) {
+    const mix = rgb.map((v) => Math.round(v + (255 - v) * t));
+    const hex = "#" + mix.map((v) => v.toString(16).padStart(2, "0")).join("");
+    if (lum(hex) >= 0.2) return hex;
+  }
+  return "#EDEDEF";
 }
 
 /** Main pane gets most of the height; each lower pane shares the rest. */
