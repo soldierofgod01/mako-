@@ -534,7 +534,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       c.unsubscribeCrosshairMove(onLiqMove);
       c.unsubscribeCrosshairMove(onMagMove);
       c.unsubscribeDblClick(onDbl);
-      c.remove();
+      // Removed after the other effects' cleanups (they still touch series / markers / the
+      // watermark); removing first made the library repaint a disposed chart ("Object is disposed").
+      setTimeout(() => { try { c.remove(); } catch { /* ignore */ } }, 0);
       chartRef.current = null;
       candleRef.current = null;
       altRef.current = null;

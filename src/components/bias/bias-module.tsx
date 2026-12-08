@@ -23,6 +23,7 @@ const warmupFor = (b: BiasResult | null | undefined) => HORIZONS.find((h) => h.i
 import { fmtPrice } from "@/lib/bias/format";
 import { cn } from "@/lib/utils";
 import { usePrefs } from "@/lib/prefs/prefs";
+import { SetupsMenu } from "@/components/settings/setups-menu";
 import { GearSix } from "@phosphor-icons/react";
 
 export { fmtPrice };
@@ -237,6 +238,7 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
       />
       <VolStat vol={vol} />
       <div className="ml-auto flex items-center gap-2">
+        <SetupsMenu />
         {/* The book only shows from lg up, so its toggle does too. */}
         <button
           onClick={onToggleBook}
