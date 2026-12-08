@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 // Price is the subject (steel blue); levels are quiet grey context behind it.
 const PRICE_C = "#7C9CD6"; // steel blue — clearly price, calm next to the white levels
 const LEVEL_LINE: Record<"Strong" | "Medium", string> = { Strong: "rgba(237,237,239,0.62)", Medium: "rgba(237,237,239,0.36)" };
-const CARD = "rounded-lg border border-border bg-[#0C0C0F]";
+const CARD = "rounded-lg border border-border bg-tile";
 
 type Candle = { t: number; h: number; l: number; c: number };
 

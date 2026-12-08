@@ -1757,7 +1757,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   });
   const paneLegend = (id: IndicatorId, top: number | null | undefined, left = 6) =>
     drawn(id) && top != null ? (
-      <div style={{ top: top + 4, left }} className="absolute z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-[#070709]/80 px-1.5">
+      <div style={{ top: top + 4, left }} className="absolute z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-bg-base/80 px-1.5">
         <LegendRow {...rowProps(id)} />
       </div>
     ) : null;
@@ -1897,7 +1897,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       <DrawTextEditor ui={drawUi} ctrl={drawRef.current} />
 
       {/* Legend — price pane */}
-      <div className="absolute left-1.5 top-1.5 z-20 pointer-events-none select-none rounded-md bg-[#070709]/80 px-1.5 py-1">
+      <div className="absolute left-1.5 top-1.5 z-20 pointer-events-none select-none rounded-md bg-bg-base/80 px-1.5 py-1">
         <div className="flex items-center gap-2 text-[13.5px] whitespace-nowrap">
           <span className="font-semibold text-txt-primary">{coin}-PERP</span>
           <span className="text-txt-muted">Hyperliquid</span>
@@ -1928,7 +1928,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
             title={legendOpen ? "Hide indicator list" : "Show indicator list"}
             className={cn(
               "pointer-events-auto mt-1 flex items-center gap-1 h-6 min-w-6 justify-center rounded-md px-1 -ml-1 text-[12px] text-txt-muted hover:text-txt-primary hover:bg-white/[0.08]",
-              !legendOpen && "border border-border bg-[#0F0F12]/90 px-1.5 ml-0",
+              !legendOpen && "border border-border bg-elevated/90 px-1.5 ml-0",
             )}
           >
             {legendOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -1942,7 +1942,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       {paneLegend("regimes", paneTops.regimes)}
       {paneLegend("absorption", paneTops.absorption)}
       {showReg && (
-        <div className="absolute right-[86px] top-2 z-20 pointer-events-none select-none rounded-md border border-border bg-[#070709]/90 px-2.5 py-1.5 text-[12px] min-w-[160px]">
+        <div className="absolute right-[86px] top-2 z-20 pointer-events-none select-none rounded-md border border-border bg-bg-base/90 px-2.5 py-1.5 text-[12px] min-w-[160px]">
           <div className="text-txt-muted mb-0.5">Positioning · last {REG_WIN} bars</div>
           {(["long-build", "short-build", "short-cover", "long-unwind"] as const).map((r) => (
             <div key={r} className="flex items-center justify-between gap-3 ds-num">
@@ -1956,7 +1956,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       {/* Bar statistics: to the right of its own row labels (52px). */}
       {paneLegend("barstats", paneTops.stats, 58)}
       {lowerInds.length > 0 && paneTops.delta != null && (
-        <div className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-[#070709]/80 px-1.5" style={{ top: paneTops.delta + 4 }}>
+        <div className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-bg-base/80 px-1.5" style={{ top: paneTops.delta + 4 }}>
           {lowerInds.map((i) => (
             <LegendRow key={i.id} {...rowProps(i.id)} />
           ))}
@@ -1965,7 +1965,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
       {/* Legend — vol pane */}
       {volInds.length > 0 && paneTops.vol != null && (
-        <div className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-[#070709]/80 px-1.5" style={{ top: paneTops.vol + 4 }}>
+        <div className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-bg-base/80 px-1.5" style={{ top: paneTops.vol + 4 }}>
           {volInds.map((i) => (
             <LegendRow key={i.id} {...rowProps(i.id)} />
           ))}
@@ -1973,7 +1973,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       )}
 
       {paneStudies.map((st) => paneTops[st.uid] != null && (
-        <div key={st.uid} className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-[#070709]/80 px-1.5" style={{ top: (paneTops[st.uid] as number) + 4 }}>
+        <div key={st.uid} className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-bg-base/80 px-1.5" style={{ top: (paneTops[st.uid] as number) + 4 }}>
           {studyRow(st)}
         </div>
       ))}
@@ -1989,7 +1989,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         <button
           onClick={resetView}
           title="Scroll to the latest bar"
-          className="absolute bottom-9 right-[86px] z-20 h-7 px-2.5 rounded-full border border-border bg-[#0F0F12]/95 text-[12px] text-txt-secondary hover:text-txt-primary flex items-center gap-1"
+          className="absolute bottom-9 right-[86px] z-20 h-7 px-2.5 rounded-full border border-border bg-elevated/95 text-[12px] text-txt-secondary hover:text-txt-primary flex items-center gap-1"
         >
           Latest <span aria-hidden>»</span>
         </button>
@@ -2076,7 +2076,7 @@ function MagCard({ mag, prec, width, height }: { mag: { x: number; y: number; ki
   top = Math.max(6, Math.min(height - H - 30, top));
   const fmtT = (t: number | null) => (t == null ? "" : new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
   return (
-    <div className="absolute z-30 pointer-events-none select-none rounded-lg border border-white/10 bg-[#0B0B0E]/95 shadow-xl overflow-hidden" style={{ left, top, width: W }}>
+    <div className="absolute z-30 pointer-events-none select-none rounded-lg border border-white/10 bg-panel/95 shadow-xl overflow-hidden" style={{ left, top, width: W }}>
       <div className="flex items-center justify-between px-2 h-[26px] text-[10.5px] text-txt-muted border-b border-white/[0.06]">
         <span>{mag.kind === "liq" ? "Liquidations · USD" : "Resting orders · USD"}</span>
         <span className="ds-num">{grid.times.map(fmtT).filter(Boolean).join(" · ")}</span>

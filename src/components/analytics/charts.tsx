@@ -20,7 +20,7 @@ const FONT = "Inter, -apple-system, BlinkMacSystemFont, sans-serif";
 
 export function Panel({ title, note, legend, children }: { title: string; note?: string; legend?: { label: string; color: string }[]; children: React.ReactNode }) {
   return (
-    <section className="rounded-lg border border-border bg-[#0C0C0F] flex flex-col min-w-0">
+    <section className="rounded-lg border border-border bg-tile flex flex-col min-w-0">
       <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{title}</h3>
       <div className="h-[230px] px-2 pt-2">{children}</div>
       <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">

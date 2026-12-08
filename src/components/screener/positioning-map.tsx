@@ -424,7 +424,7 @@ export function PositioningMap({
                 return (
                   <g key={`t${d.r.coin}`} pointerEvents="none" opacity={strong ? 0.9 : 0.5}>
                     <line x1={d.start.x} y1={d.start.y} x2={d.x} y2={d.y} stroke={c} strokeWidth={strong ? 1.8 : 1.4} strokeDasharray={strong ? undefined : "4 3"} strokeLinecap="round" />
-                    <circle cx={d.start.x} cy={d.start.y} r={3} fill="#070709" stroke={c} strokeWidth="1.4" />
+                    <circle cx={d.start.x} cy={d.start.y} r={3} style={{ fill: "var(--color-bg-base)" }} stroke={c} strokeWidth="1.4" />
                   </g>
                 );
               })}
@@ -440,7 +440,7 @@ export function PositioningMap({
                 const dim = focus && focus !== d.r.coin;
                 const a = (d.packed ? 0.45 : dotAlpha(d.r.positioning)) * (dim ? 0.35 : 1);
                 return d.noWallets ? (
-                  <circle key={d.r.coin} cx={d.x} cy={d.y} r={d.rad} fill="#070709" stroke={c} strokeOpacity={a} strokeWidth="1.3" />
+                  <circle key={d.r.coin} cx={d.x} cy={d.y} r={d.rad} style={{ fill: "var(--color-bg-base)" }} stroke={c} strokeOpacity={a} strokeWidth="1.3" />
                 ) : (
                   <circle key={d.r.coin} cx={d.x} cy={d.y} r={d.rad} fill={c} fillOpacity={a} stroke="#070709" strokeWidth={d.packed ? 1 : 1.5} />
                 );
@@ -450,7 +450,7 @@ export function PositioningMap({
               {labels.map((l) => (
                 <text key={`l${l.coin}`} x={l.x} y={l.y} textAnchor={l.anchor} fontSize={FONT} fontWeight={600} fill="#EDEDEF"
                   fillOpacity={focus && focus !== l.coin ? 0.28 : 0.92}
-                  style={{ paintOrder: "stroke", stroke: "#070709", strokeWidth: 3, strokeLinejoin: "round" }}>
+                  style={{ paintOrder: "stroke", stroke: "var(--color-bg-base)", strokeWidth: 3, strokeLinejoin: "round" }}>
                   {l.fav && <tspan fill="#F5B83D">★ </tspan>}
                   {l.text}
                 </text>
@@ -475,7 +475,7 @@ export function PositioningMap({
       {/* Side panel */}
       <div className={cn(
         "w-[320px] shrink-0 flex-col gap-2 overflow-hidden xl:flex xl:static xl:p-0 xl:bg-transparent xl:border-0 xl:shadow-none",
-        panelOpen ? "flex absolute right-2 top-14 bottom-2 z-30 p-2 rounded-xl bg-[#020202] border border-border-strong shadow-2xl" : "hidden"
+        panelOpen ? "flex absolute right-2 top-14 bottom-2 z-30 p-2 rounded-xl bg-void border border-border-strong shadow-2xl" : "hidden"
       )}>
         {/* Market read */}
         <div className="ds-card-panel shrink-0 px-5 py-4">

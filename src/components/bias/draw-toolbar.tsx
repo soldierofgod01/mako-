@@ -246,7 +246,7 @@ export function DrawTextEditor({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingCon
       }}
       onBlur={() => ctrl?.commitText(e.id, val)}
       placeholder={kind === "text" ? "Type text" : "Type a note"}
-      className="absolute z-40 h-[24px] min-w-[120px] px-1.5 -ml-1.5 rounded bg-[#0B0B0D]/95 border border-border-strong outline-none font-medium placeholder:text-txt-dim"
+      className="absolute z-40 h-[24px] min-w-[120px] px-1.5 -ml-1.5 rounded bg-panel/95 border border-border-strong outline-none font-medium placeholder:text-txt-dim"
       style={{ left: e.x, top: e.y - 12, color, fontSize: px, width: Math.max(140, val.length * px * 0.6 + 28) }}
     />
   );

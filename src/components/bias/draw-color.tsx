@@ -102,7 +102,7 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
     <div
       ref={root}
       onMouseDown={(e) => e.stopPropagation()}
-      className="fixed z-[80] w-[240px] rounded-xl border border-white/[0.1] bg-[#1A1A1E] shadow-2xl p-2.5 select-none"
+      className="fixed z-[80] w-[240px] rounded-xl border border-white/[0.1] bg-popover shadow-2xl p-2.5 select-none"
       style={{ left: at.x, top: at.y }}
     >
       <div

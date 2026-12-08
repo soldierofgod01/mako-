@@ -147,7 +147,7 @@ function ScreenshotDialog({ snapRef, biasRef, panelOpen, setSnapWide, coin, inte
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onMouseDown={onClose}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(960px,calc(100vw-48px))] max-h-[calc(100vh-48px)] flex flex-col rounded-2xl border border-white/[0.1] bg-[#141417] shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
+      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(960px,calc(100vw-48px))] max-h-[calc(100vh-48px)] flex flex-col rounded-2xl border border-white/[0.1] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
         <div className="h-14 shrink-0 px-5 flex items-center justify-between">
           <span className="text-[16px] font-semibold text-white">Screenshot</span>
           <button onClick={onClose} title="Close" className="h-8 w-8 rounded-lg flex items-center justify-center text-[#B4B4BA] hover:text-white hover:bg-white/[0.06]"><X size={16} /></button>

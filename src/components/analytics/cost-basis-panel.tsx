@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 // clusters (where entries actually pile up), not a notional-weighted average,
 // because scattered entries make the average land in empty space.
 
-const CARD = "rounded-lg border border-border bg-[#0C0C0F]";
+const CARD = "rounded-lg border border-border bg-tile";
 const PRICE_C = "#7C9CD6";
 const LONG_C = "#1FB880";
 const SHORT_C = "#EF4444";
@@ -283,7 +283,7 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
       {rows && (
         <div className="absolute inset-0 pointer-events-none">
           {hover && (
-            <div className="absolute rounded-md border border-border bg-[#131318] px-2.5 py-1.5 text-[11.5px] leading-[1.5] whitespace-nowrap"
+            <div className="absolute rounded-md border border-border bg-elevated-2 px-2.5 py-1.5 text-[11.5px] leading-[1.5] whitespace-nowrap"
               style={{ top: Math.max(0, hover.y - 46), right: `calc(100% - ${rows.plotW - hover.wLong - hover.wShort - 8}px)` }}>
               <div className="text-txt-primary ds-num">{rng(hover.bin.lo, hover.bin.hi)}</div>
               {hover.bin.long > 0 && <div className="text-txt-secondary"><span style={{ color: LONG_C }}>Longs</span> {usdShort(hover.bin.long)} · {hover.bin.nLong} wallet{hover.bin.nLong === 1 ? "" : "s"}</div>}

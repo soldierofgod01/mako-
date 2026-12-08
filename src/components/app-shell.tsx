@@ -8,7 +8,8 @@ import { AnalyticsModule } from "@/components/analytics/analytics-module";
 import { TrackRecordModule } from "@/components/track/track-record-module";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { useAppStore } from "@/stores/app-store";
-import { accentHex, usePrefs } from "@/lib/prefs/prefs";
+import { resolveAccent, usePrefs } from "@/lib/prefs/prefs";
+import { appTheme, themeVars } from "@/lib/prefs/app-themes";
 import { hydrate } from "@/lib/prefs/sync";
 import { readSetupLink, useSetups } from "@/lib/prefs/setups";
 import { IncomingSetupDialog } from "@/components/settings/setups-menu";
@@ -20,6 +21,8 @@ export function AppShell() {
   const { userId, isLoaded } = useAuth();
   const loadPrefs = usePrefs((s) => s.load);
   const accent = usePrefs((s) => s.accent);
+  const themeId = usePrefs((s) => s.appTheme);
+  const radius = usePrefs((s) => s.radius);
   // Applying a setup bumps this so the Terminal remounts and re-reads its saved state.
   const setupEpoch = useSetups((s) => s.epoch);
   // Modules read their saved settings from browser storage when they mount,
@@ -56,10 +59,12 @@ export function AppShell() {
     return () => { dead = true; };
   }, [isLoaded, userId, ready, loadPrefs, setActiveModule, setBiasCoin]);
 
-  // Accent: one CSS variable drives every selected state (text-sel).
+  // App theme + accent + corner radius: CSS variables on <html> that every colour token reads.
   useEffect(() => {
-    document.documentElement.style.setProperty("--color-sel", accentHex(accent));
-  }, [accent]);
+    const root = document.documentElement;
+    for (const [k, v] of Object.entries(themeVars(appTheme(themeId), resolveAccent(accent, themeId), radius))) root.style.setProperty(k, v);
+    root.style.colorScheme = "dark";
+  }, [accent, themeId, radius]);
 
   // No splash / hub - app opens straight into the dashboard (v20).
   return (

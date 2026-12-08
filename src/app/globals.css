@@ -59,6 +59,10 @@
   /* User-picked accent for selected states (Settings → Appearance). Silver =
      the original white; the app sets the variable on <html> at runtime. */
   --color-sel: #EDEDEF;
+  /* Theme steps used by tiles, menus and small chips (App theme sets them at runtime). */
+  --color-tile: #0C0C0F;
+  --color-popover: #141417;
+  --color-chip: #26262B;
 
   /* Legacy module-color aliases — kept so old modules compile.
      New design uses --color-accent for all of these. */
@@ -114,7 +118,7 @@
 html { color-scheme: dark; }
 body {
   background: var(--color-void);
-  color: #EDEDEF;
+  color: var(--color-txt-primary);
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   letter-spacing: -0.006em;
   -webkit-font-smoothing: antialiased;
@@ -142,7 +146,7 @@ body {
 .ds-card-panel {
   background: var(--color-bg-base);
   border: 1px solid var(--card-edge);
-  border-radius: 12px;
+  border-radius: var(--card-radius, 12px);
   box-shadow: inset 0 1px 0 0 var(--card-highlight), 0 2px 6px -1px rgba(0, 0, 0, 0.7);
 }
 
@@ -150,7 +154,7 @@ body {
 .ds-panel {
   background: var(--color-panel);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: var(--card-radius, 12px);
 }
 
 /* D polish: signature mint top-edge line on primary panels.
@@ -171,7 +175,7 @@ body {
     rgba(51, 255, 163, 0.5),
     transparent
   );
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--card-radius, 12px) var(--card-radius, 12px) 0 0;
   pointer-events: none;
 }
 
@@ -278,7 +282,7 @@ body {
 .terminal-side .ds-panel {
   background: var(--color-bg-base);
   border: 1px solid var(--card-edge);
-  border-radius: 12px;
+  border-radius: var(--card-radius, 12px);
   box-shadow: inset 0 1px 0 0 var(--card-highlight), 0 2px 6px -1px rgba(0, 0, 0, 0.7);
 }
 .terminal-side .ds-panel-signature::before { display: none; }

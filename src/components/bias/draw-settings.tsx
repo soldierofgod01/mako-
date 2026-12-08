@@ -41,7 +41,7 @@ export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingC
   const pos = d.kind === "long" || d.kind === "short";
   return (
     <div data-snap-skip className="absolute top-2 left-2 right-2 z-30 flex flex-col items-center gap-2 pointer-events-none">
-      <div onMouseDown={(e) => e.stopPropagation()} className="pointer-events-auto h-9 px-1.5 flex items-center gap-1 rounded-xl border border-white/[0.1] bg-[#141417]/95 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur">
+      <div onMouseDown={(e) => e.stopPropagation()} className="pointer-events-auto h-9 px-1.5 flex items-center gap-1 rounded-xl border border-white/[0.1] bg-popover/95 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur">
         <span className="px-1.5 text-[12px] font-medium text-[#B4B4BA] whitespace-nowrap">{def.label}</span>
         {(def.colors || pos) && !pos && (
           <>
@@ -143,7 +143,7 @@ function Menu({ onClose, className, style, children }: { onClose: () => void; cl
     document.addEventListener("keydown", key);
     return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
   }, [onClose]);
-  return <div ref={ref} style={style} onMouseDown={(e) => e.stopPropagation()} className={cn("absolute z-50 rounded-xl border border-white/[0.1] bg-[#1A1A1E] shadow-2xl py-1", className)}>{children}</div>;
+  return <div ref={ref} style={style} onMouseDown={(e) => e.stopPropagation()} className={cn("absolute z-50 rounded-xl border border-white/[0.1] bg-popover shadow-2xl py-1", className)}>{children}</div>;
 }
 function MenuItem({ icon, on, onClick, children, sub }: { icon?: React.ReactNode; on?: boolean; onClick: () => void; children: React.ReactNode; sub?: string }) {
   return (
@@ -324,7 +324,7 @@ function SettingsPanel({ d, ui, ctrl, onClose }: { d: Sel; ui: DrawUiState; ctrl
     <div
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
-      className="pointer-events-auto w-[640px] max-w-full max-h-[min(600px,calc(100vh-220px))] flex flex-col rounded-xl border border-white/[0.1] bg-[#141417] shadow-[0_16px_48px_rgba(0,0,0,0.6)]"
+      className="pointer-events-auto w-[640px] max-w-full max-h-[min(600px,calc(100vh-220px))] flex flex-col rounded-xl border border-white/[0.1] bg-popover shadow-[0_16px_48px_rgba(0,0,0,0.6)]"
     >
       <div className="h-12 shrink-0 px-4 flex items-center gap-2 border-b border-white/[0.07]">
         <span className="flex-1 min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.06em] text-white">{KINDS[k].label}</span>

@@ -66,7 +66,7 @@ export function SetupsMenu() {
       </button>
 
       {toast && (
-        <div className="absolute right-0 top-[calc(100%+6px)] z-[60] whitespace-nowrap rounded-lg bg-[#26262B] border border-white/[0.1] px-3 py-1.5 text-[12px] text-white shadow-lg">{toast}</div>
+        <div className="absolute right-0 top-[calc(100%+6px)] z-[60] whitespace-nowrap rounded-lg bg-chip border border-white/[0.1] px-3 py-1.5 text-[12px] text-white shadow-lg">{toast}</div>
       )}
 
       {open && (
@@ -162,7 +162,7 @@ function SetupRow({ s, active, onApply, onFlash }: { s: Setup; active: boolean; 
       </button>
       <button onClick={() => setMenu((v) => !v)} title="More" className="shrink-0 text-txt-muted hover:text-white"><DotsThree size={18} weight="bold" /></button>
       {menu && (
-        <div className="absolute right-1 top-[calc(100%-2px)] z-[55] w-[210px] rounded-xl border border-white/[0.1] bg-[#16161A] p-1 shadow-xl" onMouseLeave={() => { setMenu(false); setConfirmDel(false); }}>
+        <div className="absolute right-1 top-[calc(100%-2px)] z-[55] w-[210px] rounded-xl border border-white/[0.1] bg-popover p-1 shadow-xl" onMouseLeave={() => { setMenu(false); setConfirmDel(false); }}>
           <MenuItem onClick={() => { update(s.id); setMenu(false); onFlash(`Updated “${s.name}”`); }}>Save current chart into it</MenuItem>
           <MenuItem onClick={() => { setEditing(s.name); setMenu(false); }}>Rename</MenuItem>
           <MenuItem onClick={async () => { try { await navigator.clipboard.writeText(await setupLink(s)); onFlash("Link copied. Anyone signed in can save a copy"); } catch { onFlash("Couldn't copy the link"); } setMenu(false); }}>
@@ -206,7 +206,7 @@ export function IncomingSetupDialog({ onOpenTerminal }: { onOpenTerminal: () => 
   try { count = Object.values(JSON.parse(incoming.data["mako:chart:indicators:v2"] ?? "{}")).filter((v) => v === "on").length; } catch { /* ignore */ }
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60" onMouseDown={() => setIncoming(null)}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-[400px] rounded-2xl border border-white/[0.1] bg-[#141417] p-5 shadow-2xl">
+      <div onMouseDown={(e) => e.stopPropagation()} className="w-[400px] rounded-2xl border border-white/[0.1] bg-popover p-5 shadow-2xl">
         <div className="text-[12px] text-txt-muted">Setup shared with you</div>
         <div className="mt-1 text-[18px] font-semibold text-white">{incoming.name}</div>
         <div className="mt-1 text-[12.5px] text-txt-secondary">{[tf, count ? `${count} indicator${count === 1 ? "" : "s"}` : null, incoming.look ? "chart colours" : null].filter(Boolean).join(" · ")}</div>

@@ -16,10 +16,11 @@ import { ChartLineUp, Check, Palette, Sliders, UserCircle, X, type Icon as PhIco
 import { cn } from "@/lib/utils";
 import {
   ACCENTS, CHART_THEMES, DEFAULT_LOOK, DEFAULT_PINNED, MARKS, MAX_SAVED_THEMES, TIMEZONES, accentHex, cleanHandle, displayName, themeLookOf, usePrefs,
-  type ChartLook, type SettingsTab, type StartPage,
+  type AccentId, type ChartLook, type SettingsTab, type StartPage,
 } from "@/lib/prefs/prefs";
 import { CHART_INTERVALS, INTERVAL_LABEL, type ChartInterval } from "@/lib/hooks/use-orderflow";
 import { onSyncStatus, syncStatus } from "@/lib/prefs/sync";
+import { APP_THEMES, appTheme, type AppTheme, type AppThemeId } from "@/lib/prefs/app-themes";
 import { Avatar } from "./avatar";
 import { Num, Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
 import { ColorSwatch } from "@/components/bias/draw-color";
@@ -44,7 +45,7 @@ export function SettingsDialog() {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onMouseDown={close}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(820px,calc(100vw-48px))] h-[min(600px,calc(100vh-48px))] flex rounded-2xl border border-white/[0.1] bg-[#141417] shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden">
+      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(820px,calc(100vw-48px))] h-[min(600px,calc(100vh-48px))] flex rounded-2xl border border-white/[0.1] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden">
         {/* Tab rail */}
         <div className="w-[188px] shrink-0 border-r border-white/[0.06] p-3 flex flex-col">
           <div className="px-2 pt-1 pb-4 text-[16px] font-semibold text-white">Settings</div>
@@ -253,7 +254,7 @@ function ChartTab() {
                   <button
                     title="Delete this theme"
                     onClick={() => update((s) => ({ ...s, themes: s.themes.filter((x) => x.id !== t.id), look: s.look.theme === t.id ? { ...s.look, theme: "custom" } : s.look }))}
-                    className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-[#26262B] border border-white/[0.12] text-[#B4B4BA] hover:text-white hidden group-hover:flex items-center justify-center"
+                    className="absolute -top-1.5 -right-1.5 h-5 w-5 rounded-full bg-chip border border-white/[0.12] text-[#B4B4BA] hover:text-white hidden group-hover:flex items-center justify-center"
                   ><X size={10} /></button>
                 )}
               </div>
@@ -398,12 +399,45 @@ function MiniCandles({ up, down, bg }: { up: string; down: string; bg: string })
 // ─── Appearance ──────────────────────────────────────────────────
 function AppearanceTab() {
   const accent = usePrefs((s) => s.accent);
+  const themeId = usePrefs((s) => s.appTheme);
+  const radius = usePrefs((s) => s.radius);
   const update = usePrefs((s) => s.update);
+  const theme = appTheme(themeId);
+  // Picking an app theme also gives the chart its candle colours (changeable after in Chart).
+  const pickTheme = (id: AppThemeId) => update((s) => {
+    const t = appTheme(id);
+    return { ...s, appTheme: id, look: { ...s.look, up: t.up, down: t.down, theme: id === "mako" ? "mako" : "custom" } };
+  });
   return (
     <div className="flex flex-col gap-5">
+      <Section title="App theme">
+        <div className="text-[12.5px] text-[#8E8E96] pb-2">Colours for the whole app: panels, text, accent and up/down. Your candle colours follow; change them after in Chart.</div>
+        <div className="grid grid-cols-4 gap-2">
+          {APP_THEMES.map((t) => {
+            const on = themeId === t.id;
+            return (
+              <button key={t.id} title={t.sub} onClick={() => pickTheme(t.id)} className={cn("rounded-xl border p-1.5 text-left transition-colors", on ? "border-white/[0.35] bg-white/[0.06]" : "border-white/[0.07] hover:border-white/[0.18]")}>
+                <ThemeSwatch t={t} />
+                <div className="mt-1.5 px-0.5 flex items-center justify-between text-[12px] font-medium text-white">{t.label}{on && <Check size={12} />}</div>
+              </button>
+            );
+          })}
+        </div>
+      </Section>
       <Section title="Accent colour">
         <div className="text-[12.5px] text-[#8E8E96] pb-2">Tints whatever is selected: the page you&apos;re on, active tabs, timeframes and filters.</div>
-        <AccentPicker value={accent} onChange={(id) => update((s) => ({ ...s, accent: id }))} />
+        <div className="flex flex-wrap gap-2 pt-1">
+          <button onClick={() => update((s) => ({ ...s, accent: "theme" }))} className={cn("h-9 pl-2 pr-3 rounded-full border flex items-center gap-2 text-[12.5px] font-medium transition-colors", accent === "theme" ? "border-white/[0.3] bg-white/[0.06] text-white" : "border-white/[0.07] text-[#9B9BA0] hover:text-white hover:border-white/[0.16]")}>
+            <span className="w-5 h-5 rounded-full" style={{ background: theme.accent, boxShadow: accent === "theme" ? `0 0 0 2px #141417, 0 0 0 3px ${theme.accent}` : undefined }} />
+            Theme&apos;s own
+          </button>
+        </div>
+        <AccentPicker value={accent === "theme" ? null : accent} onChange={(id) => update((s) => ({ ...s, accent: id }))} />
+      </Section>
+      <Section title="Shape">
+        <Row label="Corner radius" hint="How rounded the panels are">
+          <Seg value={radius} options={[{ v: "none", label: "None" }, { v: "small", label: "Small" }, { v: "default", label: "Default" }, { v: "large", label: "Large" }]} onChange={(v) => update((s) => ({ ...s, radius: v }))} />
+        </Row>
       </Section>
       <Section title="Preview">
         <div className="flex items-center gap-1.5 pt-1">
@@ -414,13 +448,39 @@ function AppearanceTab() {
           {["All", "Favourites", "Movers"].map((l, i) => (
             <span key={l} className={cn("h-8 px-3.5 rounded-full text-[12.5px] font-medium border flex items-center", i === 0 ? "bg-elevated-2 border-border-strong text-sel" : "border-transparent text-txt-muted")}>{l}</span>
           ))}
+          <span className="ml-auto text-[12.5px] ds-num text-positive">+2.41%</span>
+          <span className="text-[12.5px] ds-num text-negative">−1.08%</span>
         </div>
       </Section>
     </div>
   );
 }
 
-function AccentPicker({ value, onChange }: { value: typeof ACCENTS[number]["id"]; onChange: (id: typeof ACCENTS[number]["id"]) => void }) {
+/** A miniature of the app in a theme's colours: void, a card with text lines, a raised pill, accent, up/down bars. */
+function ThemeSwatch({ t }: { t: AppTheme }) {
+  return (
+    <div className="h-[64px] rounded-lg p-1.5 flex gap-1" style={{ background: t.void }}>
+      <div className="w-3 rounded-[4px] flex flex-col items-center gap-1 pt-1" style={{ background: t.base, boxShadow: `inset 0 0 0 1px ${t.edge}` }}>
+        <span className="w-1.5 h-1.5 rounded-full" style={{ background: t.accent }} />
+        <span className="w-1.5 h-1.5 rounded-full" style={{ background: t.txt3 }} />
+      </div>
+      <div className="flex-1 rounded-[5px] p-1.5 flex flex-col gap-1" style={{ background: t.base, boxShadow: `inset 0 0 0 1px ${t.edge}` }}>
+        <div className="flex items-center gap-1">
+          <span className="h-1.5 w-7 rounded-full" style={{ background: t.txt1 }} />
+          <span className="h-1.5 w-4 rounded-full" style={{ background: t.txt3 }} />
+          <span className="ml-auto h-2.5 w-5 rounded-full" style={{ background: t.elevated2 }} />
+        </div>
+        <div className="flex-1 flex items-end gap-[3px] px-0.5">
+          {[5, 8, 6, 10, 7, 12, 9, 14].map((h, i) => (
+            <span key={i} className="w-1 rounded-[1px]" style={{ height: h * 1.6, background: [0, 1, 3, 5, 7].includes(i) ? t.up : t.down }} />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AccentPicker({ value, onChange }: { value: AccentId | null; onChange: (id: AccentId) => void }) {
   return (
     <div className="flex flex-wrap gap-2 pt-1">
       {ACCENTS.map((a) => {

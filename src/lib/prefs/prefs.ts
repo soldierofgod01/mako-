@@ -5,6 +5,7 @@
 // ════════════════════════════════════════════════════════════════
 import { create } from "zustand";
 import type { ChartInterval } from "@/lib/hooks/use-orderflow";
+import { APP_THEMES, RADIUS_PX, appTheme, type AppThemeId, type RadiusId } from "./app-themes";
 
 export const PREFS_KEY = "mako:prefs:v1";
 
@@ -12,6 +13,8 @@ export const PREFS_KEY = "mako:prefs:v1";
 // Tints selected states (active tabs, pills, nav item). Silver is the
 // original look, so nothing changes unless the user picks another.
 export type AccentId = "silver" | "mint" | "ice" | "violet" | "rose" | "sand";
+/** "theme" = use the app theme's own accent. */
+export type AccentPick = AccentId | "theme";
 export const ACCENTS: { id: AccentId; label: string; hex: string }[] = [
   { id: "silver", label: "Silver", hex: "#EDEDEF" },
   { id: "mint", label: "Mint", hex: "#5EEAB0" },
@@ -21,6 +24,8 @@ export const ACCENTS: { id: AccentId; label: string; hex: string }[] = [
   { id: "sand", label: "Sand", hex: "#E8D3AE" },
 ];
 export const accentHex = (id: AccentId) => (ACCENTS.find((a) => a.id === id) ?? ACCENTS[0]).hex;
+/** The accent actually shown: the user's pick, or the app theme's own. */
+export const resolveAccent = (pick: AccentPick, theme: AppThemeId) => (pick === "theme" ? appTheme(theme).accent : accentHex(pick));
 
 // ─── Profile marks (avatar) ──────────────────────────────────────
 export type MarkId = "initial" | "star" | "bolt" | "wave" | "flame" | "diamond" | "crown" | "planet" | "target" | "mountain" | "anchor" | "fish" | "moon";
@@ -120,7 +125,11 @@ export interface Prefs {
   look: ChartLook;
   /** Chart themes the user saved ("Save as theme"). */
   themes: SavedTheme[];
-  accent: AccentId;
+  /** Whole-app palette (Settings → Appearance). */
+  appTheme: AppThemeId;
+  /** Card corner radius. */
+  radius: RadiusId;
+  accent: AccentPick;
   /** Set once the user has saved their profile at least once. */
   setupAt: number | null;
 }
@@ -130,7 +139,9 @@ export const DEFAULT_PREFS: Prefs = {
   trading: { coin: null, tf: null, start: "last", pinned: DEFAULT_PINNED },
   look: DEFAULT_LOOK,
   themes: [],
-  accent: "silver",
+  appTheme: "mako",
+  radius: "default",
+  accent: "theme",
   setupAt: null,
 };
 
@@ -160,7 +171,9 @@ export function parsePrefs(raw: string | null): Prefs {
       themes: Array.isArray(p.themes)
         ? p.themes.filter((t) => t && typeof t.name === "string" && String(t.id).startsWith("u:") && t.look && HEX.test(t.look.up) && HEX.test(t.look.down)).slice(0, MAX_SAVED_THEMES)
         : [],
-      accent: ACCENTS.some((a) => a.id === p.accent) ? (p.accent as AccentId) : "silver",
+      appTheme: APP_THEMES.some((t) => t.id === p.appTheme) ? (p.appTheme as AppThemeId) : "mako",
+      radius: p.radius && p.radius in RADIUS_PX ? p.radius : "default",
+      accent: p.accent === "theme" || ACCENTS.some((a) => a.id === p.accent) ? (p.accent as AccentPick) : "theme",
       setupAt: typeof p.setupAt === "number" ? p.setupAt : null,
     };
   } catch {
@@ -178,7 +191,7 @@ interface PrefsStore extends Prefs {
 }
 export type SettingsTab = "profile" | "trading" | "chart" | "appearance";
 
-const pick = (s: PrefsStore): Prefs => ({ profile: s.profile, trading: s.trading, look: s.look, themes: s.themes, accent: s.accent, setupAt: s.setupAt });
+const pick = (s: PrefsStore): Prefs => ({ profile: s.profile, trading: s.trading, look: s.look, themes: s.themes, appTheme: s.appTheme, radius: s.radius, accent: s.accent, setupAt: s.setupAt });
 
 export const usePrefs = create<PrefsStore>((set, get) => ({
   ...DEFAULT_PREFS,

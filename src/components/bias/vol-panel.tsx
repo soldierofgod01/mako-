@@ -126,7 +126,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
       {/* Compact stat strip — value + one read line, no stretched boxes. */}
       <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {tiles.map((t) => (
-          <div key={t.label} className="rounded-lg border border-border bg-[#0C0C0F] px-4 py-3">
+          <div key={t.label} className="rounded-lg border border-border bg-tile px-4 py-3">
             <div className="text-[12px] text-txt-muted truncate">{t.label}</div>
             <div className="mt-0.5 flex items-baseline gap-2 min-w-0">
               <span className={cn("ds-num text-[16px] font-semibold whitespace-nowrap", t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>

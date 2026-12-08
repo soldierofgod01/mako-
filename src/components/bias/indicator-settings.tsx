@@ -54,7 +54,7 @@ export function IndicatorSettingsPanel({ target, iv, onClose }: { target: Settin
       onMouseDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
-      className="pointer-events-auto w-[340px] max-h-[min(560px,calc(100%-16px))] flex flex-col rounded-xl border border-white/[0.1] bg-[#141417] shadow-[0_16px_48px_rgba(0,0,0,0.6)]"
+      className="pointer-events-auto w-[340px] max-h-[min(560px,calc(100%-16px))] flex flex-col rounded-xl border border-white/[0.1] bg-popover shadow-[0_16px_48px_rgba(0,0,0,0.6)]"
     >
       <div className="h-12 shrink-0 pl-4 pr-2 flex items-center gap-1.5 border-b border-white/[0.07]">
         <span className="flex-1 min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.06em] text-white" title={target.desc}>{target.title}</span>

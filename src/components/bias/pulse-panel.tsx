@@ -132,7 +132,7 @@ function PulseCard({ m, coin }: { m: PulseMetric; coin: string }) {
       : null;
 
   return (
-    <section className="rounded-lg border border-border bg-[#0C0C0F] flex flex-col min-w-0">
+    <section className="rounded-lg border border-border bg-tile flex flex-col min-w-0">
       <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} {m.label}</h3>
       <div className="h-[230px] px-2 pt-2">
         {hasChart ? (
