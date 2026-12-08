@@ -20,7 +20,6 @@ import {
 } from "@/lib/prefs/prefs";
 import { CHART_INTERVALS, INTERVAL_LABEL, type ChartInterval } from "@/lib/hooks/use-orderflow";
 import { onSyncStatus, syncStatus } from "@/lib/prefs/sync";
-import { APP_THEMES, appTheme, type AppTheme, type AppThemeId } from "@/lib/prefs/app-themes";
 import { Avatar } from "./avatar";
 import { Num, Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
 import { ColorSwatch } from "@/components/bias/draw-color";
@@ -397,82 +396,19 @@ function MiniCandles({ up, down, bg }: { up: string; down: string; bg: string })
 }
 
 // ─── Appearance ──────────────────────────────────────────────────
+// The Mako look itself (near-black, silver) is not a setting: coloured themes,
+// shades and accents were tried on 8 Dec and dropped (Sid: they ruin the vibe /
+// barely differ). The theme-token plumbing stays for a possible light mode later.
 function AppearanceTab() {
-  const accent = usePrefs((s) => s.accent);
-  const themeId = usePrefs((s) => s.appTheme);
   const radius = usePrefs((s) => s.radius);
   const update = usePrefs((s) => s.update);
-  const theme = appTheme(themeId);
-  // Shades keep Mako's colours, so the chart's own colours are left alone.
-  const pickTheme = (id: AppThemeId) => update((s) => ({ ...s, appTheme: id }));
   return (
     <div className="flex flex-col gap-5">
-      <Section title="Shade">
-        <div className="text-[12.5px] text-[#8E8E96] pb-2">How dark the whole app is.</div>
-        <div className="grid grid-cols-3 gap-2">
-          {APP_THEMES.map((t) => {
-            const on = themeId === t.id;
-            return (
-              <button key={t.id} title={t.sub} onClick={() => pickTheme(t.id)} className={cn("rounded-xl border p-1.5 text-left transition-colors", on ? "border-white/[0.35] bg-white/[0.06]" : "border-white/[0.07] hover:border-white/[0.18]")}>
-                <ThemeSwatch t={t} />
-                <div className="mt-1.5 px-0.5 flex items-center justify-between text-[12px] font-medium text-white">{t.label}{on && <Check size={12} />}</div>
-              </button>
-            );
-          })}
-        </div>
-      </Section>
-      <Section title="Accent colour">
-        <div className="text-[12.5px] text-[#8E8E96] pb-2">Tints whatever is selected: the page you&apos;re on, active tabs, timeframes and filters.</div>
-        <div className="flex flex-wrap gap-2 pt-1">
-          <button onClick={() => update((s) => ({ ...s, accent: "theme" }))} className={cn("h-9 pl-2 pr-3 rounded-full border flex items-center gap-2 text-[12.5px] font-medium transition-colors", accent === "theme" ? "border-white/[0.3] bg-white/[0.06] text-white" : "border-white/[0.07] text-[#9B9BA0] hover:text-white hover:border-white/[0.16]")}>
-            <span className="w-5 h-5 rounded-full" style={{ background: theme.accent, boxShadow: accent === "theme" ? `0 0 0 2px #141417, 0 0 0 3px ${theme.accent}` : undefined }} />
-            Default
-          </button>
-        </div>
-        <AccentPicker value={accent === "theme" ? null : accent} onChange={(id) => update((s) => ({ ...s, accent: id }))} />
-      </Section>
       <Section title="Shape">
         <Row label="Corner radius" hint="How rounded the panels are">
           <Seg value={radius} options={[{ v: "none", label: "None" }, { v: "small", label: "Small" }, { v: "default", label: "Default" }, { v: "large", label: "Large" }]} onChange={(v) => update((s) => ({ ...s, radius: v }))} />
         </Row>
       </Section>
-      <Section title="Preview">
-        <div className="flex items-center gap-1.5 pt-1">
-          {["15m", "1h", "4h"].map((l, i) => (
-            <span key={l} className={cn("h-8 px-3 rounded-full text-[12.5px] font-medium ds-num flex items-center", i === 1 ? "bg-elevated-2 text-sel" : "text-txt-secondary")}>{l}</span>
-          ))}
-          <span className="w-px h-5 bg-white/[0.08] mx-2" />
-          {["All", "Favourites", "Movers"].map((l, i) => (
-            <span key={l} className={cn("h-8 px-3.5 rounded-full text-[12.5px] font-medium border flex items-center", i === 0 ? "bg-elevated-2 border-border-strong text-sel" : "border-transparent text-txt-muted")}>{l}</span>
-          ))}
-          <span className="ml-auto text-[12.5px] ds-num text-positive">+2.41%</span>
-          <span className="text-[12.5px] ds-num text-negative">−1.08%</span>
-        </div>
-      </Section>
-    </div>
-  );
-}
-
-/** A miniature of the app in a theme's colours: void, a card with text lines, a raised pill, accent, up/down bars. */
-function ThemeSwatch({ t }: { t: AppTheme }) {
-  return (
-    <div className="h-[64px] rounded-lg p-1.5 flex gap-1" style={{ background: t.void }}>
-      <div className="w-3 rounded-[4px] flex flex-col items-center gap-1 pt-1" style={{ background: t.base, boxShadow: `inset 0 0 0 1px ${t.edge}` }}>
-        <span className="w-1.5 h-1.5 rounded-full" style={{ background: t.accent }} />
-        <span className="w-1.5 h-1.5 rounded-full" style={{ background: t.txt3 }} />
-      </div>
-      <div className="flex-1 rounded-[5px] p-1.5 flex flex-col gap-1" style={{ background: t.base, boxShadow: `inset 0 0 0 1px ${t.edge}` }}>
-        <div className="flex items-center gap-1">
-          <span className="h-1.5 w-7 rounded-full" style={{ background: t.txt1 }} />
-          <span className="h-1.5 w-4 rounded-full" style={{ background: t.txt3 }} />
-          <span className="ml-auto h-2.5 w-5 rounded-full" style={{ background: t.elevated2 }} />
-        </div>
-        <div className="flex-1 flex items-end gap-[3px] px-0.5">
-          {[5, 8, 6, 10, 7, 12, 9, 14].map((h, i) => (
-            <span key={i} className="w-1 rounded-[1px]" style={{ height: h * 1.6, background: [0, 1, 3, 5, 7].includes(i) ? t.up : t.down }} />
-          ))}
-        </div>
-      </div>
     </div>
   );
 }
