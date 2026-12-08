@@ -72,7 +72,8 @@ export interface ChartLook {
   /** "local" = the browser's zone. */
   tz: string;
 }
-export type ChartThemeId = "mako" | "classic" | "mono" | "contrast" | "colourblind" | "redup" | "redblue";
+export type ChartThemeId = "mako" | "classic" | "mono" | "contrast" | "colourblind" | "redup" | "redblue"
+  | "ice" | "volt" | "neon" | "ocean" | "copper" | "sage" | "gold" | "blush";
 /** The part of the look a theme sets (colours and canvas); display options stay the user's. */
 export type ThemeLook = Pick<ChartLook, "up" | "down" | "bg" | "grid" | "crosshair">;
 export const CHART_THEMES: { id: ChartThemeId; label: string; sub: string; look: ThemeLook }[] = [
@@ -84,6 +85,14 @@ export const CHART_THEMES: { id: ChartThemeId; label: string; sub: string; look:
   // Red means up in China, Japan and Korea.
   { id: "redup", label: "Red up", sub: "Red up, green down (China, Japan)", look: { up: "#F23645", down: "#1FB880", bg: "card", grid: "horz", crosshair: "dashed" } },
   { id: "redblue", label: "Red & blue", sub: "Red up, blue down (Korea)", look: { up: "#F04452", down: "#3182F6", bg: "card", grid: "horz", crosshair: "dashed" } },
+  { id: "ice", label: "Ice", sub: "White up, steel blue down", look: { up: "#E8EEF5", down: "#4F7CFF", bg: "card", grid: "horz", crosshair: "dashed" } },
+  { id: "volt", label: "Volt", sub: "Electric yellow up, red down", look: { up: "#E4FF3A", down: "#FF4D4D", bg: "card", grid: "horz", crosshair: "dashed" } },
+  { id: "neon", label: "Neon", sub: "Cyan up, magenta down", look: { up: "#00E5FF", down: "#FF2BD6", bg: "#000000", grid: "none", crosshair: "solid" } },
+  { id: "ocean", label: "Ocean", sub: "Teal up, indigo down", look: { up: "#2DD4BF", down: "#6366F1", bg: "card", grid: "horz", crosshair: "dashed" } },
+  { id: "copper", label: "Copper", sub: "Sand up, rust down", look: { up: "#E7C79A", down: "#B5562E", bg: "card", grid: "horz", crosshair: "dotted" } },
+  { id: "sage", label: "Sage", sub: "Muted green and clay, easy on the eyes", look: { up: "#8FBF9F", down: "#C97B6B", bg: "card", grid: "horz", crosshair: "dotted" } },
+  { id: "gold", label: "Gold", sub: "Gold up, grey down", look: { up: "#F5C451", down: "#5C5C66", bg: "card", grid: "none", crosshair: "dotted" } },
+  { id: "blush", label: "Blush", sub: "White up, rose down", look: { up: "#F5F5F7", down: "#F43F5E", bg: "card", grid: "horz", crosshair: "dashed" } },
 ];
 export const DEFAULT_LOOK: ChartLook = {
   theme: "mako", ...CHART_THEMES[0].look,
