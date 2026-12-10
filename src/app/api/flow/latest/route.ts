@@ -3,6 +3,7 @@
 // read the moment it opens instead of waiting for its own tape to warm up.
 // Coins the recorder doesn't cover return {}.
 import { NextResponse } from "next/server";
+import { requireApproved } from "@/lib/auth-guard";
 import { supabaseSelect } from "@/lib/track/supabase";
 import type { RecorderRead } from "@/lib/bias/recorder-seed";
 
@@ -11,6 +12,7 @@ export const dynamic = "force-dynamic";
 interface Row { horizon: string; t: string; score: number; raw: number; direction: string; coverage: number; sig: Record<string, number | null> | null }
 
 export async function GET(req: Request) {
+  { const denied = await requireApproved(); if (denied) return denied; }
   const coin = new URL(req.url).searchParams.get("coin") ?? "";
   if (!/^[A-Za-z0-9:]{1,20}$/.test(coin)) return NextResponse.json({ error: "bad request" }, { status: 400 });
   try {

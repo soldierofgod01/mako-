@@ -10,6 +10,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { NextResponse } from "next/server";
+import { requireApproved } from "@/lib/auth-guard";
 import { auth } from "@clerk/nextjs/server";
 import { supabaseRpc } from "@/lib/track/supabase";
 
@@ -20,6 +21,7 @@ const KEY_RE = /^mako:[A-Za-z0-9:._-]{1,120}$/;
 const MAX_BODY = 1_500_000;
 
 export async function GET() {
+  { const denied = await requireApproved(); if (denied) return denied; }
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   if (!TOKEN) return NextResponse.json({ error: "Sync not configured" }, { status: 503 });
@@ -33,6 +35,7 @@ export async function GET() {
 }
 
 export async function PUT(req: Request) {
+  { const denied = await requireApproved(); if (denied) return denied; }
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   if (!TOKEN) return NextResponse.json({ error: "Sync not configured" }, { status: 503 });

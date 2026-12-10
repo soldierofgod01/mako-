@@ -4,6 +4,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { NextResponse } from "next/server";
+import { requireApproved } from "@/lib/auth-guard";
 import { supabaseRpc, supabaseSelect } from "@/lib/track/supabase";
 import { coarsenHeat, type LiqHeatFrame } from "@/lib/liqmap/liqmap";
 
@@ -15,6 +16,7 @@ const g = globalThis as unknown as { __makoLiqHist?: Map<string, { at: number; b
 const cache = (g.__makoLiqHist ??= new Map());
 
 export async function GET(req: Request) {
+  { const denied = await requireApproved(); if (denied) return denied; }
   const u = new URL(req.url);
   const coin = u.searchParams.get("coin");
   if (!coin || !/^[A-Za-z0-9]{1,20}$/.test(coin)) return NextResponse.json({ error: "Invalid coin" }, { status: 400 });

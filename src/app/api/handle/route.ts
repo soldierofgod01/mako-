@@ -9,6 +9,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { NextResponse } from "next/server";
+import { requireApproved } from "@/lib/auth-guard";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { supabaseRpc } from "@/lib/track/supabase";
 
@@ -33,6 +34,7 @@ async function guard() {
 }
 
 export async function GET(req: Request) {
+  { const denied = await requireApproved(); if (denied) return denied; }
   const g = await guard();
   if (g.res) return g.res;
   const check = new URL(req.url).searchParams.get("check");
@@ -50,6 +52,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  { const denied = await requireApproved(); if (denied) return denied; }
   const g = await guard();
   if (g.res) return g.res;
   let body: { handle?: unknown };
@@ -64,6 +67,7 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE() {
+  { const denied = await requireApproved(); if (denied) return denied; }
   const g = await guard();
   if (g.res) return g.res;
   try {

@@ -2,6 +2,7 @@
 // HL: 1h candles (30d), 1d candles (90d), funding history (30d).
 // Ours: OI history (5-min snapshots), sharps-vs-donors history (track log).
 import { NextResponse } from "next/server";
+import { requireApproved } from "@/lib/auth-guard";
 import { supabaseRpc } from "@/lib/track/supabase";
 import { returnByHour, returnByWeekday, sessionCumulative } from "@/lib/analytics/stats";
 
@@ -36,6 +37,7 @@ async function fundingHistory(coin: string, start: number) {
 }
 
 export async function GET(req: Request) {
+  { const denied = await requireApproved(); if (denied) return denied; }
   const coin = new URL(req.url).searchParams.get("coin");
   if (!coin || !/^[A-Za-z0-9]{1,20}$/.test(coin)) return NextResponse.json({ error: "Invalid coin" }, { status: 400 });
   try {

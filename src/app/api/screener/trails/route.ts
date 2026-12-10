@@ -4,6 +4,7 @@
 // /api/track/tick; only coins with a real read — |positioning| ≥ 10 or a
 // vs-mkt value — are stored, so quiet coins simply have no trail).
 import { NextResponse } from "next/server";
+import { requireApproved } from "@/lib/auth-guard";
 import { supabaseSelect } from "@/lib/track/supabase";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +20,7 @@ interface Snap { t: string; coin: string; positioning: number; px: number }
 export interface TrailPoint { t: number; pos: number; px: number }
 
 export async function GET(req: Request) {
+  { const denied = await requireApproved(); if (denied) return denied; }
   const w = (new URL(req.url).searchParams.get("w") ?? "4h") as Win;
   const cfg = WINDOWS[w] ?? WINDOWS["4h"];
   try {

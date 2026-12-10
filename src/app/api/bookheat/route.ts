@@ -6,6 +6,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { NextResponse } from "next/server";
+import { requireApproved } from "@/lib/auth-guard";
 import { supabaseSelect } from "@/lib/track/supabase";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ const g = globalThis as unknown as { __makoBookHeat?: Map<string, { at: number; 
 const cache = (g.__makoBookHeat ??= new Map());
 
 export async function GET(req: Request) {
+  { const denied = await requireApproved(); if (denied) return denied; }
   const u = new URL(req.url);
   const coin = u.searchParams.get("coin") ?? "";
   if (!/^[A-Za-z0-9]{1,20}$/.test(coin)) return NextResponse.json({ error: "Invalid coin" }, { status: 400 });

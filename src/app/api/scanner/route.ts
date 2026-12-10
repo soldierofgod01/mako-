@@ -4,12 +4,14 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { NextResponse } from "next/server";
+import { requireApproved } from "@/lib/auth-guard";
 import { fetchHLPerpMarkets } from "@/lib/api/hl-perps";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 15;
 
 export async function GET() {
+  { const denied = await requireApproved(); if (denied) return denied; }
   try {
     const markets = await fetchHLPerpMarkets();
     // Default sort: highest 24h volume first

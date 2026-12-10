@@ -3,6 +3,7 @@
 // Terminal's Delta and CVD show history instead of starting when the tab opens.
 // Coins the recorder doesn't cover return recorded:false and an empty list.
 import { NextResponse } from "next/server";
+import { requireApproved } from "@/lib/auth-guard";
 import { supabaseRpc } from "@/lib/track/supabase";
 
 export const dynamic = "force-dynamic";
@@ -11,6 +12,7 @@ const INTERVALS: Record<string, number> = { "1m": 60, "5m": 300, "15m": 900, "1h
 const BARS = 400;
 
 export async function GET(req: Request) {
+  { const denied = await requireApproved(); if (denied) return denied; }
   const sp = new URL(req.url).searchParams;
   const coin = sp.get("coin") ?? "";
   const bucket = INTERVALS[sp.get("interval") ?? ""];
