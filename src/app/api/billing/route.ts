@@ -67,12 +67,19 @@ export async function POST(req: Request) {
         if (!nowpaymentsConfigured()) return NextResponse.json({ error: "Crypto checkout isn't set up yet" }, { status: 503 });
         const state = await db<BillingState>("billing_intent_create", { p_user: userId, p_network: "np", p_payer: null, p_period: period, p_arb_block: null });
         const i = state.intent!;
-        const origin = new URL(req.url).origin;
+        // The host the user is on (app.makoapp.xyz in production, the branch URL on previews).
+        const host = req.headers.get("x-forwarded-host") ?? new URL(req.url).host;
+        const origin = `https://${host}`;
+        // Preview links sit behind Vercel's login, which would block NOWPayments' webhook.
+        // With "Protection Bypass for Automation" on, Vercel provides this secret; production
+        // (custom domain) isn't protected and doesn't need it.
+        const bypass = process.env.VERCEL_ENV !== "production" ? process.env.VERCEL_AUTOMATION_BYPASS_SECRET : undefined;
+        const ipnUrl = `${origin}/api/billing/nowpayments${bypass ? `?x-vercel-protection-bypass=${encodeURIComponent(bypass)}` : ""}`;
         const inv = await createInvoice({
           orderId: i.id,
           amountUsd: Number(i.amount),
           description: `Mako Pro${i.plan === "founder" ? " (founder)" : ""}, 1 ${i.period}`,
-          ipnUrl: `${origin}/api/billing/nowpayments`,
+          ipnUrl,
           successUrl: `${origin}/?plan=paid`,
           cancelUrl: `${origin}/?plan=open`,
         });
