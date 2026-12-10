@@ -55,6 +55,11 @@ export function AppShell() {
         void readSetupLink(setupParam).then((s) => { if (s) useSetups.getState().setIncoming(s); });
         window.history.replaceState(null, "", window.location.pathname);
       }
+      // Back from the crypto checkout (/?plan=paid or /?plan=open): show the Plan tab.
+      if (q.has("plan")) {
+        usePrefs.getState().openSettings("plan");
+        window.history.replaceState(null, "", window.location.pathname);
+      }
       if (q.has("track")) setActiveModule("track");
       else if (coin && /^[A-Za-z0-9]{1,20}$/.test(coin)) { setBiasCoin(coin); setActiveModule("terminal"); }
       else {

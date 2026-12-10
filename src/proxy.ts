@@ -6,6 +6,8 @@
 //   (email code), so "signed in" alone would let anyone pull the data.
 // • /api/track/market and /api/track/tick stay open: Supabase pg_cron calls
 //   them with x-track-token, which Postgres itself verifies before writing.
+// • /api/billing/nowpayments stays open: NOWPayments posts payment updates
+//   there, verified by its HMAC signature (lib/billing/nowpayments.ts).
 // • The order-flow recorder (GitHub Actions) no longer calls Mako's API;
 //   it builds the wallet cohorts itself (recorder/record.ts).
 // ════════════════════════════════════════════════════════════════
@@ -14,7 +16,7 @@ import { NextResponse } from "next/server";
 import { hasAccess } from "@/lib/access";
 
 const isAuthPage = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)", "/sso-callback(.*)"]);
-const isCronApi = createRouteMatcher(["/api/track/market", "/api/track/tick"]);
+const isCronApi = createRouteMatcher(["/api/track/market", "/api/track/tick", "/api/billing/nowpayments"]);
 const isApi = createRouteMatcher(["/api(.*)", "/trpc(.*)"]);
 
 // Approval lookups hit Clerk's API, and every open tab polls several routes,

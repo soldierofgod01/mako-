@@ -2,6 +2,8 @@
 // /api/billing — the signed-in user's plan and USDC checkout.
 //   GET                                   → state (checks the open payment first)
 //   POST { action: "create", network, payer, period }  → start a payment
+//        network "np" = NOWPayments hosted checkout (no payer needed; the
+//        response's intent.ext_url is the page to send the user to)
 //   POST { action: "cancel" }                            → drop the open payment
 // Prices and the founder/pro decision come from the database, never the
 // request. The user id comes from the Clerk session.
@@ -10,6 +12,7 @@ import { NextResponse } from "next/server";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { billingConfigured, checkPayment, db, isAdmin, mirrorToClerk } from "@/lib/billing/server";
 import { arbStartBlock } from "@/lib/billing/detect";
+import { createInvoice, nowpaymentsConfigured } from "@/lib/billing/nowpayments";
 import { PAY_ADDRESS, type BillingState } from "@/lib/billing/plans";
 
 export const dynamic = "force-dynamic";
@@ -57,10 +60,25 @@ export async function POST(req: Request) {
       return respond(await db<BillingState>("billing_intent_cancel", { p_user: userId }), admin);
     }
     if (body.action === "create") {
-      const network = body.network === "arb" ? "arb" : body.network === "hl" ? "hl" : null;
+      const network = body.network === "arb" ? "arb" : body.network === "hl" ? "hl" : body.network === "np" ? "np" : null;
       const period = body.period === "year" ? "year" : body.period === "month" ? "month" : null;
+      if (!network || !period) return NextResponse.json({ error: "Pick a payment method and a period" }, { status: 400 });
+      if (network === "np") {
+        if (!nowpaymentsConfigured()) return NextResponse.json({ error: "Crypto checkout isn't set up yet" }, { status: 503 });
+        const state = await db<BillingState>("billing_intent_create", { p_user: userId, p_network: "np", p_payer: null, p_period: period, p_arb_block: null });
+        const i = state.intent!;
+        const origin = new URL(req.url).origin;
+        const inv = await createInvoice({
+          orderId: i.id,
+          amountUsd: Number(i.amount),
+          description: `Mako Pro${i.plan === "founder" ? " (founder)" : ""}, 1 ${i.period}`,
+          ipnUrl: `${origin}/api/billing/nowpayments`,
+          successUrl: `${origin}/?plan=paid`,
+          cancelUrl: `${origin}/?plan=open`,
+        });
+        return respond(await db<BillingState>("billing_intent_ext", { p_user: userId, p_intent: i.id, p_ext_id: inv.id, p_ext_url: inv.url }), admin);
+      }
       const payer = String(body.payer ?? "").trim();
-      if (!network || !period) return NextResponse.json({ error: "Pick a network and a period" }, { status: 400 });
       if (!ADDR_RE.test(payer)) return NextResponse.json({ error: "That isn't a valid 0x address" }, { status: 400 });
       if (payer.toLowerCase() === PAY_ADDRESS) return NextResponse.json({ error: "That's Mako's address. Enter the address you'll pay from" }, { status: 400 });
       const arbBlock = network === "arb" ? await arbStartBlock() : null;

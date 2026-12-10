@@ -33,7 +33,8 @@ export async function mirrorToClerk(userId: string, s: Pick<BillingState, "plan"
 /** Look for the payment behind the user's open intent and credit it. */
 export async function checkPayment(userId: string, state: BillingState): Promise<BillingState> {
   const intent = state.intent;
-  if (!intent) return state;
+  // NOWPayments checkouts are credited by its webhook, not by polling.
+  if (!intent || intent.network === "np" || !intent.payer) return state;
   let candidates;
   if (intent.network === "hl") {
     candidates = await findHlPayments(intent);

@@ -95,12 +95,12 @@ export async function findArbPayments(intent: BillingIntent): Promise<{ found: F
       address: ARB_USDC,
       fromBlock: "0x" + from.toString(16),
       toBlock: "0x" + to.toString(16),
-      topics: [TRANSFER_TOPIC, pad(intent.payer), pad(PAY_ADDRESS)],
+      topics: [TRANSFER_TOPIC, pad(intent.payer ?? ""), pad(PAY_ADDRESS)],
     }]);
     for (const l of logs) {
       const amount = Number(BigInt(l.data)) / 1e6;
       const tx = `arb:${l.transactionHash.toLowerCase()}:${parseInt(l.logIndex, 16)}`;
-      if (amount >= intent.amount - 0.01) found.push({ tx, payer: intent.payer, amount });
+      if (amount >= intent.amount - 0.01) found.push({ tx, payer: intent.payer ?? "", amount });
     }
     scanned = to;
     from = to + 1;

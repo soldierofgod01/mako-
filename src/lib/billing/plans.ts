@@ -11,9 +11,9 @@
 
 export type Plan = "free" | "founder" | "pro";
 export type Period = "month" | "year";
-export type Network = "hl" | "arb";
+export type Network = "hl" | "arb" | "np";
 
-export const NETWORK_LABEL: Record<Network, string> = { hl: "Hyperliquid", arb: "Arbitrum" };
+export const NETWORK_LABEL: Record<Network, string> = { hl: "Hyperliquid", arb: "Arbitrum", np: "NOWPayments" };
 
 /** Mako's receiving address (same address on Hyperliquid and Arbitrum). Public. */
 export const PAY_ADDRESS = (process.env.NEXT_PUBLIC_MAKO_PAY_ADDRESS ?? "0xF3CD3Dbb3D5615aEd77052668d3b68b7e393ffCc").toLowerCase();
@@ -33,13 +33,14 @@ export const isProPlan = (p: Plan) => p === "founder" || p === "pro";
 export type BillingIntent = {
   id: string;
   network: Network;
-  payer: string;
+  payer: string | null;
   plan: Exclude<Plan, "free">;
   period: Period;
   amount: number;
   created_at: string;
   expires_at: string;
   arb_scanned_block: number | null;
+  ext_url?: string | null;
 };
 
 export type BillingState = {

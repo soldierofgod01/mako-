@@ -1,10 +1,11 @@
 "use client";
 // ════════════════════════════════════════════════════════════════
-// Settings → Plan. Shows the user's plan and takes USDC payments:
-//   1. pick monthly / yearly and Hyperliquid / Arbitrum
-//   2. enter the address you'll pay from
-//   3. send the exact amount to Mako's address; Mako spots it (checked
-//      every 10s while this is open) and turns Pro on
+// Settings → Plan. Shows the user's plan and takes crypto payments:
+//   • Crypto checkout (NOWPayments): any coin/network, any wallet or exchange.
+//     Opens NOWPayments' page; its webhook turns Pro on.
+//   • USDC on Hyperliquid (no fee): enter the address you'll send from, then
+//     Send the exact amount to Mako's address; Mako spots it (checked every
+//     10s while this is open) and turns Pro on.
 // Admins (MAKO_ADMIN_EMAILS) also get a plan setter for manual sales.
 // ════════════════════════════════════════════════════════════════
 import { useEffect, useState } from "react";
@@ -80,17 +81,29 @@ function StatusCard({ s, justPaid }: { s: Resp; justPaid: boolean }) {
 
 function Checkout({ s, onChange }: { s: Resp; onChange: (r: Resp) => void }) {
   const [period, setPeriod] = useState<Period>("month");
-  const [network, setNetwork] = useState<Network>("hl");
+  const [network, setNetwork] = useState<Network>("np");
   const [payer, setPayer] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const founder = s.offer === "founder";
   const m = s.prices.month, y = s.prices.year;
   const save = Math.round((1 - y / (m * 12)) * 100);
-  const valid = /^0x[0-9a-fA-F]{40}$/.test(payer.trim());
+  const valid = network === "np" || /^0x[0-9a-fA-F]{40}$/.test(payer.trim());
   const start = async () => {
     setErr(null); setBusy(true);
-    try { onChange(await call({ action: "create", network, payer: payer.trim(), period })); } catch (e) { setErr(e instanceof Error ? e.message : "Something went wrong"); } finally { setBusy(false); }
+    // Open the tab now (still inside the click) so pop-up blockers allow it; point it at the invoice once it exists.
+    const tab = network === "np" ? window.open("", "_blank") : null;
+    try {
+      const r = await call({ action: "create", network, payer: payer.trim(), period });
+      const url = r.intent?.ext_url;
+      if (network === "np" && url) {
+        if (tab) tab.location.href = url; else window.location.href = url;
+      } else tab?.close();
+      onChange(r);
+    } catch (e) {
+      tab?.close();
+      setErr(e instanceof Error ? e.message : "Something went wrong");
+    } finally { setBusy(false); }
   };
   return (
     <Section title={s.plan === "free" ? "Get Pro" : "Extend Pro"}>
@@ -114,8 +127,13 @@ function Checkout({ s, onChange }: { s: Resp; onChange: (r: Resp) => void }) {
         </div>
       )}
       <Row label="Pay with">
-        <Seg value={network} onChange={setNetwork} options={[{ v: "hl", label: "USDC on Hyperliquid" }, { v: "arb", label: "USDC on Arbitrum" }]} />
+        <Seg value={network} onChange={setNetwork} options={[{ v: "np", label: "Crypto checkout" }, { v: "hl", label: "USDC on Hyperliquid" }]} />
       </Row>
+      {network === "np" ? (
+        <div className="pt-1 text-[12px] text-[#8E8E96]">
+          Pay in USDC, USDT, BTC, ETH, SOL and more, on the network you like, from any wallet or exchange. Opens a secure checkout by NOWPayments.
+        </div>
+      ) : (<>
       <Row label="Paying from">
         <div className="w-[300px] h-9 px-2.5 flex items-center rounded-lg bg-elevated border border-white/[0.12] focus-within:border-white/[0.25]">
           <input
@@ -129,14 +147,13 @@ function Checkout({ s, onChange }: { s: Resp; onChange: (r: Resp) => void }) {
         </div>
       </Row>
       <div className="pt-1 text-[12px] text-[#8E8E96]">
-        {network === "hl"
-          ? "The Hyperliquid account you'll send from. Mako matches your payment by this address."
-          : "The wallet you'll send from. Don't send from an exchange: withdrawals come from the exchange's address and can't be matched."}
+        No fees. Enter the Hyperliquid account you&apos;ll send from: Mako matches your payment by this address.
       </div>
+      </>)}
       {err && <div className="pt-2 text-[12.5px] text-[#F87171]">{err}</div>}
       <div className="pt-3 flex justify-end">
         <button onClick={start} disabled={!valid || busy} className="h-9 px-4 rounded-lg bg-white text-black text-[13px] font-semibold hover:bg-white/90 disabled:opacity-40 disabled:cursor-not-allowed">
-          {busy ? "Starting…" : `Continue · $${usd(period === "month" ? m : y)}`}
+          {busy ? "Starting…" : `${network === "np" ? "Continue to payment" : "Continue"} · $${usd(period === "month" ? m : y)}`}
         </button>
       </div>
     </Section>
@@ -167,6 +184,35 @@ function Paying({ s, onChange }: { s: Resp; onChange: (r: Resp) => void }) {
     setBusy(true);
     try { onChange(await call({ action: "cancel" })); } catch { /* keep showing */ } finally { setBusy(false); }
   };
+  if (i.network === "np") {
+    return (
+      <Section title="Complete your payment">
+        <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 flex flex-col gap-3">
+          <div className="flex items-baseline justify-between">
+            <span className="text-[13px] text-[#9B9BA0]">Mako Pro {i.period === "year" ? "· 1 year" : "· 1 month"}{i.plan === "founder" ? " · founder price" : ""}</span>
+            <span className="text-[22px] font-semibold text-white ds-num">${usd(i.amount)}</span>
+          </div>
+          <div className="text-[12.5px] text-[#B4B4BA] leading-relaxed">
+            Finish paying on the NOWPayments page. Pro turns on here automatically once your payment confirms on-chain, usually within a few minutes.
+          </div>
+          {i.ext_url && (
+            <a href={i.ext_url} target="_blank" rel="noopener noreferrer" className="self-start h-9 px-4 rounded-lg bg-white text-black text-[13px] font-semibold hover:bg-white/90 flex items-center">
+              Open payment page
+            </a>
+          )}
+        </div>
+        <div className="pt-3 flex items-center justify-between">
+          <span className="flex items-center gap-2 text-[12.5px] text-[#9B9BA0]">
+            <span className="relative flex w-2 h-2"><span className="absolute inset-0 rounded-full bg-white/60 animate-ping" /><span className="relative w-2 h-2 rounded-full bg-white/80" /></span>
+            Waiting for your payment to confirm
+          </span>
+          <button onClick={cancel} disabled={busy} className="h-8 px-3 rounded-lg text-[12.5px] text-[#B4B4BA] hover:text-white disabled:opacity-50">{busy ? "…" : "Start over"}</button>
+        </div>
+        <div className="pt-1 text-[11.5px] text-[#6B6B72]">Already paid? Leave this open or come back later; it updates on its own. A payment for this checkout still counts if you start over.</div>
+      </Section>
+    );
+  }
+  const payer = i.payer ?? "";
   return (
     <Section title="Complete your payment">
       <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 flex flex-col gap-3">
@@ -179,8 +225,8 @@ function Paying({ s, onChange }: { s: Resp; onChange: (r: Resp) => void }) {
         <CopyField label="Amount" value={usd(i.amount)} />
         <div className="text-[12.5px] text-[#B4B4BA] leading-relaxed">
           {hl
-            ? <>On app.hyperliquid.xyz, connect <span className="text-white ds-num">{short(i.payer)}</span>, go to <span className="text-white">Portfolio → Send</span>, pick USDC, paste Mako&apos;s address and the amount.</>
-            : <>From <span className="text-white ds-num">{short(i.payer)}</span>, send USDC on the <span className="text-white">Arbitrum One</span> network to Mako&apos;s address.</>}
+            ? <>On app.hyperliquid.xyz, connect <span className="text-white ds-num">{short(payer)}</span>, go to <span className="text-white">Portfolio → Send</span>, pick USDC, paste Mako&apos;s address and the amount.</>
+            : <>From <span className="text-white ds-num">{short(payer)}</span>, send USDC on the <span className="text-white">Arbitrum One</span> network to Mako&apos;s address.</>}
         </div>
         <div className="flex items-start gap-2 rounded-lg bg-[#F59E0B]/[0.08] border border-[#F59E0B]/20 px-3 py-2 text-[12px] text-[#F5C46B]">
           <Warning size={15} className="shrink-0 mt-px" />
@@ -266,7 +312,7 @@ function AdminPanel() {
       {!!data?.open.length && (
         <Section title={`Waiting for payment · ${data.open.length}`}>
           {data.open.map((o) => (
-            <AdminLine key={String(o.created_at) + o.user_id} left={o.email || o.user_id} right={`${usd(Number(o.amount))} USDC · ${NETWORK_LABEL[o.network as Network] ?? o.network} · from ${short(String(o.payer))}`} />
+            <AdminLine key={String(o.created_at) + o.user_id} left={o.email || o.user_id} right={`$${usd(Number(o.amount))} · ${NETWORK_LABEL[o.network as Network] ?? o.network}${o.payer ? ` · from ${short(String(o.payer))}` : ""}`} />
           ))}
         </Section>
       )}
@@ -278,7 +324,7 @@ function AdminPanel() {
             <AdminLine
               key={String(p.created_at) + p.user_id + String(p.tx)}
               left={p.email || p.user_id}
-              right={`${p.source === "manual" ? (p.plan === "free" ? "Removed" : `Set ${p.plan}`) : `${usd(Number(p.amount))} USDC · ${NETWORK_LABEL[p.source as Network] ?? p.source}`}${p.ends ? ` · until ${fmtDate(p.ends)}` : ""} · ${fmtDate(p.created_at ?? null)}`}
+              right={`${p.source === "manual" ? (p.plan === "free" ? "Removed" : `Set ${p.plan}`) : `$${usd(Number(p.amount))} · ${NETWORK_LABEL[p.source as Network] ?? p.source}`}${p.ends ? ` · until ${fmtDate(p.ends)}` : ""} · ${fmtDate(p.created_at ?? null)}`}
               sub={p.note ?? undefined}
             />
           ))}
