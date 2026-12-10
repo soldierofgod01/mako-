@@ -114,7 +114,7 @@ button, input { font: inherit; }
   border: 1px solid rgba(255, 255, 255, 0.35);
   box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.18), 0 40px 120px -30px rgba(29, 20, 120, 0.55);
 }
-.shot img { width: 100%; height: auto; }
+.shot img, .shot video { display: block; width: 100%; height: auto; }
 .shot-wrap:empty { height: calc(clamp(640px, 72vw, 1040px) * 0.8 - 338px); }
 
 /* features: scroll-stacking cards */
