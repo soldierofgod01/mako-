@@ -3,6 +3,7 @@
 // Settings — the user's own Mako. Opened from the account button in the
 // nav rail (and the chart toolbar's gear, which lands on Chart).
 //   Profile    name, handle, mark + tint
+//   Plan       Mako Pro status, USDC checkout, admin plan setter
 //   Trading    coin / timeframe Mako opens on, start page, toolbar timeframes
 //   Chart      theme presets, candle colours, background, grid, crosshair,
 //              price line, text size, timezone — with a live preview
@@ -12,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useUser } from "@clerk/nextjs";
-import { ChartLineUp, Check, Sliders, UserCircle, X, type Icon as PhIcon } from "@phosphor-icons/react";
+import { ChartLineUp, Check, Sliders, Star, UserCircle, X, type Icon as PhIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import {
   CHART_THEMES, DEFAULT_LOOK, DEFAULT_PINNED, MAX_SAVED_THEMES, TIMEZONES, cleanHandle, displayName, themeLookOf, usePrefs,
@@ -23,9 +24,11 @@ import { onSyncStatus, syncStatus } from "@/lib/prefs/sync";
 import { Avatar, preparePfp } from "./avatar";
 import { Num, Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
 import { ColorSwatch } from "@/components/bias/draw-color";
+import { PlanTab } from "./plan-tab";
 
 const TABS: { id: SettingsTab; label: string; icon: PhIcon }[] = [
   { id: "profile", label: "Profile", icon: UserCircle },
+  { id: "plan", label: "Plan", icon: Star },
   { id: "trading", label: "Trading", icon: Sliders },
   { id: "chart", label: "Chart", icon: ChartLineUp },
 ];
@@ -69,6 +72,7 @@ export function SettingsDialog() {
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-6">
             {open === "profile" && <ProfileTab />}
+            {open === "plan" && <PlanTab />}
             {open === "trading" && <TradingTab />}
             {open === "chart" && <ChartTab />}
           </div>

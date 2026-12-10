@@ -1,0 +1,79 @@
+// ═══════════════════════════════════════════════════════════════
+// /api/billing — the signed-in user's plan and USDC checkout.
+//   GET                                   → state (checks the open payment first)
+//   POST { action: "create", network, payer, period }  → start a payment
+//   POST { action: "cancel" }                            → drop the open payment
+// Prices and the founder/pro decision come from the database, never the
+// request. The user id comes from the Clerk session.
+// ═══════════════════════════════════════════════════════════════
+import { NextResponse } from "next/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
+import { billingConfigured, checkPayment, db, isAdmin, mirrorToClerk } from "@/lib/billing/server";
+import { arbStartBlock } from "@/lib/billing/detect";
+import { PAY_ADDRESS, type BillingState } from "@/lib/billing/plans";
+
+export const dynamic = "force-dynamic";
+
+const ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
+const noStore = { "Cache-Control": "no-store" };
+
+async function respond(state: BillingState, admin: boolean) {
+  return NextResponse.json({ ...state, pay_to: PAY_ADDRESS, admin }, { headers: noStore });
+}
+
+export async function GET() {
+  const { userId } = await auth();
+  if (!userId) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  if (!billingConfigured()) return NextResponse.json({ error: "Billing not configured" }, { status: 503 });
+  const user = await currentUser();
+  try {
+    let state = await db<BillingState>("billing_get", { p_user: userId });
+    if (state.intent) {
+      try { state = await checkPayment(userId, state); } catch (e) { console.error("billing check:", String(e).slice(0, 200)); }
+    }
+    // Keep Clerk in step if a plan was changed in the database directly.
+    const meta = (user?.publicMetadata ?? {}) as { plan?: unknown; plan_until?: unknown };
+    const want = state.plan !== "free" ? state.plan : null;
+    if ((meta.plan ?? null) !== want || (want && meta.plan_until !== state.paid_until)) {
+      await mirrorToClerk(userId, state).catch(() => {});
+    }
+    return respond(state, !!user && isAdmin(user));
+  } catch (e) {
+    console.error("billing GET:", String(e).slice(0, 200));
+    return NextResponse.json({ error: "Couldn't load your plan" }, { status: 502 });
+  }
+}
+
+export async function POST(req: Request) {
+  const { userId } = await auth();
+  if (!userId) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  if (!billingConfigured()) return NextResponse.json({ error: "Billing not configured" }, { status: 503 });
+  let body: { action?: string; network?: string; payer?: string; period?: string };
+  try { body = await req.json(); } catch { return NextResponse.json({ error: "Bad JSON" }, { status: 400 }); }
+  const user = await currentUser();
+  const admin = !!user && isAdmin(user);
+  try {
+    if (body.action === "cancel") {
+      return respond(await db<BillingState>("billing_intent_cancel", { p_user: userId }), admin);
+    }
+    if (body.action === "create") {
+      const network = body.network === "arb" ? "arb" : body.network === "hl" ? "hl" : null;
+      const period = body.period === "year" ? "year" : body.period === "month" ? "month" : null;
+      const payer = String(body.payer ?? "").trim();
+      if (!network || !period) return NextResponse.json({ error: "Pick a network and a period" }, { status: 400 });
+      if (!ADDR_RE.test(payer)) return NextResponse.json({ error: "That isn't a valid 0x address" }, { status: 400 });
+      if (payer.toLowerCase() === PAY_ADDRESS) return NextResponse.json({ error: "That's Mako's address. Enter the address you'll pay from" }, { status: 400 });
+      const arbBlock = network === "arb" ? await arbStartBlock() : null;
+      try {
+        return respond(await db<BillingState>("billing_intent_create", { p_user: userId, p_network: network, p_payer: payer, p_period: period, p_arb_block: arbBlock }), admin);
+      } catch (e) {
+        if (String(e).includes("payer in use")) return NextResponse.json({ error: "Another account is already paying from this address. Use a different address" }, { status: 409 });
+        throw e;
+      }
+    }
+    return NextResponse.json({ error: "Unknown action" }, { status: 400 });
+  } catch (e) {
+    console.error("billing POST:", String(e).slice(0, 200));
+    return NextResponse.json({ error: "Something went wrong, try again" }, { status: 502 });
+  }
+}

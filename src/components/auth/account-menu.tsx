@@ -3,7 +3,7 @@
 // name / handle, Settings and Sign out. Replaces Clerk's UserButton.
 import { useEffect, useRef, useState } from "react";
 import { useClerk, useUser } from "@clerk/nextjs";
-import { GearSix, SignOut } from "@phosphor-icons/react";
+import { GearSix, SignOut, Star } from "@phosphor-icons/react";
 import { displayName, usePrefs } from "@/lib/prefs/prefs";
 import { Avatar } from "@/components/settings/avatar";
 
@@ -60,6 +60,13 @@ export function AccountMenu() {
           >
             <GearSix size={15} />
             Settings
+          </button>
+          <button
+            onClick={() => { setOpen(false); openSettings("plan"); }}
+            className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-elevated transition-colors"
+          >
+            <Star size={15} />
+            Plan
           </button>
           <button
             onClick={() => signOut({ redirectUrl: "/sign-in" })}
