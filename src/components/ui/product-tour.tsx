@@ -220,9 +220,6 @@ export function Tour({ steps, open, step, onStep, onClose, labels }: {
             animate={pos ? { x: pos.x, y: pos.y } : undefined}
             transition={spring}
           >
-            {/* Soft silver glow on top, like the Bias cards */}
-            <div aria-hidden className="absolute inset-x-0 top-0 h-24 pointer-events-none" style={{ background: "radial-gradient(ellipse 80% 100% at 50% 0%, rgba(237,237,239,0.07), rgba(237,237,239,0) 70%)" }} />
-
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={cur.id}
