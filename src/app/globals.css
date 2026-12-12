@@ -300,3 +300,12 @@ body {
 .snap-slider::-moz-range-track { height: 4px; border-radius: 9999px; background: linear-gradient(to right, #E4E4E7 var(--pct), rgba(255,255,255,0.12) var(--pct)); }
 .snap-slider::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 9999px; background: #fff; box-shadow: 0 0 0 3px rgba(0,0,0,0.35); }
 .snap-slider::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 9999px; background: #fff; }
+
+/* Boot loading screen: breathing star + sliding progress line */
+@keyframes makoBreathe { 0%, 100% { opacity: .72; transform: scale(.96); } 50% { opacity: 1; transform: scale(1); } }
+@keyframes makoGlow { 0%, 100% { opacity: .25; } 50% { opacity: .55; } }
+@keyframes makoSlide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+.mako-boot-star { animation: makoBreathe 1.8s ease-in-out infinite; }
+.mako-boot-glow { animation: makoGlow 1.8s ease-in-out infinite; }
+.mako-boot-bar { animation: makoSlide 1.2s cubic-bezier(.45,0,.55,1) infinite; }
+@media (prefers-reduced-motion: reduce) { .mako-boot-star, .mako-boot-glow, .mako-boot-bar { animation: none; } }

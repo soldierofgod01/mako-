@@ -13,6 +13,7 @@ import { appTheme, themeVars } from "@/lib/prefs/app-themes";
 import { hydrate } from "@/lib/prefs/sync";
 import { readSetupLink, useSetups } from "@/lib/prefs/setups";
 import { IncomingSetupDialog } from "@/components/settings/setups-menu";
+import { BootSplash } from "@/components/layout/boot-splash";
 
 const PAGES = ["screener", "terminal", "analytics"];
 
@@ -81,7 +82,7 @@ export function AppShell() {
     root.style.colorScheme = "dark";
   }, []);
 
-  // No splash / hub - app opens straight into the dashboard (v20).
+  // Loading screen covers the boot (auth + account settings), then the app opens on the start page.
   return (
     <div className="h-screen flex flex-col overflow-hidden">
       <div className="flex flex-1 overflow-hidden">
@@ -98,6 +99,7 @@ export function AppShell() {
       </div>
       <SettingsDialog />
       <IncomingSetupDialog onOpenTerminal={() => setActiveModule("terminal")} />
+      <BootSplash ready={ready} />
     </div>
   );
 }
