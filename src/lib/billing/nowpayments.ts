@@ -43,6 +43,9 @@ export async function createInvoice(p: {
 
 // Keys sorted at every level, as NOWPayments signs them.
 function sortDeep(v: unknown): unknown {
+  // Leave number literals kept by parseKeepNumbers (JSON.rawJSON) as they are.
+  const isRaw = (JSON as unknown as { isRawJSON?: (x: unknown) => boolean }).isRawJSON;
+  if (isRaw?.(v)) return v;
   if (Array.isArray(v)) return v.map(sortDeep);
   if (v && typeof v === "object") {
     return Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, sortDeep((v as Record<string, unknown>)[k])]));
@@ -55,16 +58,37 @@ function same(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** True if the IPN body was signed with our IPN secret. */
-export function verifyIpn(body: Record<string, unknown>, sig: string | null): boolean {
+// Parse keeping each number exactly as NOWPayments wrote it (e.g. "0.99906500"),
+// so re-serialising for the signature doesn't change the digits.
+type RawJSONFn = (s: string) => unknown;
+function parseKeepNumbers(text: string): unknown {
+  const raw = (JSON as unknown as { rawJSON?: RawJSONFn }).rawJSON;
+  if (!raw) return JSON.parse(text);
+  return JSON.parse(text, function (this: unknown, _k: string, v: unknown, ctx?: { source?: string }) {
+    return typeof v === "number" && ctx?.source ? raw(ctx.source) : v;
+  } as (this: unknown, k: string, v: unknown) => unknown);
+}
+
+/** True if the IPN body was signed with our IPN secret. Tries the ways NOWPayments has been documented to sign. */
+export function verifyIpn(rawBody: string, body: Record<string, unknown>, sig: string | null): boolean {
   const secret = process.env.NOWPAYMENTS_IPN_SECRET?.trim();
   if (!secret || !sig) return false;
   const want = sig.trim().toLowerCase();
   const hmac = (s: string) => createHmac("sha512", secret).update(s).digest("hex");
-  // Their docs sign the top-level-sorted JSON; nested objects sorted too in newer examples. Accept either.
-  const deep = hmac(JSON.stringify(sortDeep(body)));
-  const flat = hmac(JSON.stringify(body, Object.keys(body).sort()));
-  return same(deep, want) || same(flat, want);
+  const candidates: Record<string, string> = {};
+  candidates.deep = hmac(JSON.stringify(sortDeep(body)));
+  candidates.flat = hmac(JSON.stringify(body, Object.keys(body).sort()));
+  try { candidates.deepRaw = hmac(JSON.stringify(sortDeep(parseKeepNumbers(rawBody)))); } catch { /* older runtime */ }
+  candidates.rawText = hmac(rawBody);
+  for (const v of Object.values(candidates)) if (same(v, want)) return true;
+  // Diagnostics only (prefixes, never the secret): shows whether it's a secret mismatch or a format difference.
+  console.error("nowpayments ipn: signature mismatch", {
+    got: want.slice(0, 12),
+    tried: Object.fromEntries(Object.entries(candidates).map(([k, v]) => [k, v.slice(0, 12)])),
+    secretLen: secret.length,
+    body: rawBody.slice(0, 600),
+  });
+  return false;
 }
 
 export type Ipn = {

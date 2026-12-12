@@ -18,7 +18,7 @@ export async function POST(req: Request) {
   const text = await req.text();
   let body: Ipn & Record<string, unknown>;
   try { body = JSON.parse(text); } catch { return NextResponse.json({ error: "Bad JSON" }, { status: 400 }); }
-  if (!verifyIpn(body, req.headers.get("x-nowpayments-sig"))) {
+  if (!verifyIpn(text, body, req.headers.get("x-nowpayments-sig"))) {
     console.error("nowpayments ipn: bad signature", String(body.payment_id ?? ""));
     return NextResponse.json({ error: "Bad signature" }, { status: 401 });
   }
