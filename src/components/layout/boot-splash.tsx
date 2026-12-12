@@ -20,7 +20,6 @@ const LINES = [
   "Separating signal from noise…",
   "Scanning every market…",
   "Reading the tape…",
-  "Loading order flow…",
   "Syncing your settings…",
   "Almost ready…",
 ];
