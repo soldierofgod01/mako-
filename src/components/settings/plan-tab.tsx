@@ -91,9 +91,9 @@ export function PlanTab() {
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 items-start">
-        <PricingCard.Card>
-          <PricingCard.Header glow="grey">
+      <div className="grid grid-cols-2 grid-rows-[auto_1fr] gap-x-3">
+        <PricingCard.Card className="row-span-2 grid grid-rows-subgrid gap-1">
+          <PricingCard.Header glow="grey" className="mb-0 flex flex-col">
             <PricingCard.Plan>
               <PricingCard.PlanName>Free</PricingCard.PlanName>
               {!pro && <PricingCard.Badge>Current</PricingCard.Badge>}
@@ -108,8 +108,8 @@ export function PlanTab() {
           </PricingCard.Body>
         </PricingCard.Card>
 
-        <PricingCard.Card className="border-[#A9C7EC]/20">
-          <PricingCard.Header glow="ice">
+        <PricingCard.Card className="row-span-2 grid grid-rows-subgrid gap-1 border-[#A9C7EC]/30 shadow-[0_0_40px_-12px_rgba(169,199,236,0.35)]">
+          <PricingCard.Header glow="ice" className="mb-0 border-[#A9C7EC]/15">
             <PricingCard.Plan>
               <PricingCard.PlanName className="text-white">Pro</PricingCard.PlanName>
               {pro ? <PricingCard.Badge className="border-[#A9C7EC]/40 text-[#A9C7EC]">Current</PricingCard.Badge> : founder && <PricingCard.Badge className="border-[#A9C7EC]/40 text-[#A9C7EC]">Founder</PricingCard.Badge>}
