@@ -31,10 +31,12 @@ export function UpgradeCard({ title, line, compact }: { title: string; line?: st
  */
 export function ProLock({ children, title, line, compact, className }: { children: ReactNode; title: string; line?: string; compact?: boolean; className?: string }) {
   return (
-    <div className={cn("relative overflow-hidden", className)}>
-      <div aria-hidden inert className="pointer-events-none select-none h-full">{children}</div>
-      <div className="absolute inset-0 backdrop-blur-[8px] bg-[#020202]/35" />
-      <div className="absolute inset-0 flex items-center justify-center p-4">
+    <div className={cn("relative overflow-hidden isolate", className)}>
+      {/* Blur the content itself: chart canvases sit on their own layers, so a
+          backdrop blur on an overlay doesn't reach them. */}
+      <div aria-hidden inert className="pointer-events-none select-none h-full relative z-0" style={{ filter: "blur(14px) saturate(0.8)", transform: "translateZ(0)" }}>{children}</div>
+      <div className="absolute inset-0 z-10 bg-[#020202]/45" />
+      <div className="absolute inset-0 z-20 flex items-center justify-center p-4">
         <UpgradeCard title={title} line={line} compact={compact} />
       </div>
     </div>
