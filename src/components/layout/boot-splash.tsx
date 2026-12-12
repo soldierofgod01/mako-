@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import AITextLoading from "@/components/ui/ai-text-loading";
 import { useBoot } from "@/lib/boot";
+import { ShaderBackground } from "@/components/ui/poba-shade";
 
 // Never hold the screen more than this after boot, even if the page's data is slow or failing.
 const PAGE_WAIT_CAP_MS = 6000;
@@ -22,6 +23,9 @@ export function BootSplash({ ready: booted }: { ready: boolean }) {
   const pageReady = useBoot((s) => s.pageReady);
   const [capped, setCapped] = useState(false);
   const [gone, setGone] = useState(false);
+  // The shader starts after hydration; fade it in so it doesn't pop.
+  const [shaderOn, setShaderOn] = useState(false);
+  useEffect(() => { const r = requestAnimationFrame(() => setShaderOn(true)); return () => cancelAnimationFrame(r); }, []);
   useEffect(() => {
     if (!booted) return;
     const t = setTimeout(() => setCapped(true), PAGE_WAIT_CAP_MS);
@@ -40,7 +44,16 @@ export function BootSplash({ ready: booted }: { ready: boolean }) {
       aria-label="Loading Mako"
       className={`fixed inset-0 z-[200] bg-void flex items-center justify-center transition-opacity duration-300 ${ready ? "opacity-0 pointer-events-none" : "opacity-100"}`}
     >
-      <div className="flex flex-col items-center gap-5">
+      {/* Same backdrop as the sign-in screen (AuthFrame): shader at 70% + dark centre fade */}
+      <div className={`absolute inset-0 transition-opacity duration-700 ${shaderOn ? "opacity-[0.7]" : "opacity-0"}`}>
+        <ShaderBackground className="absolute inset-0 h-full w-full" />
+      </div>
+      <div
+        aria-hidden
+        className="absolute inset-0 pointer-events-none"
+        style={{ background: "radial-gradient(ellipse 60% 55% at 50% 48%, rgba(3,3,6,0.75) 0%, rgba(3,3,6,0.3) 60%, rgba(3,3,6,0) 100%)" }}
+      />
+      <div className="relative flex flex-col items-center gap-5">
         <div className="relative w-16 h-16">
           <div className="mako-boot-glow absolute -inset-6 rounded-full bg-[radial-gradient(closest-side,rgba(220,232,247,0.18),transparent)]" />
           <div className="mako-boot-star relative w-16 h-16">
