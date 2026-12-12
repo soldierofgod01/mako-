@@ -13,7 +13,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, Warning } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { NETWORK_LABEL, type BillingState, type Network, type Period } from "@/lib/billing/plans";
-import { Row, Section, Seg, Select } from "@/components/bias/draw-settings";
+import { Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
+import { setViewAsFree, useViewAsFree } from "@/lib/billing/use-plan";
 
 type Resp = BillingState & { pay_to: string; admin: boolean };
 
@@ -287,6 +288,12 @@ function AdminPanel() {
   const input = "h-9 px-2.5 rounded-lg bg-elevated border border-white/[0.12] focus:border-white/[0.25] outline-none text-[13px] text-white placeholder:text-[#5A5A62]";
   return (
     <div className="flex flex-col gap-4 pt-2 border-t border-white/[0.06]">
+      <Section title="Admin · preview">
+        <Row label="View the app as a free user">
+          <AsFreeToggle />
+        </Row>
+        <div className="text-[12px] text-[#8E8E96]">Admins see everything. Turn this on to see the locks and upgrade prompts free users get. Only changes this browser.</div>
+      </Section>
       <Section title="Admin · set a plan by hand">
         <div className="text-[12.5px] text-[#8E8E96] pb-2">For founder seats sold directly, testers and fixes. The user must have signed in to Mako once. Months are added to any time they have left.</div>
         <Row label="Email">
@@ -352,4 +359,9 @@ function AdminLine({ left, right, sub, dim }: { left: string; right: string; sub
       </span>
     </div>
   );
+}
+
+function AsFreeToggle() {
+  const on = useViewAsFree();
+  return <Toggle on={on} onChange={(v: boolean) => setViewAsFree(v)} />;
 }
