@@ -9,7 +9,8 @@
 import { useEffect, useState } from "react";
 import { useAppStore } from "@/stores/app-store";
 import { cn } from "@/lib/utils";
-import { ChartBar, MagnifyingGlass, Pulse, Rows, type Icon as PhIcon } from "@phosphor-icons/react";
+import { ChartBar, MagnifyingGlass, Pulse, Question, Rows, type Icon as PhIcon } from "@phosphor-icons/react";
+import { startMakoTour } from "./mako-tour";
 import { CoinFinder } from "./coin-finder";
 import { AccountMenu } from "@/components/auth/account-menu";
 
@@ -88,8 +89,19 @@ export function SideNav() {
       </nav>
 
       {/* Footer: account + beta tag */}
-      <div data-tour="account" className="mt-auto mb-3 h-8 flex items-center justify-center">
-        <AccountMenu />
+      <div data-tour="account" className="mt-auto mb-3 flex flex-col items-center gap-2">
+        {/* Replays the walkthrough */}
+        <button
+          onClick={startMakoTour}
+          title="Take the tour"
+          aria-label="Take the tour"
+          className="h-9 w-9 rounded-full flex items-center justify-center text-txt-muted hover:text-txt-primary hover:bg-white/[0.06] transition-colors"
+        >
+          <Question size={20} weight="regular" />
+        </button>
+        <div className="h-8 flex items-center justify-center">
+          <AccountMenu />
+        </div>
       </div>
       <div className="pb-1 text-[9px] font-medium uppercase tracking-[0.12em] text-txt-dim">beta</div>
 

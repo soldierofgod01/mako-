@@ -134,7 +134,7 @@ export const MAKO_TOUR_STEPS: MakoStep[] = [
     target: "account",
     placement: "right",
     title: "You're all set",
-    body: "Your profile, settings and plan live here. You can replay this tour from this menu at any time.",
+    body: "Replay this tour any time with the ? button. Your profile, settings and plan are in the menu below it.",
     hint: <>Press <Kbd>,</Kbd> to open Settings.</>,
   },
 ];

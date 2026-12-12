@@ -4,8 +4,7 @@
 // Settings tabs and Sign out. Replaces Clerk's UserButton.
 import { useEffect, useRef, useState } from "react";
 import { useClerk, useUser } from "@clerk/nextjs";
-import { CreditCard, GearSix, ShieldCheck, SignOut, Signpost, User } from "@phosphor-icons/react";
-import { startMakoTour } from "@/components/layout/mako-tour";
+import { CreditCard, GearSix, ShieldCheck, SignOut, User } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { displayName, usePrefs, type SettingsTab } from "@/lib/prefs/prefs";
 import { Avatar } from "@/components/settings/avatar";
@@ -121,7 +120,6 @@ export function AccountMenu() {
               right={until ? <span className="text-[12.5px] text-[#8E8E96]">Renews {until}</span> : plan.admin && !plan.pro ? <span className="text-[12.5px] text-[#8E8E96]">Viewing as free</span> : null}
             />
             {plan.admin && <MenuRow icon={<ShieldCheck size={18} />} label="Admin" onClick={() => go("admin")} />}
-            <MenuRow icon={<Signpost size={18} />} label="Take the tour" onClick={() => { setOpen(false); startMakoTour(); }} />
           </div>
 
           <div className="border-t border-white/[0.06] mt-1.5 pt-1.5">
