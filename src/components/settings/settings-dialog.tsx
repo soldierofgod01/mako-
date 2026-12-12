@@ -22,7 +22,7 @@ import {
 import { CHART_INTERVALS, INTERVAL_LABEL, type ChartInterval } from "@/lib/hooks/use-orderflow";
 import { onSyncStatus, syncStatus } from "@/lib/prefs/sync";
 import { Avatar, preparePfp } from "./avatar";
-import { Num, Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
+import { LargeSettings, Num, Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
 import { ColorSwatch } from "@/components/bias/draw-color";
 import { AdminTab, PlanTab } from "./plan-tab";
 import { usePlan } from "@/lib/billing/use-plan";
@@ -51,37 +51,42 @@ export function SettingsDialog() {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onMouseDown={close}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(820px,calc(100vw-48px))] h-[min(600px,calc(100vh-48px))] flex rounded-2xl border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden">
-        {/* Tab rail */}
-        <div className="w-[188px] shrink-0 border-r border-white/[0.06] p-3 flex flex-col">
-          <div className="px-2 pt-1 pb-4 text-[16px] font-semibold text-white">Settings</div>
-          <nav className="flex flex-col gap-0.5">
+      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(860px,calc(100vw-48px))] max-h-[calc(100vh-48px)] flex flex-col rounded-2xl border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden">
+        {/* Title + pill tabs (no side rail: the window fits each tab) */}
+        <div className="shrink-0 px-7 pt-6 pb-4">
+          <div className="flex items-center justify-between">
+            <span className="text-[20px] font-semibold tracking-[-0.01em] text-white">Settings</span>
+            <div className="flex items-center gap-3">
+              <SyncNote />
+              <button onClick={close} title="Close" className="h-9 w-9 rounded-lg flex items-center justify-center text-[#B4B4BA] hover:text-white hover:bg-elevated"><X size={18} /></button>
+            </div>
+          </div>
+          <nav className="mt-4 flex items-center gap-1.5">
             {tabs.map((t) => (
               <button
                 key={t.id}
                 onClick={() => openTab(t.id)}
-                className={cn("h-9 px-2.5 rounded-lg flex items-center gap-2.5 text-[13.5px] font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-white/30", open === t.id ? "bg-elevated-2 text-sel" : "text-[#9B9BA0] hover:text-white hover:bg-white/[0.04]")}
+                className={cn(
+                  "h-9 px-3.5 rounded-full flex items-center gap-2 text-[14.5px] font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-white/30",
+                  open === t.id ? "bg-white/[0.1] text-white" : "text-[#9B9BA0] hover:text-white hover:bg-white/[0.04]",
+                )}
               >
                 <t.icon size={17} />
                 {t.label}
               </button>
             ))}
           </nav>
-          <SyncNote />
         </div>
-        {/* Content */}
-        <div className="flex-1 min-w-0 flex flex-col">
-          <div className="h-14 shrink-0 px-6 flex items-center justify-between">
-            <span className="text-[15px] font-semibold text-white">{tabs.find((t) => t.id === open)?.label}</span>
-            <button onClick={close} title="Close" className="h-8 w-8 rounded-lg flex items-center justify-center text-[#B4B4BA] hover:text-white hover:bg-elevated"><X size={16} /></button>
-          </div>
-          <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-6">
+        <div className="h-px shrink-0 bg-white/[0.06]" />
+        {/* Content: shared controls render a size up here (LargeSettings) */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-7 py-5">
+          <LargeSettings.Provider value>
             {open === "profile" && <ProfileTab />}
             {open === "plan" && <PlanTab />}
             {open === "trading" && <TradingTab />}
             {open === "chart" && <ChartTab />}
             {open === "admin" && admin && <AdminTab />}
-          </div>
+          </LargeSettings.Provider>
         </div>
       </div>
     </div>
@@ -93,7 +98,7 @@ function SyncNote() {
   useEffect(() => onSyncStatus(setS), []);
   const text = s === "synced" ? "Saved to your account" : s === "syncing" ? "Saving…" : s === "error" ? "Couldn't reach your account. Saved in this browser" : "Saved in this browser";
   return (
-    <div className="mt-auto px-2 pb-1 flex items-center gap-1.5 text-[11.5px] text-[#8E8E96]">
+    <div className="flex items-center gap-1.5 text-[13px] text-[#8E8E96]">
       <span className={cn("w-1.5 h-1.5 rounded-full", s === "synced" ? "bg-[#9B9BA0]" : s === "error" ? "bg-[#EF4444]/70" : "bg-[#5A5A62]")} />
       {text}
     </div>
@@ -137,23 +142,23 @@ function ProfileTab() {
       <div className="rounded-xl border border-white/[0.06] bg-elevated p-4 flex items-center gap-4">
         <button onClick={() => fileRef.current?.click()} title="Upload a photo" className="relative group rounded-full shrink-0">
           <Avatar seed={user?.id ?? email} initial={name.charAt(0).toUpperCase()} size={56} imageUrl={user?.hasImage ? user.imageUrl : null} />
-          <span className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[10.5px] font-medium text-white">{busy === "up" ? "…" : "Change"}</span>
+          <span className="absolute inset-0 rounded-full bg-black/55 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-[11.5px] font-medium text-white">{busy === "up" ? "…" : "Change"}</span>
         </button>
         <div className="min-w-0 flex-1">
           <div className="text-[17px] font-semibold text-white truncate">{name}</div>
-          <div className="text-[13px] text-[#9B9BA0] truncate">{profile.handle ? `@${profile.handle}` : email}</div>
+          <div className="text-[14px] text-[#9B9BA0] truncate">{profile.handle ? `@${profile.handle}` : email}</div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {user?.hasImage && (
-            <button onClick={removePhoto} disabled={!!busy} className="h-8 px-3 rounded-lg text-[12.5px] text-[#B4B4BA] hover:text-white disabled:opacity-50">{busy === "rm" ? "Removing…" : "Remove"}</button>
+            <button onClick={removePhoto} disabled={!!busy} className="h-8 px-3 rounded-lg text-[13.5px] text-[#B4B4BA] hover:text-white disabled:opacity-50">{busy === "rm" ? "Removing…" : "Remove"}</button>
           )}
-          <button onClick={() => fileRef.current?.click()} disabled={!!busy} className="h-8 px-3 rounded-lg border border-white/[0.12] text-[12.5px] font-medium text-white hover:border-white/[0.25] disabled:opacity-50">
+          <button onClick={() => fileRef.current?.click()} disabled={!!busy} className="h-8 px-3 rounded-lg border border-white/[0.12] text-[13.5px] font-medium text-white hover:border-white/[0.25] disabled:opacity-50">
             {busy === "up" ? "Uploading…" : user?.hasImage ? "Change photo" : "Upload photo"}
           </button>
         </div>
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" className="hidden" onChange={(e) => void upload(e.target.files?.[0])} />
       </div>
-      {err && <div className="-mt-3 text-[12px] text-[#F87171]">{err}</div>}
+      {err && <div className="-mt-3 text-[13px] text-[#F87171]">{err}</div>}
 
       <Section title="About you">
         <Row label="Display name">
@@ -253,14 +258,14 @@ function HandleField({ current, onSaved }: { current: string; onSaved: (h: strin
             onEnter={() => { if (canSave) void save(); }}
           />
           {status === "ok" ? (
-            <button onClick={save} disabled={!canSave} className="h-9 px-3 rounded-lg border border-white/[0.12] text-[12.5px] font-medium text-white hover:border-white/[0.25] disabled:opacity-50">
+            <button onClick={save} disabled={!canSave} className="h-9 px-3 rounded-lg border border-white/[0.12] text-[13.5px] font-medium text-white hover:border-white/[0.25] disabled:opacity-50">
               {saving ? "Saving…" : "Save"}
             </button>
           ) : current && h === saved ? (
-            <button onClick={remove} disabled={saving} className="h-9 px-2 text-[12.5px] text-[#8E8E96] hover:text-white disabled:opacity-50">Remove</button>
+            <button onClick={remove} disabled={saving} className="h-9 px-2 text-[13.5px] text-[#8E8E96] hover:text-white disabled:opacity-50">Remove</button>
           ) : null}
         </div>
-        <div className={`h-4 text-[11.5px] ${err ? "text-[#F87171]" : msg?.tone ?? "text-[#6B6B72]"}`}>
+        <div className={`h-4 text-[12.5px] ${err ? "text-[#F87171]" : msg?.tone ?? "text-[#6B6B72]"}`}>
           {err ?? (status === "checking" ? "Checking…" : msg?.text ?? "")}
         </div>
       </div>
@@ -271,7 +276,7 @@ function HandleField({ current, onSaved }: { current: string; onSaved: (h: strin
 function TextInput({ value, onChange, placeholder, prefix, max, disabled, onEnter }: { value: string; onChange: (v: string) => void; placeholder?: string; prefix?: string; max: number; disabled?: boolean; onEnter?: () => void }) {
   return (
     <div className={`w-[240px] h-9 px-2.5 flex items-center gap-1 rounded-lg bg-elevated border border-white/[0.12] focus-within:border-white/[0.25] ${disabled ? "opacity-60" : ""}`}>
-      {prefix && <span className="text-[13px] text-[#8E8E96]">{prefix}</span>}
+      {prefix && <span className="text-[14px] text-[#8E8E96]">{prefix}</span>}
       <input
         value={value}
         maxLength={max}
@@ -332,13 +337,13 @@ function TradingTab() {
           <Select value={trading.tf ?? "__last"} width={180} options={[{ v: "__last", label: "Last one I used" }, ...ALL_TF.map((i) => ({ v: i, label: INTERVAL_LABEL[i] }))]} onChange={(v) => setT({ tf: v === "__last" ? null : (v as ChartInterval) })} />
         </Row>
       </Section>
-      <Section title="Toolbar timeframes" right={<button onClick={() => setT({ pinned: DEFAULT_PINNED })} className="text-[11.5px] text-[#8E8E96] hover:text-white">Reset</button>}>
-        <div className="text-[12.5px] text-[#8E8E96] pb-2">The buttons above the chart. The rest stay in the timeframe menu.</div>
+      <Section title="Toolbar timeframes" right={<button onClick={() => setT({ pinned: DEFAULT_PINNED })} className="text-[12.5px] text-[#8E8E96] hover:text-white">Reset</button>}>
+        <div className="text-[13.5px] text-[#8E8E96] pb-2">The buttons above the chart. The rest stay in the timeframe menu.</div>
         <div className="grid grid-cols-7 gap-1.5">
           {ALL_TF.map((i) => {
             const on = trading.pinned.includes(i);
             return (
-              <button key={i} onClick={() => togglePin(i)} className={cn("h-9 rounded-lg text-[13px] font-semibold ds-num border transition-colors", on ? "bg-elevated-2 border-white/[0.12] text-sel" : "bg-white/[0.02] border-white/[0.07] text-[#8E8E96] hover:text-white")}>
+              <button key={i} onClick={() => togglePin(i)} className={cn("h-9 rounded-lg text-[14px] font-semibold ds-num border transition-colors", on ? "bg-elevated-2 border-white/[0.12] text-sel" : "bg-white/[0.02] border-white/[0.07] text-[#8E8E96] hover:text-white")}>
                 {INTERVAL_LABEL[i]}
               </button>
             );
@@ -378,7 +383,7 @@ function ChartTab() {
             return (
               <div key={t.id} className="relative group">
                 <button title={t.sub} onClick={() => setL({ ...t.look, theme: t.id }, true)} className={cn("w-full rounded-xl border px-3 pt-2.5 pb-3 text-left transition-colors", on ? "border-white/[0.24] bg-elevated-2" : "border-white/[0.06] bg-elevated hover:border-white/[0.14]")}>
-                  <div className="flex items-center justify-between gap-1 text-[13px] font-medium text-white"><span className="truncate">{t.label}</span>{on && <Check size={13} className="shrink-0" />}</div>
+                  <div className="flex items-center justify-between gap-1 text-[14px] font-medium text-white"><span className="truncate">{t.label}</span>{on && <Check size={13} className="shrink-0" />}</div>
                   <ThemeStrip bg={t.look.bg} up={t.look.up} down={t.look.down} />
                 </button>
                 {t.own && (
@@ -398,7 +403,7 @@ function ChartTab() {
               onClick={() => setNaming("")}
               disabled={saved.length >= MAX_SAVED_THEMES}
               title={saved.length >= MAX_SAVED_THEMES ? `Up to ${MAX_SAVED_THEMES} saved themes` : "Save the current colours as a theme"}
-              className="h-8 px-3 rounded-lg border border-white/[0.1] text-[12.5px] text-[#B4B4BA] hover:text-white hover:border-white/[0.2] disabled:opacity-40"
+              className="h-8 px-3 rounded-lg border border-white/[0.1] text-[13.5px] text-[#B4B4BA] hover:text-white hover:border-white/[0.2] disabled:opacity-40"
             >Save as theme…</button>
           ) : (
             <>
@@ -406,13 +411,13 @@ function ChartTab() {
                 autoFocus value={naming} maxLength={24} placeholder="Theme name"
                 onChange={(e) => setNaming(e.target.value)}
                 onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") saveTheme(); if (e.key === "Escape") setNaming(null); }}
-                className="w-[200px] h-8 px-2.5 rounded-lg bg-elevated border border-white/[0.12] focus:border-white/[0.25] outline-none text-[12.5px] text-white placeholder:text-[#5A5A62]"
+                className="w-[200px] h-8 px-2.5 rounded-lg bg-elevated border border-white/[0.12] focus:border-white/[0.25] outline-none text-[13.5px] text-white placeholder:text-[#5A5A62]"
               />
-              <button onClick={saveTheme} className="h-8 px-3 rounded-lg bg-white/[0.12] text-[12.5px] font-semibold text-white hover:bg-white/[0.16]">Save</button>
-              <button onClick={() => setNaming(null)} className="h-8 px-2 text-[12.5px] text-[#8E8E96] hover:text-white">Cancel</button>
+              <button onClick={saveTheme} className="h-8 px-3 rounded-lg bg-white/[0.12] text-[13.5px] font-semibold text-white hover:bg-white/[0.16]">Save</button>
+              <button onClick={() => setNaming(null)} className="h-8 px-2 text-[13.5px] text-[#8E8E96] hover:text-white">Cancel</button>
             </>
           )}
-          {look.theme === "custom" && naming == null && <span className="text-[11.5px] text-[#8E8E96]">Custom: your own changes on top of a theme</span>}
+          {look.theme === "custom" && naming == null && <span className="text-[12.5px] text-[#8E8E96]">Custom: your own changes on top of a theme</span>}
         </div>
       </Section>
       <Section title="Candles">
@@ -443,7 +448,7 @@ function ChartTab() {
         <Row label="Timezone"><Select value={look.tz} width={180} options={TIMEZONES} onChange={(v) => setL({ tz: v }, true)} /></Row>
       </Section>
       <div>
-        <button onClick={() => update((s) => ({ ...s, look: DEFAULT_LOOK }))} className="h-8 px-3 rounded-lg border border-white/[0.1] text-[12.5px] text-[#B4B4BA] hover:text-white hover:border-white/[0.2]">Reset chart look</button>
+        <button onClick={() => update((s) => ({ ...s, look: DEFAULT_LOOK }))} className="h-8 px-3 rounded-lg border border-white/[0.1] text-[13.5px] text-[#B4B4BA] hover:text-white hover:border-white/[0.2]">Reset chart look</button>
       </div>
     </div>
   );

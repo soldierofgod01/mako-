@@ -29,11 +29,11 @@ function Plan({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function PlanName({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex items-center gap-2 text-[13.5px] font-medium text-[#B4B4BA]", className)} {...props} />;
+  return <div className={cn("flex items-center gap-2 text-[14.5px] font-medium text-[#B4B4BA]", className)} {...props} />;
 }
 
 function Badge({ className, ...props }: React.ComponentProps<"span">) {
-  return <span className={cn("rounded-full border border-white/[0.16] px-2 py-0.5 text-[11.5px] text-white/80", className)} {...props} />;
+  return <span className={cn("rounded-full border border-white/[0.16] px-2 py-0.5 text-[12.5px] text-white/80", className)} {...props} />;
 }
 
 function Price({ className, ...props }: React.ComponentProps<"div">) {
@@ -41,11 +41,11 @@ function Price({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function MainPrice({ className, ...props }: React.ComponentProps<"span">) {
-  return <span className={cn("ds-num text-[30px] font-semibold leading-none tracking-[-0.02em] text-white", className)} {...props} />;
+  return <span className={cn("ds-num text-[34px] font-semibold leading-none tracking-[-0.02em] text-white", className)} {...props} />;
 }
 
 function Period({ className, ...props }: React.ComponentProps<"span">) {
-  return <span className={cn("pb-0.5 text-[13px] text-[#8E8E96]", className)} {...props} />;
+  return <span className={cn("pb-0.5 text-[14px] text-[#8E8E96]", className)} {...props} />;
 }
 
 function OriginalPrice({ className, ...props }: React.ComponentProps<"span">) {
@@ -57,7 +57,7 @@ function Body({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function Description({ className, ...props }: React.ComponentProps<"p">) {
-  return <p className={cn("text-[12.5px] text-[#8E8E96]", className)} {...props} />;
+  return <p className={cn("text-[13.5px] text-[#8E8E96]", className)} {...props} />;
 }
 
 function List({ className, ...props }: React.ComponentProps<"ul">) {
@@ -65,7 +65,7 @@ function List({ className, ...props }: React.ComponentProps<"ul">) {
 }
 
 function ListItem({ className, ...props }: React.ComponentProps<"li">) {
-  return <li className={cn("flex items-start gap-2.5 text-[13px] text-[#B4B4BA]", className)} {...props} />;
+  return <li className={cn("flex items-start gap-2.5 text-[14px] text-[#B4B4BA]", className)} {...props} />;
 }
 
 export { Card, Header, Plan, PlanName, Badge, Price, MainPrice, Period, OriginalPrice, Body, Description, List, ListItem };
