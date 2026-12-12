@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
+import { useTour } from "@/lib/tour";
 import { useQuery } from "@tanstack/react-query";
 import { usePageReady } from "@/lib/boot";
 import { usePlan } from "@/lib/billing/use-plan";
@@ -67,7 +68,10 @@ const C = { mint: "#33FFA3", blue: "#4C8DFF", violet: "#B26BFF", amber: "#F5B83D
 export function AnalyticsModule() {
   const { biasCoin, setBiasCoin } = useAppStore();
   const [range, setRange] = useState<Range>("1W");
-  const [view, setView] = useState<ViewId>("overview");
+  const [savedView, setView] = useState<ViewId>("overview");
+  // During the walkthrough Analytics shows Overview (the free view), whatever was last open.
+  const touring = useTour((t) => t.open);
+  const view: ViewId = touring ? "overview" : savedView;
   // Only Overview is free; the other views are Pro.
   const { pro } = usePlan();
   const viewLocked = !pro && view !== "overview";
