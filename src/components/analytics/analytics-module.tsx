@@ -179,7 +179,6 @@ export function AnalyticsModule() {
             <Stat label="Open interest" value={ctx ? usd(ctx.oiUsd) : "—"} />
             <Stat label="Funding APR" value={ctx ? fmtPct1(ctx.fundingHourly * 24 * 365 * 100) : "—"} />
             <Stat label="24h volume" value={ctx ? usd(ctx.volume24hUsd) : "—"} />
-            <Stat label="Max leverage" value={ctx ? `${ctx.maxLeverage}×` : "—"} />
           </div>
         </div>
       </div>
