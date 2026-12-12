@@ -306,4 +306,12 @@ body {
 @keyframes makoGlow { 0%, 100% { opacity: .25; } 50% { opacity: .55; } }
 .mako-boot-star { animation: makoBreathe 1.8s ease-in-out infinite; }
 .mako-boot-glow { animation: makoGlow 1.8s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) { .mako-boot-star, .mako-boot-glow { animation: none; } }
+@keyframes makoSheen { from { background-position: 200% center; } to { background-position: -200% center; } }
+.mako-boot-sheen {
+  -webkit-mask: url("/mako-star.png") center / contain no-repeat;
+  mask: url("/mako-star.png") center / contain no-repeat;
+  background: linear-gradient(105deg, transparent 40%, rgba(255, 255, 255, 0.7) 50%, transparent 60%) 0 0 / 200% 100%;
+  mix-blend-mode: plus-lighter;
+  animation: makoSheen 2.5s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) { .mako-boot-star, .mako-boot-glow, .mako-boot-sheen { animation: none; } .mako-boot-sheen { opacity: 0; } }

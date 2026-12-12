@@ -31,8 +31,12 @@ export function BootSplash({ ready }: { ready: boolean }) {
       <div className="flex flex-col items-center gap-5">
         <div className="relative w-16 h-16">
           <div className="mako-boot-glow absolute -inset-6 rounded-full bg-[radial-gradient(closest-side,rgba(220,232,247,0.18),transparent)]" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/mako-star.png" alt="" width={64} height={64} className="mako-boot-star relative w-16 h-16 select-none" draggable={false} />
+          <div className="mako-boot-star relative w-16 h-16">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/mako-star.png" alt="" width={64} height={64} className="w-16 h-16 select-none" draggable={false} />
+            {/* Light band clipped to the star's shape, same sweep as the status text */}
+            <div aria-hidden className="mako-boot-sheen absolute inset-0" />
+          </div>
         </div>
         <AITextLoading texts={LINES} interval={1100} />
       </div>
