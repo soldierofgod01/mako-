@@ -6,6 +6,11 @@ import { useEffect, useState } from "react";
 import AITextLoading from "@/components/ui/ai-text-loading";
 import { useBoot } from "@/lib/boot";
 import { ShaderBackground } from "@/components/ui/poba-shade";
+import { Barlow_Condensed } from "next/font/google";
+
+// Mako wordmark font (same as the makoapp.xyz lockup: Barlow Condensed 700, uppercase).
+// next/font self-hosts and preloads it, so the first screen never flashes a fallback.
+const wordmark = Barlow_Condensed({ weight: "700", subsets: ["latin"], display: "swap" });
 
 // Never hold the screen more than this after boot, even if the page's data is slow or failing.
 const PAGE_WAIT_CAP_MS = 6000;
@@ -53,21 +58,21 @@ export function BootSplash({ ready: booted }: { ready: boolean }) {
         className="absolute inset-0 pointer-events-none"
         style={{ background: "radial-gradient(ellipse 60% 55% at 50% 48%, rgba(3,3,6,0.75) 0%, rgba(3,3,6,0.3) 60%, rgba(3,3,6,0) 100%)" }}
       />
-      <div className="relative flex flex-col items-center gap-5">
-        <div className="relative w-16 h-16">
-          <div className="mako-boot-glow absolute -inset-6 rounded-full bg-[radial-gradient(closest-side,rgba(220,232,247,0.18),transparent)]" />
-          <div className="mako-boot-star relative w-16 h-16">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/mako-star.png" alt="" width={64} height={64} className="w-16 h-16 select-none" draggable={false} />
-            {/* Light band clipped to the star's shape, same sweep as the status text */}
-            <div aria-hidden className="mako-boot-sheen absolute inset-0" />
+      <div className="relative flex flex-col items-center gap-4">
+        {/* Lockup: star beside the wordmark, as on makoapp.xyz */}
+        <div className="flex items-center gap-3.5">
+          <div className="relative w-[52px] h-[52px]">
+            <div className="mako-boot-glow absolute -inset-5 rounded-full bg-[radial-gradient(closest-side,rgba(220,232,247,0.18),transparent)]" />
+            <div className="mako-boot-star relative w-[52px] h-[52px]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/mako-star.png" alt="" width={52} height={52} className="w-[52px] h-[52px] select-none" draggable={false} />
+              {/* Light band clipped to the star's shape, same sweep as the status text */}
+              <div aria-hidden className="mako-boot-sheen absolute inset-0" />
+            </div>
           </div>
+          <span className={`${wordmark.className} text-[48px] leading-none tracking-[0.01em] uppercase bg-gradient-to-b from-[#F4F4F5] to-[#9A9AA2] bg-clip-text text-transparent select-none`}>Mako</span>
         </div>
-        <div className="flex flex-col items-center -mt-1">
-          {/* Wordmark: Inter, silver like the star (the brand kit's Barlow Condensed is unconfirmed) */}
-          <span className="text-[26px] font-semibold tracking-[0.01em] leading-none bg-gradient-to-b from-[#F4F4F5] to-[#9A9AA2] bg-clip-text text-transparent select-none">Mako</span>
-          <AITextLoading texts={LINES} interval={1100} />
-        </div>
+        <AITextLoading texts={LINES} interval={1100} />
       </div>
     </div>
   );
