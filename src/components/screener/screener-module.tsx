@@ -52,7 +52,7 @@ interface Col {
 
 function Spark({ pts }: { pts: number[] }) {
   if (pts.length < 3) return <span className="text-txt-dim text-[12px]">building…</span>;
-  const W = 112, H = 30, pad = 2;
+  const W = 104, H = 30, pad = 2;
   const lo = Math.min(...pts), hi = Math.max(...pts);
   const span = hi - lo || hi * 0.001 || 1;
   const x = (i: number) => (i / (pts.length - 1)) * W;
@@ -76,15 +76,16 @@ function Spark({ pts }: { pts: number[] }) {
 }
 
 const COLS: Col[] = [
-  { id: "price", label: "Price", view: "both", align: "right", w: "min-w-[120px]", sort: "price", cell: (r) => <span className="text-txt-primary">{price(r.price)}</span> },
+  // 24h chart sits right after the coin so it fills the space before Price.
   {
-    id: "spark", label: "24h chart", title: "Price over the last 24h (30-min steps)", view: "market", align: "right", w: "min-w-[140px]", optional: true,
+    id: "spark", label: "24h chart", title: "Price over the last 24h (30-min steps)", view: "market", align: "left", w: "min-w-[136px]", optional: true,
     cell: (r) => <Spark pts={r.spark} />,
   },
-  { id: "chg15m", label: "15m", view: "market", align: "right", w: "min-w-[96px]", sort: "chg15m", optional: true, cell: (r) => <Pct v={r.chg15m} /> },
-  { id: "chg1h", label: "1h", view: "market", align: "right", w: "min-w-[96px]", sort: "chg1h", optional: true, cell: (r) => <Pct v={r.chg1h} /> },
-  { id: "chg4h", label: "4h", view: "market", align: "right", w: "min-w-[96px]", sort: "chg4h", optional: true, cell: (r) => <Pct v={r.chg4h} /> },
-  { id: "chg24h", label: "24h", view: "both", align: "right", w: "min-w-[100px]", sort: "chg24h", cell: (r) => <Pct v={r.chg24h} /> },
+  { id: "price", label: "Price", view: "both", align: "right", w: "min-w-[120px]", sort: "price", cell: (r) => <span className="text-txt-primary">{price(r.price)}</span> },
+  { id: "chg15m", label: "15m", view: "market", align: "right", w: "min-w-[84px]", sort: "chg15m", optional: true, cell: (r) => <Pct v={r.chg15m} /> },
+  { id: "chg1h", label: "1h", view: "market", align: "right", w: "min-w-[84px]", sort: "chg1h", optional: true, cell: (r) => <Pct v={r.chg1h} /> },
+  { id: "chg4h", label: "4h", view: "market", align: "right", w: "min-w-[84px]", sort: "chg4h", optional: true, cell: (r) => <Pct v={r.chg4h} /> },
+  { id: "chg24h", label: "24h", view: "both", align: "right", w: "min-w-[88px]", sort: "chg24h", cell: (r) => <Pct v={r.chg24h} /> },
   { id: "vol", label: "Volume 24h", view: "market", align: "right", w: "min-w-[130px]", sort: "volume24h", optional: true, cell: (r) => <span className="text-txt-primary">{usd(r.volume24h)}</span> },
   {
     id: "relvol", label: "Rel. vol", title: "24h volume ÷ its average over Mako's history", view: "market", align: "right", w: "min-w-[104px]", sort: "relVol", optional: true,
@@ -95,9 +96,9 @@ const COLS: Col[] = [
     cell: (r) => r.vol1h == null ? <Dash /> : <span className="text-txt-primary">{r.vol1h.toFixed(2)}%</span>,
   },
   { id: "oi", label: "Open interest", view: "market", align: "right", w: "min-w-[136px]", sort: "oiUsd", optional: true, cell: (r) => <span className="text-txt-primary">{usd(r.oiUsd)}</span> },
-  { id: "oi1h", label: "OI 1h", title: "Change in contracts (positions), not USD", view: "market", align: "right", w: "min-w-[96px]", sort: "oiChg1h", optional: true, cell: (r) => <Pct v={r.oiChg1h} /> },
-  { id: "oi4h", label: "OI 4h", title: "Change in contracts (positions), not USD", view: "market", align: "right", w: "min-w-[96px]", sort: "oiChg4h", optional: true, cell: (r) => <Pct v={r.oiChg4h} /> },
-  { id: "oi24h", label: "OI 24h", title: "Change in contracts (positions), not USD", view: "market", align: "right", w: "min-w-[100px]", sort: "oiChg24h", optional: true, cell: (r) => <Pct v={r.oiChg24h} /> },
+  { id: "oi1h", label: "OI 1h", title: "Change in contracts (positions), not USD", view: "market", align: "right", w: "min-w-[84px]", sort: "oiChg1h", optional: true, cell: (r) => <Pct v={r.oiChg1h} /> },
+  { id: "oi4h", label: "OI 4h", title: "Change in contracts (positions), not USD", view: "market", align: "right", w: "min-w-[84px]", sort: "oiChg4h", optional: true, cell: (r) => <Pct v={r.oiChg4h} /> },
+  { id: "oi24h", label: "OI 24h", title: "Change in contracts (positions), not USD", view: "market", align: "right", w: "min-w-[88px]", sort: "oiChg24h", optional: true, cell: (r) => <Pct v={r.oiChg24h} /> },
   {
     id: "oivol", label: "OI / Vol", title: "Open interest ÷ 24h volume. High = positions held (sticky, squeeze fuel). Low = mostly churn.", view: "market", align: "right", w: "min-w-[104px]", sort: "oiVolRatio", optional: true,
     cell: (r) => r.oiVolRatio == null ? <Dash /> : <span className="text-txt-secondary">{r.oiVolRatio.toFixed(2)}</span>,
@@ -151,7 +152,15 @@ export function ScreenerModule() {
     setHidden(load<string[]>("mako:screener:hidden", []));
     const v = load<string>("mako:screener:view", "market");
     if (v === "market" || v === "positioning") setView(v);
-    const o = load<string[]>("mako:screener:order", DEFAULT_ORDER).filter((id) => DEFAULT_ORDER.includes(id));
+    // v2 (12 Dec): the 24h chart moved before Price. Older saved orders keep their
+    // arrangement, with the chart moved to the front once.
+    let saved = load<string[] | null>("mako:screener:order:v2", null);
+    if (!saved) {
+      const v1 = load<string[] | null>("mako:screener:order", null);
+      saved = v1 ? ["spark", ...v1.filter((id) => id !== "spark")] : DEFAULT_ORDER;
+      save("mako:screener:order:v2", saved);
+    }
+    const o = saved.filter((id) => DEFAULT_ORDER.includes(id));
     setOrder([...o, ...DEFAULT_ORDER.filter((id) => !o.includes(id))]);
     setFavs(load<string[]>("mako:screener:favs", []));
     const f = load<string>("mako:screener:fund", "8h");
@@ -184,11 +193,11 @@ export function ScreenerModule() {
     setOrder((cur) => {
       const next = cur.filter((id) => id !== from);
       next.splice(next.indexOf(to), 0, from);
-      save("mako:screener:order", next);
+      save("mako:screener:order:v2", next);
       return next;
     });
   };
-  const resetCols = () => { setOrder(DEFAULT_ORDER); setHiddenSaved([]); save("mako:screener:order", DEFAULT_ORDER); };
+  const resetCols = () => { setOrder(DEFAULT_ORDER); setHiddenSaved([]); save("mako:screener:order:v2", DEFAULT_ORDER); };
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["screener-v3"],
@@ -370,7 +379,7 @@ export function ScreenerModule() {
             <tr className="h-11">
               <th
                 onClick={() => clickSort("coin", "left")}
-                className="sticky left-0 z-30 bg-bg-base border-b border-border min-w-[230px] pl-6 pr-4 text-left text-[12px] font-semibold uppercase tracking-[0.05em] text-txt-muted select-none cursor-pointer hover:text-txt-primary"
+                className="sticky left-0 z-30 bg-bg-base border-b border-border min-w-[172px] pl-6 pr-4 text-left text-[12px] font-semibold uppercase tracking-[0.05em] text-txt-muted select-none cursor-pointer hover:text-txt-primary"
               >
                 <span className="inline-flex items-center gap-1.5">Market {sortIcon("coin")}</span>
               </th>
