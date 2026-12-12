@@ -75,20 +75,20 @@ export function SideNav() {
       </a>
 
       {/* Search */}
-      <div className="mt-2 mb-3">
+      <div data-tour="search" className="mt-2 mb-3">
         <RailItem label="Search" icon={MagnifyingGlass} onClick={() => setFinder(true)} title="Find a coin  ( / )" />
       </div>
       <span className="w-6 h-px bg-white/[0.07] mb-3" />
 
       {/* Modules */}
-      <nav className="flex flex-col items-center gap-1.5">
+      <nav data-tour="nav" className="flex flex-col items-center gap-1.5">
         {modules.map((m) => (
           <RailItem key={m.id} label={m.label} icon={m.icon} active={activeModule === m.id} onClick={() => setActiveModule(m.id)} />
         ))}
       </nav>
 
       {/* Footer: account + beta tag */}
-      <div className="mt-auto mb-3 h-8 flex items-center justify-center">
+      <div data-tour="account" className="mt-auto mb-3 h-8 flex items-center justify-center">
         <AccountMenu />
       </div>
       <div className="pb-1 text-[9px] font-medium uppercase tracking-[0.12em] text-txt-dim">beta</div>

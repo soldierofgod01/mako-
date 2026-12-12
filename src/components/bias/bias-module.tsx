@@ -141,6 +141,12 @@ export function BiasModule() {
       try { localStorage.setItem(STUDIES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
       return next;
     });
+  // The walkthrough points at the Bias panel: show it (not saved) if it was hidden.
+  useEffect(() => {
+    const show = () => setPanelOpen(true);
+    window.addEventListener("mako:tour", show);
+    return () => window.removeEventListener("mako:tour", show);
+  }, []);
   const togglePanel = () =>
     setPanelOpen((v) => {
       try { localStorage.setItem("mako:terminal:panel", v ? "0" : "1"); } catch { /* ignore */ }
@@ -195,17 +201,23 @@ export function BiasModule() {
         {panelOpen && (
           <aside className={cn("terminal-side w-[320px] xl:w-[340px] shrink-0 overflow-y-auto rounded-xl", snapWide && "hidden")}>
             <div ref={biasRef} className="flex flex-col gap-2">
-              <RegimeCard regime={biasLocked && !regime.locked ? { ...regime, locked: true, lockedState: regime.h4?.state ?? null } : regime} livePx={of.lastPx ?? null} />
+              <div data-tour="range">
+                <RegimeCard regime={biasLocked && !regime.locked ? { ...regime, locked: true, lockedState: regime.h4?.state ?? null } : regime} livePx={of.lastPx ?? null} />
+              </div>
               {biasLocked ? (
-                <ProLock compact className="rounded-xl" title="Flow read on every coin" line="Free on BTC. Pro unlocks it for every perp.">
-                  <div className="flex flex-col gap-2">
-                    <BiasCard bias={of.bias} of={of} active={horizonForInterval(interval)} />
-                    <EvidenceList bias={of.bias} />
-                  </div>
-                </ProLock>
+                <div data-tour="flow">
+                  <ProLock compact className="rounded-xl" title="Flow read on every coin" line="Free on BTC. Pro unlocks it for every perp.">
+                    <div className="flex flex-col gap-2">
+                      <BiasCard bias={of.bias} of={of} active={horizonForInterval(interval)} />
+                      <EvidenceList bias={of.bias} />
+                    </div>
+                  </ProLock>
+                </div>
               ) : (
                 <>
-                  <BiasCard bias={of.bias} of={of} active={horizonForInterval(interval)} />
+                  <div data-tour="flow">
+                    <BiasCard bias={of.bias} of={of} active={horizonForInterval(interval)} />
+                  </div>
                   <EvidenceList bias={of.bias} />
                 </>
               )}
@@ -254,7 +266,7 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
       />
       <VolStat vol={vol} />
       <div className="ml-auto flex items-center gap-2">
-        <SetupsMenu />
+        <div data-tour="setups" className="flex"><SetupsMenu /></div>
         {/* The book only shows from lg up, so its toggle does too. */}
         <button
           onClick={onToggleBook}
@@ -621,7 +633,7 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
   const addStudy = (t: StudyType) => setStudies((s) => [...s, newStudy(t, s)]);
   const firstMatch = groups[0]?.items.find((i) => indicators[i.id] !== "off" || !unsupportedReason(i.id, interval, coin, settings));
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} data-tour="indicators" className="relative">
       <button
         onClick={() => { setQ(""); setOpen((v) => !v); }}
         title="Indicators"

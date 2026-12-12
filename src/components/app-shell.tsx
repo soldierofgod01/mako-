@@ -14,6 +14,7 @@ import { hydrate } from "@/lib/prefs/sync";
 import { readSetupLink, useSetups } from "@/lib/prefs/setups";
 import { IncomingSetupDialog } from "@/components/settings/setups-menu";
 import { BootSplash } from "@/components/layout/boot-splash";
+import { MakoTour } from "@/components/layout/mako-tour";
 
 const PAGES = ["screener", "terminal", "analytics"];
 
@@ -99,6 +100,7 @@ export function AppShell() {
       </div>
       <SettingsDialog />
       <IncomingSetupDialog onOpenTerminal={() => setActiveModule("terminal")} />
+      <MakoTour ready={ready} />
       <BootSplash ready={ready} />
     </div>
   );
