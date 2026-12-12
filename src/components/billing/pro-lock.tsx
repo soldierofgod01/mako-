@@ -18,7 +18,8 @@ export function UpgradePrompt({ title, line, compact }: { title: string; line?: 
   const { monthPrice } = usePlan();
   return (
     <div className={cn("relative flex flex-col items-center text-center", compact ? "max-w-[260px]" : "max-w-[380px]")}>
-      <div aria-hidden className="pointer-events-none absolute -inset-16" style={{ background: "radial-gradient(closest-side, rgba(169,199,236,0.16), transparent)" }} />
+      {/* Rounded-rectangle glow (was a radial oval): a soft ice-blue panel shape, not a bordered card */}
+      <div aria-hidden className={cn("pointer-events-none absolute rounded-[28px]", compact ? "-inset-x-6 -inset-y-5" : "-inset-x-9 -inset-y-7")} style={{ background: "rgba(169,199,236,0.11)", filter: "blur(14px)" }} />
       <div className={cn("relative font-semibold text-white tracking-[-0.01em]", compact ? "text-[15px]" : "text-[19px]")}>{title}</div>
       {line && <div className={cn("relative mt-1.5 text-[#A1A1A8] leading-relaxed", compact ? "text-[12.5px]" : "text-[13.5px]")}>{line}</div>}
       <button
