@@ -302,7 +302,7 @@ body {
 .snap-slider::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 9999px; background: #fff; }
 
 /* Boot loading screen: breathing star (status text is ui/ai-text-loading) */
-@keyframes makoBreathe { 0%, 100% { opacity: .72; transform: scale(.96); } 50% { opacity: 1; transform: scale(1); } }
+@keyframes makoBreathe { 0%, 100% { opacity: .85; transform: scale(.97); } 50% { opacity: 1; transform: scale(1); } }
 @keyframes makoGlow { 0%, 100% { opacity: .25; } 50% { opacity: .55; } }
 .mako-boot-star { animation: makoBreathe 1.8s ease-in-out infinite; }
 .mako-boot-glow { animation: makoGlow 1.8s ease-in-out infinite; }

@@ -58,19 +58,19 @@ export function BootSplash({ ready: booted }: { ready: boolean }) {
         className="absolute inset-0 pointer-events-none"
         style={{ background: "radial-gradient(ellipse 60% 55% at 50% 48%, rgba(3,3,6,0.75) 0%, rgba(3,3,6,0.3) 60%, rgba(3,3,6,0) 100%)" }}
       />
-      <div className="relative flex flex-col items-center gap-4">
+      <div className="relative flex flex-col items-center gap-5">
         {/* Lockup: star beside the wordmark, as on makoapp.xyz */}
-        <div className="flex items-center gap-3.5">
-          <div className="relative w-[52px] h-[52px]">
-            <div className="mako-boot-glow absolute -inset-5 rounded-full bg-[radial-gradient(closest-side,rgba(220,232,247,0.18),transparent)]" />
-            <div className="mako-boot-star relative w-[52px] h-[52px]">
+        <div className="flex items-center gap-[18px]">
+          <div className="relative w-16 h-16">
+            <div className="mako-boot-glow absolute -inset-6 rounded-full bg-[radial-gradient(closest-side,rgba(220,232,247,0.18),transparent)]" />
+            <div className="mako-boot-star relative w-16 h-16">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/mako-star.png" alt="" width={52} height={52} className="w-[52px] h-[52px] select-none" draggable={false} />
+              <img src="/mako-star.png" alt="" width={64} height={64} className="w-16 h-16 select-none" draggable={false} />
               {/* Light band clipped to the star's shape, same sweep as the status text */}
               <div aria-hidden className="mako-boot-sheen absolute inset-0" />
             </div>
           </div>
-          <span className={`${wordmark.className} text-[48px] leading-none tracking-[0.01em] uppercase -translate-y-[2px] bg-gradient-to-b from-[#F4F4F5] to-[#9A9AA2] bg-clip-text text-transparent select-none`}>Mako</span>
+          <span className={`${wordmark.className} text-[60px] leading-none tracking-[0.01em] uppercase -translate-y-[2.5px] bg-gradient-to-b from-[#F4F4F5] to-[#9A9AA2] bg-clip-text text-transparent select-none`}>Mako</span>
         </div>
         <AITextLoading texts={LINES} interval={1100} />
       </div>
