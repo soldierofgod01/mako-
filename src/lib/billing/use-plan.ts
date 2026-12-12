@@ -19,7 +19,9 @@ export function useViewAsFree(): boolean {
   return useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, readAsFree, () => false);
 }
 
-export function usePlan(): { pro: boolean; loaded: boolean } {
+export type PlanInfo = { pro: boolean; loaded: boolean; admin: boolean; monthPrice: number | null };
+
+export function usePlan(): PlanInfo {
   const asFree = useViewAsFree();
   const { data, isSuccess } = useQuery({
     queryKey: ["billing"],
@@ -32,7 +34,8 @@ export function usePlan(): { pro: boolean; loaded: boolean } {
     refetchInterval: (q) => (q.state.data?.intent ? 10_000 : false),
   });
   // While loading, assume Pro so paying users never see a lock flash.
-  if (!isSuccess || !data) return { pro: true, loaded: false };
-  if (data.admin && asFree) return { pro: false, loaded: true };
-  return { pro: data.plan !== "free" || !!data.admin, loaded: true };
+  if (!isSuccess || !data) return { pro: true, loaded: false, admin: false, monthPrice: null };
+  const base = { loaded: true, admin: !!data.admin, monthPrice: data.prices?.month ?? null };
+  if (data.admin && asFree) return { ...base, pro: false };
+  return { ...base, pro: data.plan !== "free" || !!data.admin };
 }

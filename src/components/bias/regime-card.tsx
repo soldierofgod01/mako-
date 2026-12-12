@@ -57,7 +57,7 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
   if (regime.locked) {
     const r = sampleRead(regime.lockedState);
     return (
-      <ProLock compact className="rounded-xl" title="Range reads on every coin" line="Expected range, edge odds and the 1h read. Free on BTC.">
+      <ProLock compact className="rounded-xl" title="Range read on every coin" line="Free on BTC. Pro unlocks it for every perp.">
         <RegimeCard regime={{ h1: { ...r, id: "1h" }, h4: r, loading: false, error: false, locked: false, lockedState: null }} livePx={null} />
       </ProLock>
     );

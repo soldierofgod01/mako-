@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useClerk, useUser } from "@clerk/nextjs";
 import { GearSix, SignOut, Star } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
 import { displayName, usePrefs } from "@/lib/prefs/prefs";
 import { Avatar } from "@/components/settings/avatar";
 
@@ -66,7 +67,8 @@ export function AccountMenu() {
             className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-elevated transition-colors"
           >
             <Star size={15} />
-            Plan
+            <span className="flex-1 text-left">Plan</span>
+            <PlanTag />
           </button>
           <button
             onClick={() => signOut({ redirectUrl: "/sign-in" })}
@@ -79,4 +81,22 @@ export function AccountMenu() {
       )}
     </div>
   );
+}
+
+// Plan state next to "Plan": Pro with its end date, or Free with an upgrade nudge.
+function PlanTag() {
+  const { data } = useQuery({
+    queryKey: ["billing"],
+    queryFn: async () => {
+      const r = await fetch("/api/billing");
+      if (!r.ok) throw new Error("billing");
+      return r.json() as Promise<{ plan: string; paid_until: string | null }>;
+    },
+    staleTime: 60_000,
+  });
+  if (!data) return null;
+  if (data.plan !== "free" && data.paid_until) {
+    return <span className="text-[11.5px] text-[#A9C7EC]">Pro · {new Date(data.paid_until).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>;
+  }
+  return <span className="text-[11.5px] text-[#8E8E96]">Free · <span className="text-white">Upgrade</span></span>;
 }

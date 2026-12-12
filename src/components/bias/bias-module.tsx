@@ -197,7 +197,7 @@ export function BiasModule() {
             <div ref={biasRef} className="flex flex-col gap-2">
               <RegimeCard regime={biasLocked && !regime.locked ? { ...regime, locked: true, lockedState: regime.h4?.state ?? null } : regime} livePx={of.lastPx ?? null} />
               {biasLocked ? (
-                <ProLock compact className="rounded-xl" title="Order-flow read on every coin" line="Net buying vs selling, OI read and flow readings. Free on BTC.">
+                <ProLock compact className="rounded-xl" title="Flow read on every coin" line="Free on BTC. Pro unlocks it for every perp.">
                   <div className="flex flex-col gap-2">
                     <BiasCard bias={of.bias} of={of} active={horizonForInterval(interval)} />
                     <EvidenceList bias={of.bias} />

@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useUser } from "@clerk/nextjs";
-import { ChartLineUp, Check, Sliders, Star, UserCircle, X, type Icon as PhIcon } from "@phosphor-icons/react";
+import { ChartLineUp, Check, ShieldCheck, Sliders, Star, UserCircle, X, type Icon as PhIcon } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import {
   CHART_THEMES, DEFAULT_LOOK, DEFAULT_PINNED, MAX_SAVED_THEMES, TIMEZONES, cleanHandle, displayName, themeLookOf, usePrefs,
@@ -24,7 +24,8 @@ import { onSyncStatus, syncStatus } from "@/lib/prefs/sync";
 import { Avatar, preparePfp } from "./avatar";
 import { Num, Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
 import { ColorSwatch } from "@/components/bias/draw-color";
-import { PlanTab } from "./plan-tab";
+import { AdminTab, PlanTab } from "./plan-tab";
+import { usePlan } from "@/lib/billing/use-plan";
 
 const TABS: { id: SettingsTab; label: string; icon: PhIcon }[] = [
   { id: "profile", label: "Profile", icon: UserCircle },
@@ -32,11 +33,15 @@ const TABS: { id: SettingsTab; label: string; icon: PhIcon }[] = [
   { id: "trading", label: "Trading", icon: Sliders },
   { id: "chart", label: "Chart", icon: ChartLineUp },
 ];
+// Only admins (MAKO_ADMIN_EMAILS) see this one.
+const ADMIN_TAB = { id: "admin" as SettingsTab, label: "Admin", icon: ShieldCheck };
 
 export function SettingsDialog() {
   const open = usePrefs((s) => s.settingsOpen);
   const close = usePrefs((s) => s.closeSettings);
   const openTab = usePrefs((s) => s.openSettings);
+  const { admin } = usePlan();
+  const tabs = admin ? [...TABS, ADMIN_TAB] : TABS;
   useEffect(() => {
     if (!open) return;
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
@@ -51,11 +56,11 @@ export function SettingsDialog() {
         <div className="w-[188px] shrink-0 border-r border-white/[0.06] p-3 flex flex-col">
           <div className="px-2 pt-1 pb-4 text-[16px] font-semibold text-white">Settings</div>
           <nav className="flex flex-col gap-0.5">
-            {TABS.map((t) => (
+            {tabs.map((t) => (
               <button
                 key={t.id}
                 onClick={() => openTab(t.id)}
-                className={cn("h-9 px-2.5 rounded-lg flex items-center gap-2.5 text-[13.5px] font-medium transition-colors", open === t.id ? "bg-elevated-2 text-sel" : "text-[#9B9BA0] hover:text-white hover:bg-white/[0.04]")}
+                className={cn("h-9 px-2.5 rounded-lg flex items-center gap-2.5 text-[13.5px] font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-white/30", open === t.id ? "bg-elevated-2 text-sel" : "text-[#9B9BA0] hover:text-white hover:bg-white/[0.04]")}
               >
                 <t.icon size={17} />
                 {t.label}
@@ -67,7 +72,7 @@ export function SettingsDialog() {
         {/* Content */}
         <div className="flex-1 min-w-0 flex flex-col">
           <div className="h-14 shrink-0 px-6 flex items-center justify-between">
-            <span className="text-[15px] font-semibold text-white">{TABS.find((t) => t.id === open)?.label}</span>
+            <span className="text-[15px] font-semibold text-white">{tabs.find((t) => t.id === open)?.label}</span>
             <button onClick={close} title="Close" className="h-8 w-8 rounded-lg flex items-center justify-center text-[#B4B4BA] hover:text-white hover:bg-elevated"><X size={16} /></button>
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto px-6 pb-6">
@@ -75,6 +80,7 @@ export function SettingsDialog() {
             {open === "plan" && <PlanTab />}
             {open === "trading" && <TradingTab />}
             {open === "chart" && <ChartTab />}
+            {open === "admin" && admin && <AdminTab />}
           </div>
         </div>
       </div>

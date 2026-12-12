@@ -1,26 +1,48 @@
 "use client";
 // ════════════════════════════════════════════════════════════════
-// Settings → Plan. Shows the user's plan and takes crypto payments:
-//   • Crypto checkout (NOWPayments): any coin/network, any wallet or exchange.
-//     Opens NOWPayments' page; its webhook turns Pro on.
-//   • USDC on Hyperliquid (no fee): enter the address you'll send from, then
-//     Send the exact amount to Mako's address; Mako spots it (checked every
-//     10s while this is open) and turns Pro on.
-// Admins (MAKO_ADMIN_EMAILS) also get a plan setter for manual sales.
+// Settings → Plan: Free and Pro as pricing cards (Bias-card glows: grey for
+// Free, ice blue for Pro), a Monthly / Yearly switch, and checkout inside
+// the Pro card:
+//   • Crypto checkout (NOWPayments): any coin/network, any wallet or
+//     exchange. Opens NOWPayments' page; its webhook turns Pro on.
+//   • USDC on Hyperliquid (no fee): enter the address you'll send from,
+//     then Send the exact amount to Mako's address; Mako spots it (checked
+//     every 10s while open) and turns Pro on.
+// Settings → Admin (admins only): view-as-free, manual plans, payments.
 // ════════════════════════════════════════════════════════════════
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Warning } from "@phosphor-icons/react";
+import { Check, Copy, CircleNotch } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { NETWORK_LABEL, type BillingState, type Network, type Period } from "@/lib/billing/plans";
 import { Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
 import { setViewAsFree, useViewAsFree } from "@/lib/billing/use-plan";
+import * as PricingCard from "@/components/ui/pricing-card";
 
 type Resp = BillingState & { pay_to: string; admin: boolean };
 
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
 const usd = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const LIST = { month: 29, year: 249 } as const;
+
+const FREE_FEATURES = [
+  "Screener and chart on every coin",
+  "Drawings and indicators",
+  "Order book, heatmaps and liquidation map",
+  "Order-flow tools",
+  "Bias read on BTC",
+  "Analytics overview",
+];
+const PRO_FEATURES = [
+  "Everything in Free",
+  "Bias read on every coin",
+  "Positioning map",
+  "Key levels",
+  "Market pulse",
+  "Volatility",
+  "Cost basis",
+];
 
 async function call(body?: object): Promise<Resp> {
   const r = await fetch("/api/billing", body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
@@ -29,135 +51,153 @@ async function call(body?: object): Promise<Resp> {
   return j as Resp;
 }
 
-export function PlanTab() {
-  const qc = useQueryClient();
-  const { data, error, isLoading } = useQuery({
+export function useBilling() {
+  return useQuery({
     queryKey: ["billing"],
     queryFn: () => call(),
-    // While a payment is open, keep checking for it.
     refetchInterval: (q) => (q.state.data?.intent ? 10_000 : false),
     staleTime: 5_000,
   });
-  const [justPaid, setJustPaid] = useState(false);
-  const [prevIntent, setPrevIntent] = useState<string | null>(null);
-  const curIntent = data?.intent?.id ?? null;
-  if (curIntent !== prevIntent) {
-    if (prevIntent && !curIntent && data?.plan !== "free") setJustPaid(true);
-    setPrevIntent(curIntent);
-  }
+}
+
+export function PlanTab() {
+  const qc = useQueryClient();
+  const { data, error, isLoading } = useBilling();
+  const [period, setPeriod] = useState<Period>("month");
   const set = (r: Resp) => qc.setQueryData(["billing"], r);
 
-  if (isLoading) return <div className="text-[13px] text-[#8E8E96]">Loading your plan…</div>;
-  if (error || !data) return <div className="text-[13px] text-[#F87171]">{error instanceof Error ? error.message : "Couldn't load your plan"}</div>;
+  if (isLoading) return <div className="pt-2 text-[13px] text-[#8E8E96]">Loading your plan…</div>;
+  if (error || !data) return <div className="pt-2 text-[13px] text-[#F87171]">{error instanceof Error ? error.message : "Couldn't load your plan"}</div>;
+
+  const pro = data.plan !== "free";
+  const founder = data.offer === "founder";
+  const m = data.prices.month, y = data.prices.year;
+  const price = period === "month" ? m : y;
+  const list = LIST[period];
+  const save = Math.round((1 - y / (m * 12)) * 100);
 
   return (
-    <div className="flex flex-col gap-5">
-      <StatusCard s={data} justPaid={justPaid} />
-      {data.intent ? <Paying s={data} onChange={set} /> : <Checkout s={data} onChange={(r) => { setJustPaid(false); set(r); }} />}
-      {data.admin && <AdminPanel />}
-    </div>
-  );
-}
-
-function StatusCard({ s, justPaid }: { s: Resp; justPaid: boolean }) {
-  const pro = s.plan !== "free";
-  const [now] = useState(() => Date.now());
-  const left = s.paid_until ? Math.ceil((Date.parse(s.paid_until) - now) / 86_400_000) : 0;
-  return (
-    <div className="rounded-xl border border-white/[0.06] bg-elevated p-4 flex items-center gap-4">
-      <div className="min-w-0 flex-1">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8E8E96]">Your plan</div>
-        <div className="mt-1 text-[19px] font-semibold text-white">{pro ? "Mako Pro" : "Free"}</div>
-        <div className="mt-0.5 text-[13px] text-[#9B9BA0]">
-          {pro
-            ? <>Active until <span className="text-white">{fmtDate(s.paid_until)}</span>{s.plan === "founder" ? " · founder price" : ""}</>
-            : "Get Mako Pro to unlock everything in Mako."}
+    <div className="flex flex-col gap-4 pt-1">
+      <div className="flex items-center justify-between">
+        <div className="text-[13px] text-[#9B9BA0]">
+          {pro ? <>You&apos;re on <span className="text-white">Mako Pro</span> until <span className="text-white">{fmtDate(data.paid_until)}</span>.</> : founder ? <>Founder price for early members, kept while you stay subscribed.</> : <>Pick a plan.</>}
+        </div>
+        <div className="flex items-center h-8 rounded-full border border-white/[0.1] p-0.5">
+          {(["month", "year"] as Period[]).map((p) => (
+            <button key={p} onClick={() => setPeriod(p)} className={cn("h-full px-3 rounded-full text-[12.5px] font-medium transition-colors", period === p ? "bg-white/[0.1] text-white" : "text-[#8E8E96] hover:text-white")}>
+              {p === "month" ? "Monthly" : "Yearly"}{p === "year" && save > 0 && <span className="ml-1 text-[#A9C7EC]">−{save}%</span>}
+            </button>
+          ))}
         </div>
       </div>
-      {justPaid && <span className="h-7 px-2.5 rounded-full flex items-center gap-1.5 bg-[#1FB880]/15 text-[#1FB880] text-[12px] font-semibold"><Check size={13} weight="bold" />Payment received</span>}
-      {pro && !justPaid && left <= 7 && <span className="h-7 px-2.5 rounded-full flex items-center bg-white/[0.08] text-white text-[12px] font-medium">{left <= 0 ? "Ends today" : `${left} day${left === 1 ? "" : "s"} left`}</span>}
+
+      <div className="grid grid-cols-2 gap-3 items-start">
+        <PricingCard.Card>
+          <PricingCard.Header glow="grey">
+            <PricingCard.Plan>
+              <PricingCard.PlanName>Free</PricingCard.PlanName>
+              {!pro && <PricingCard.Badge>Current</PricingCard.Badge>}
+            </PricingCard.Plan>
+            <PricingCard.Price>
+              <PricingCard.MainPrice>$0</PricingCard.MainPrice>
+            </PricingCard.Price>
+            <div className="h-9 rounded-lg border border-white/[0.08] flex items-center justify-center text-[13px] text-[#6B6B72]">{pro ? "Included" : "Your plan"}</div>
+          </PricingCard.Header>
+          <PricingCard.Body>
+            <Features items={FREE_FEATURES} />
+          </PricingCard.Body>
+        </PricingCard.Card>
+
+        <PricingCard.Card className="border-[#A9C7EC]/20">
+          <PricingCard.Header glow="ice">
+            <PricingCard.Plan>
+              <PricingCard.PlanName className="text-white">Pro</PricingCard.PlanName>
+              {pro ? <PricingCard.Badge className="border-[#A9C7EC]/40 text-[#A9C7EC]">Current</PricingCard.Badge> : founder && <PricingCard.Badge className="border-[#A9C7EC]/40 text-[#A9C7EC]">Founder</PricingCard.Badge>}
+            </PricingCard.Plan>
+            <PricingCard.Price>
+              <PricingCard.MainPrice>${usd(price)}</PricingCard.MainPrice>
+              <PricingCard.Period>/{period === "month" ? "month" : "year"}</PricingCard.Period>
+              {price < list && <PricingCard.OriginalPrice>${list}</PricingCard.OriginalPrice>}
+            </PricingCard.Price>
+            {data.intent ? <Paying s={data} onChange={set} /> : <Checkout s={data} period={period} onChange={set} />}
+          </PricingCard.Header>
+          <PricingCard.Body>
+            <Features items={PRO_FEATURES} accent />
+          </PricingCard.Body>
+        </PricingCard.Card>
+      </div>
     </div>
   );
 }
 
-function Checkout({ s, onChange }: { s: Resp; onChange: (r: Resp) => void }) {
-  const [period, setPeriod] = useState<Period>("month");
+function Features({ items, accent }: { items: string[]; accent?: boolean }) {
+  return (
+    <PricingCard.List>
+      {items.map((f, i) => (
+        <PricingCard.ListItem key={f} className={i === 0 && accent ? "text-white" : undefined}>
+          <Check size={14} weight="bold" className={cn("mt-[3px] shrink-0", accent ? "text-[#A9C7EC]" : "text-[#6B6B72]")} />
+          <span>{f}</span>
+        </PricingCard.ListItem>
+      ))}
+    </PricingCard.List>
+  );
+}
+
+const btn = "h-9 w-full rounded-lg text-[13px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+
+function Checkout({ s, period, onChange }: { s: Resp; period: Period; onChange: (r: Resp) => void }) {
+  const [open, setOpen] = useState(false);
   const [network, setNetwork] = useState<Network>("np");
   const [payer, setPayer] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const founder = s.offer === "founder";
-  const m = s.prices.month, y = s.prices.year;
-  const save = Math.round((1 - y / (m * 12)) * 100);
+  const pro = s.plan !== "free";
   const valid = network === "np" || /^0x[0-9a-fA-F]{40}$/.test(payer.trim());
+
   const start = async () => {
     setErr(null); setBusy(true);
-    // Open the tab now (still inside the click) so pop-up blockers allow it; point it at the invoice once it exists.
+    // Open the tab inside the click so pop-up blockers allow it; point it at the invoice once it exists.
     const tab = network === "np" ? window.open("", "_blank") : null;
     try {
       const r = await call({ action: "create", network, payer: payer.trim(), period });
       const url = r.intent?.ext_url;
-      if (network === "np" && url) {
-        if (tab) tab.location.href = url; else window.location.href = url;
-      } else tab?.close();
+      if (network === "np" && url) { if (tab) tab.location.href = url; else window.location.href = url; }
+      else tab?.close();
       onChange(r);
     } catch (e) {
       tab?.close();
       setErr(e instanceof Error ? e.message : "Something went wrong");
     } finally { setBusy(false); }
   };
+
+  if (!open) {
+    return <button onClick={() => setOpen(true)} className={cn(btn, "bg-white text-black hover:bg-white/90")}>{pro ? "Extend Pro" : "Get Pro"}</button>;
+  }
   return (
-    <Section title={s.plan === "free" ? "Get Pro" : "Extend Pro"}>
-      <div className="grid grid-cols-2 gap-2 pb-2">
-        {(["month", "year"] as Period[]).map((p) => (
-          <button key={p} onClick={() => setPeriod(p)} className={cn("rounded-xl border p-3.5 text-left transition-colors", period === p ? "bg-elevated-2 border-white/[0.2]" : "bg-white/[0.02] border-white/[0.07] hover:border-white/[0.14]")}>
-            <div className="flex items-center justify-between">
-              <span className="text-[13px] font-medium text-[#E4E4E7]">{p === "month" ? "Monthly" : "Yearly"}</span>
-              {p === "year" && save > 0 && <span className="text-[11px] font-semibold text-[#1FB880]">Save {save}%</span>}
-            </div>
-            <div className="mt-1.5 flex items-baseline gap-1">
-              <span className="text-[22px] font-semibold text-white ds-num">${usd(p === "month" ? m : y)}</span>
-              <span className="text-[12.5px] text-[#8E8E96]">/ {p === "month" ? "month" : "year"}</span>
-            </div>
-          </button>
+    <div className="flex flex-col gap-2">
+      <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg border border-white/[0.08]">
+        {([["np", "Crypto"], ["hl", "Hyperliquid USDC"]] as const).map(([v, label]) => (
+          <button key={v} onClick={() => setNetwork(v)} className={cn("h-7 rounded-md text-[12px] font-medium transition-colors", network === v ? "bg-white/[0.1] text-white" : "text-[#8E8E96] hover:text-white")}>{label}</button>
         ))}
       </div>
-      {founder && (
-        <div className="pb-2 text-[12.5px] text-[#9B9BA0]">
-          <span className="text-white font-medium">Founder price.</span> You keep it as long as you stay subscribed{s.founder ? "" : ` · ${s.founder_left} founder seat${s.founder_left === 1 ? "" : "s"} left`}. List price is $29/month.
-        </div>
-      )}
-      <Row label="Pay with">
-        <Seg value={network} onChange={setNetwork} options={[{ v: "np", label: "Crypto checkout" }, { v: "hl", label: "USDC on Hyperliquid" }]} />
-      </Row>
       {network === "np" ? (
-        <div className="pt-1 text-[12px] text-[#8E8E96]">
-          Pay in USDC, USDT, BTC, ETH, SOL and more, on the network you like, from any wallet or exchange. Opens a secure checkout by NOWPayments.
-        </div>
-      ) : (<>
-      <Row label="Paying from">
-        <div className="w-[300px] h-9 px-2.5 flex items-center rounded-lg bg-elevated border border-white/[0.12] focus-within:border-white/[0.25]">
-          <input
-            value={payer}
-            onChange={(e) => setPayer(e.target.value)}
-            onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && valid) void start(); }}
-            placeholder={network === "hl" ? "Your Hyperliquid address 0x…" : "Your wallet address 0x…"}
-            spellCheck={false}
-            className="w-full min-w-0 bg-transparent outline-none text-[13px] ds-num text-white placeholder:text-[#5A5A62]"
-          />
-        </div>
-      </Row>
-      <div className="pt-1 text-[12px] text-[#8E8E96]">
-        No fees. Enter the Hyperliquid account you&apos;ll send from: Mako matches your payment by this address.
-      </div>
-      </>)}
-      {err && <div className="pt-2 text-[12.5px] text-[#F87171]">{err}</div>}
-      <div className="pt-3 flex justify-end">
-        <button onClick={start} disabled={!valid || busy} className="h-9 px-4 rounded-lg bg-white text-black text-[13px] font-semibold hover:bg-white/90 disabled:opacity-40 disabled:cursor-not-allowed">
-          {busy ? "Starting…" : `${network === "np" ? "Continue to payment" : "Continue"} · $${usd(period === "month" ? m : y)}`}
-        </button>
-      </div>
-    </Section>
+        <div className="text-[12px] text-[#8E8E96] leading-relaxed">USDC, USDT, BTC, ETH, SOL and more, from any wallet or exchange.</div>
+      ) : (
+        <input
+          value={payer}
+          onChange={(e) => setPayer(e.target.value)}
+          onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && valid) void start(); }}
+          placeholder="Your Hyperliquid address 0x…"
+          spellCheck={false}
+          className="h-9 px-2.5 rounded-lg bg-[#070709] border border-white/[0.12] focus:border-white/[0.25] outline-none text-[12.5px] ds-num text-white placeholder:text-[#5A5A62]"
+        />
+      )}
+      {err && <div className="text-[12px] text-[#F87171]">{err}</div>}
+      <button onClick={start} disabled={!valid || busy} className={cn(btn, "bg-white text-black hover:bg-white/90 flex items-center justify-center gap-2")}>
+        {busy && <CircleNotch size={14} className="animate-spin" />}
+        {network === "np" ? "Continue to payment" : "Continue"}
+      </button>
+    </div>
   );
 }
 
@@ -168,85 +208,48 @@ function CopyField({ label, value, mono = true }: { label: string; value: string
   };
   return (
     <div>
-      <div className="text-[11.5px] text-[#8E8E96] pb-1">{label}</div>
-      <button onClick={copy} title="Copy" className="w-full h-10 px-3 rounded-lg bg-elevated border border-white/[0.12] hover:border-white/[0.25] flex items-center justify-between gap-3">
-        <span className={cn("text-[13.5px] text-white truncate", mono && "ds-num")}>{value}</span>
+      {label && <div className="text-[11.5px] text-[#8E8E96] pb-1">{label}</div>}
+      <button onClick={copy} title="Copy" className="w-full h-9 px-2.5 rounded-lg bg-[#070709] border border-white/[0.12] hover:border-white/[0.25] flex items-center justify-between gap-3">
+        <span className={cn("text-[12px] text-white truncate", mono && "ds-num")}>{value}</span>
         <span className="shrink-0 flex items-center gap-1 text-[12px] text-[#9B9BA0]">{done ? <><Check size={13} />Copied</> : <><Copy size={13} />Copy</>}</span>
       </button>
     </div>
   );
 }
 
+
 function Paying({ s, onChange }: { s: Resp; onChange: (r: Resp) => void }) {
   const i = s.intent!;
   const [busy, setBusy] = useState(false);
-  const hl = i.network === "hl";
   const cancel = async () => {
     setBusy(true);
     try { onChange(await call({ action: "cancel" })); } catch { /* keep showing */ } finally { setBusy(false); }
   };
+  const waiting = (
+    <div className="flex items-center justify-between pt-1">
+      <span className="flex items-center gap-2 text-[12px] text-[#9B9BA0]">
+        <CircleNotch size={13} className="animate-spin text-[#A9C7EC]" />
+        Waiting for payment
+      </span>
+      <button onClick={cancel} disabled={busy} className="text-[12px] text-[#8E8E96] hover:text-white disabled:opacity-50">Cancel</button>
+    </div>
+  );
   if (i.network === "np") {
     return (
-      <Section title="Complete your payment">
-        <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 flex flex-col gap-3">
-          <div className="flex items-baseline justify-between">
-            <span className="text-[13px] text-[#9B9BA0]">Mako Pro {i.period === "year" ? "· 1 year" : "· 1 month"}{i.plan === "founder" ? " · founder price" : ""}</span>
-            <span className="text-[22px] font-semibold text-white ds-num">${usd(i.amount)}</span>
-          </div>
-          <div className="text-[12.5px] text-[#B4B4BA] leading-relaxed">
-            Finish paying on the NOWPayments page. Pro turns on here automatically once your payment confirms on-chain, usually within a few minutes.
-          </div>
-          {i.ext_url && (
-            <a href={i.ext_url} target="_blank" rel="noopener noreferrer" className="self-start h-9 px-4 rounded-lg bg-white text-black text-[13px] font-semibold hover:bg-white/90 flex items-center">
-              Open payment page
-            </a>
-          )}
-        </div>
-        <div className="pt-3 flex items-center justify-between">
-          <span className="flex items-center gap-2 text-[12.5px] text-[#9B9BA0]">
-            <span className="relative flex w-2 h-2"><span className="absolute inset-0 rounded-full bg-white/60 animate-ping" /><span className="relative w-2 h-2 rounded-full bg-white/80" /></span>
-            Waiting for your payment to confirm
-          </span>
-          <button onClick={cancel} disabled={busy} className="h-8 px-3 rounded-lg text-[12.5px] text-[#B4B4BA] hover:text-white disabled:opacity-50">{busy ? "…" : "Start over"}</button>
-        </div>
-        <div className="pt-1 text-[11.5px] text-[#6B6B72]">Already paid? Leave this open or come back later; it updates on its own. A payment for this checkout still counts if you start over.</div>
-      </Section>
+      <div className="flex flex-col gap-2">
+        {i.ext_url && <a href={i.ext_url} target="_blank" rel="noopener noreferrer" className={cn(btn, "bg-white text-black hover:bg-white/90 flex items-center justify-center")}>Open payment page</a>}
+        {waiting}
+      </div>
     );
   }
-  const payer = i.payer ?? "";
   return (
-    <Section title="Complete your payment">
-      <div className="rounded-xl border border-white/[0.08] bg-white/[0.02] p-4 flex flex-col gap-3">
-        <div className="flex items-baseline justify-between">
-          <span className="text-[13px] text-[#9B9BA0]">Send exactly</span>
-          <span className="text-[22px] font-semibold text-white ds-num">{usd(i.amount)} USDC</span>
-        </div>
-        <div className="text-[12.5px] text-[#9B9BA0] -mt-2 text-right">on {NETWORK_LABEL[i.network]} · Pro {i.period === "year" ? "for 1 year" : "for 1 month"}{i.plan === "founder" ? " at the founder price" : ""}</div>
-        <CopyField label="To Mako's address" value={s.pay_to} />
-        <CopyField label="Amount" value={usd(i.amount)} />
-        <div className="text-[12.5px] text-[#B4B4BA] leading-relaxed">
-          {hl
-            ? <>On app.hyperliquid.xyz, connect <span className="text-white ds-num">{short(payer)}</span>, go to <span className="text-white">Portfolio → Send</span>, pick USDC, paste Mako&apos;s address and the amount.</>
-            : <>From <span className="text-white ds-num">{short(payer)}</span>, send USDC on the <span className="text-white">Arbitrum One</span> network to Mako&apos;s address.</>}
-        </div>
-        <div className="flex items-start gap-2 rounded-lg bg-[#F59E0B]/[0.08] border border-[#F59E0B]/20 px-3 py-2 text-[12px] text-[#F5C46B]">
-          <Warning size={15} className="shrink-0 mt-px" />
-          <span>
-            {hl
-              ? "Use Send, not Deposit. Only USDC on Hyperliquid, sent from the address above, is picked up automatically."
-              : "Only USDC on Arbitrum One, sent from the address above, is picked up automatically. Not Ethereum, Base or an exchange withdrawal."}
-          </span>
-        </div>
+    <div className="flex flex-col gap-2">
+      <div className="text-[12.5px] text-[#B4B4BA] leading-relaxed">
+        From <span className="text-white ds-num">{short(i.payer ?? "")}</span>, use Hyperliquid&apos;s <span className="text-white">Send</span> (not Deposit) to send exactly <span className="text-white ds-num">{usd(i.amount)} USDC</span> to:
       </div>
-      <div className="pt-3 flex items-center justify-between">
-        <span className="flex items-center gap-2 text-[12.5px] text-[#9B9BA0]">
-          <span className="relative flex w-2 h-2"><span className="absolute inset-0 rounded-full bg-white/60 animate-ping" /><span className="relative w-2 h-2 rounded-full bg-white/80" /></span>
-          Waiting for your payment. This usually takes under a minute once sent.
-        </span>
-        <button onClick={cancel} disabled={busy} className="h-8 px-3 rounded-lg text-[12.5px] text-[#B4B4BA] hover:text-white disabled:opacity-50">{busy ? "…" : "Cancel"}</button>
-      </div>
-      <div className="pt-1 text-[11.5px] text-[#6B6B72]">Paid another way, or not showing after a few minutes? Contact Mako with your transaction ID and we&apos;ll turn Pro on by hand.</div>
-    </Section>
+      <CopyField label="" value={s.pay_to} />
+      {waiting}
+    </div>
   );
 }
 
@@ -254,7 +257,7 @@ function Paying({ s, onChange }: { s: Resp; onChange: (r: Resp) => void }) {
 type AdminRow = { user_id: string; email: string; plan?: string; paid_until?: string | null; founder?: boolean; source?: string; amount?: number | null; tx?: string | null; note?: string | null; created_at?: string; ends?: string | null; network?: string; payer?: string; period?: string };
 type AdminData = { accounts: AdminRow[]; payments: AdminRow[]; open: AdminRow[] };
 
-function AdminPanel() {
+export function AdminTab() {
   const qc = useQueryClient();
   const { data } = useQuery({
     queryKey: ["billing-admin"],
@@ -287,14 +290,14 @@ function AdminPanel() {
   };
   const input = "h-9 px-2.5 rounded-lg bg-elevated border border-white/[0.12] focus:border-white/[0.25] outline-none text-[13px] text-white placeholder:text-[#5A5A62]";
   return (
-    <div className="flex flex-col gap-4 pt-2 border-t border-white/[0.06]">
-      <Section title="Admin · preview">
+    <div className="flex flex-col gap-5">
+      <Section title="Preview">
         <Row label="View the app as a free user">
           <AsFreeToggle />
         </Row>
         <div className="text-[12px] text-[#8E8E96]">Admins see everything. Turn this on to see the locks and upgrade prompts free users get. Only changes this browser.</div>
       </Section>
-      <Section title="Admin · set a plan by hand">
+      <Section title="Set a plan by hand">
         <div className="text-[12.5px] text-[#8E8E96] pb-2">For founder seats sold directly, testers and fixes. The user must have signed in to Mako once. Months are added to any time they have left.</div>
         <Row label="Email">
           <input value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.stopPropagation()} placeholder="trader@example.com" className={cn(input, "w-[260px]")} />
