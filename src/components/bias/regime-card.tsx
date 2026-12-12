@@ -3,6 +3,7 @@ import { RUN_HALF_4H, RUN_HALF_4H_BASE, STATE_COPY, type RegimeRead, type Regime
 import type { RegimeState } from "@/lib/bias/use-regime";
 import { fmtPrice } from "@/lib/bias/format";
 import { cn } from "@/lib/utils";
+import { ProLock } from "@/components/billing/pro-lock";
 
 // ════════════════════════════════════════════════════════════════
 // Range regime card — the Terminal's headline (bias v3).
@@ -42,7 +43,25 @@ function volWord(pct: number) {
   return "very hot";
 }
 
+/** Sample read shown behind the glass on locked coins (never the live read, which the server withholds). */
+function sampleRead(state: RState | null): RegimeRead {
+  const st = state ?? "compressed";
+  return {
+    id: "4h", state: st, pBreak: 0.62, base: 0.55, pct: st === "compressed" ? 0.12 : st === "expanded" ? 0.88 : 0.5, comp: 1,
+    rangeHi: 102, rangeLo: 98, pos: 0.58, expRangePct: 2.4, bandLo: 1.8, bandHi: 3.2, usualPct: 2.9,
+    pUp: 0.41, pDown: 0.33, pAny: 0.64, lastClose: 100.3, asOf: 0, nextAt: 0, historyBars: 999, thin: false,
+  };
+}
+
 export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: number | null }) {
+  if (regime.locked) {
+    const r = sampleRead(regime.lockedState);
+    return (
+      <ProLock compact className="rounded-xl" title="Range read on every coin" line="Free on BTC. Pro unlocks it for every perp.">
+        <RegimeCard regime={{ h1: { ...r, id: "1h" }, h4: r, loading: false, error: false, locked: false, lockedState: null }} livePx={null} />
+      </ProLock>
+    );
+  }
   const r = regime.h4;
   if (!r) {
     if (regime.error) {

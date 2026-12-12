@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePlan } from "@/lib/billing/use-plan";
+import { ProBadge, ProLock } from "@/components/billing/pro-lock";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Columns3, Search, Star } from "lucide-react";
 import { Rows, ChartScatter } from "@phosphor-icons/react";
@@ -164,6 +166,9 @@ export function ScreenerModule() {
   };
   const setLayoutSaved = (l: Layout) => { setLayout(l); save("mako:screener:layout", l); };
   const showMap = view === "positioning" && layout === "map";
+  // Positioning map is Pro (its trails API refuses free accounts too).
+  const { pro } = usePlan();
+  const mapLocked = showMap && !pro;
   const setFundSaved = (f: FundUnit) => { setFund(f); save("mako:screener:fund", f); };
   const toggleFav = (coin: string) => {
     setFavs((cur) => {
@@ -293,6 +298,7 @@ export function ScreenerModule() {
                 >
                   <Icon size={15} />
                   {label}
+                  {l === "map" && !pro && <ProBadge className="ml-0.5" />}
                 </button>
               ))}
             </div>
@@ -328,7 +334,21 @@ export function ScreenerModule() {
       )}
       </div>
 
-      {showMap ? (
+      {mapLocked ? (
+        <ProLock className="flex-1 flex flex-col rounded-xl" title="Positioning map" line="See every coin's price move against crowd positioning, with trails and Notable setups.">
+          <PositioningMap
+            locked
+            rows={rows}
+            favs={favs}
+            fund={fund}
+            loading={isLoading}
+            error={isError}
+            sharpsShortShare={data?.market?.sharpsShortShare ?? null}
+            emptyText=""
+            onOpen={() => {}}
+          />
+        </ProLock>
+      ) : showMap ? (
         <PositioningMap
           rows={rows}
           favs={favs}

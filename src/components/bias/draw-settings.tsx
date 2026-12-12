@@ -1,4 +1,5 @@
 "use client";
+import { createContext, useContext } from "react";
 // Selected-drawing bar + settings panel, laid out like OpenMarket's:
 // a floating bar at the top of the chart, and under it a two-column panel
 // (style on the left; stats / position / "show on" on the right) with
@@ -158,11 +159,15 @@ function MenuItem({ icon, on, onClick, children, sub }: { icon?: React.ReactNode
 }
 
 // ═══════════════════════════════ form controls ═══════════════════════════════
+// The Settings window renders these a size up; indicator/drawing panels keep the compact size.
+export const LargeSettings = createContext(false);
+
 export function Section({ title, children, right }: { title: string; children: React.ReactNode; right?: React.ReactNode }) {
+  const big = useContext(LargeSettings);
   return (
     <div className="pt-3 first:pt-0">
       <div className="flex items-center justify-between mb-1.5">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8E8E96]">{title}</span>
+        <span className={cn("font-semibold uppercase tracking-[0.06em] text-[#8E8E96]", big ? "text-[12px]" : "text-[11px]")}>{title}</span>
         {right}
       </div>
       <div className="flex flex-col gap-0.5">{children}</div>
@@ -170,9 +175,10 @@ export function Section({ title, children, right }: { title: string; children: R
   );
 }
 export function Row({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+  const big = useContext(LargeSettings);
   return (
-    <div className="min-h-[34px] flex items-center justify-between gap-3" title={hint}>
-      <span className="text-[13px] text-[#E4E4E7] whitespace-nowrap">{label}</span>
+    <div className={cn("flex items-center justify-between gap-3", big ? "min-h-[42px]" : "min-h-[34px]")} title={hint}>
+      <span className={cn("text-[#E4E4E7] whitespace-nowrap", big ? "text-[14.5px]" : "text-[13px]")}>{label}</span>
       <div className="flex items-center gap-1.5 min-w-0">{children}</div>
     </div>
   );
@@ -186,10 +192,11 @@ export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) =
   );
 }
 export function Seg<T extends string | number | boolean>({ value, options, onChange }: { value: T; options: { v: T; label: React.ReactNode; title?: string }[]; onChange: (v: T) => void }) {
+  const big = useContext(LargeSettings);
   return (
     <div className="h-8 flex items-center rounded-lg bg-elevated border border-white/[0.08] p-[2px]">
       {options.map((o) => (
-        <button key={String(o.v)} title={o.title} onClick={() => onChange(o.v)} className={cn("h-full min-w-[30px] px-2.5 rounded-md text-[12.5px] font-semibold flex items-center justify-center transition-colors", value === o.v ? "bg-white/[0.14] text-white" : "text-[#9B9BA0] hover:text-white")}>
+        <button key={String(o.v)} title={o.title} onClick={() => onChange(o.v)} className={cn("h-full min-w-[30px] px-2.5 rounded-md font-semibold flex items-center justify-center transition-colors", big ? "text-[13.5px]" : "text-[12.5px]", value === o.v ? "bg-white/[0.14] text-white" : "text-[#9B9BA0] hover:text-white")}>
           {o.label}
         </button>
       ))}
@@ -199,6 +206,7 @@ export function Seg<T extends string | number | boolean>({ value, options, onCha
 export function Select<T extends string | number>({ value, options, onChange, width = 132 }: { value: T; options: { v: T; label: string; sub?: string }[]; onChange: (v: T) => void; width?: number }) {
   // The list is position: fixed, placed from the button, so a scrolling settings panel
   // can't clip it; it opens upward when there isn't room below.
+  const big = useContext(LargeSettings);
   const [pos, setPos] = useState<React.CSSProperties | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const cur = options.find((o) => o.v === value);
@@ -226,7 +234,7 @@ export function Select<T extends string | number>({ value, options, onChange, wi
   }, [pos]);
   return (
     <div className="relative">
-      <button ref={btn} onClick={toggle} style={{ width }} className="h-8 px-2.5 rounded-lg bg-elevated border border-white/[0.1] flex items-center justify-between gap-2 text-[12.5px] font-medium text-white hover:border-white/[0.2]">
+      <button ref={btn} onClick={toggle} style={{ width }} className={cn("px-2.5 rounded-lg bg-elevated border border-white/[0.1] flex items-center justify-between gap-2 font-medium text-white hover:border-white/[0.2]", big ? "h-9 text-[13.5px]" : "h-8 text-[12.5px]")}>
         <span className="truncate">{cur?.label ?? String(value)}</span>
         <span className="text-[#8E8E96] text-[9px]">▼</span>
       </button>

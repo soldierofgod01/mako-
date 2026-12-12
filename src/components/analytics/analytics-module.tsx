@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { usePlan } from "@/lib/billing/use-plan";
+import { ProBadge, ProLock } from "@/components/billing/pro-lock";
 import { useAppStore } from "@/stores/app-store";
 import { CoinPicker, fmtPrice } from "@/components/bias/bias-module";
 import { BarChart, Panel, Stat, TimeChart, type SeriesSpec } from "./charts";
@@ -65,6 +67,9 @@ export function AnalyticsModule() {
   const { biasCoin, setBiasCoin } = useAppStore();
   const [range, setRange] = useState<Range>("1W");
   const [view, setView] = useState<ViewId>("overview");
+  // Only Overview is free; the other views are Pro.
+  const { pro } = usePlan();
+  const viewLocked = !pro && view !== "overview";
   useEffect(() => {
     try {
       const v = localStorage.getItem("mako:analytics:view") as ViewId | null;
@@ -157,6 +162,7 @@ export function AnalyticsModule() {
                 className={cn("h-7 px-3 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors", view === v.id ? "bg-elevated-2 text-sel" : "text-txt-secondary hover:text-txt-primary")}
               >
                 {v.label}
+                {!pro && v.id !== "overview" && <ProBadge className="ml-1.5 align-[1px]" />}
               </button>
             ))}
           </div>
@@ -233,17 +239,36 @@ export function AnalyticsModule() {
           </div>
         </>
       )}
-      {view === "pulse" && <PulsePanel vol={vol} coin={biasCoin} oiUsd={ctxData?.ctx.oiUsd ?? null} />}
-      {view === "vol" && <VolPanel vol={vol} px={px} />}
+      {view === "pulse" && <MaybeLocked locked={viewLocked} view={view}><PulsePanel vol={vol} coin={biasCoin} oiUsd={ctxData?.ctx.oiUsd ?? null} /></MaybeLocked>}
+      {view === "vol" && <MaybeLocked locked={viewLocked} view={view}><VolPanel vol={vol} px={px} /></MaybeLocked>}
       {view !== "overview" && view !== "pulse" && view !== "vol" && (
         // Fill the space under the header so the views have no dead area at the bottom.
-        <div className="h-[calc(100%-57px)] min-h-[640px]">
-          {view === "levels" && <KeyLevelsPanel coin={biasCoin} px={px} vol={vol} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
-          {view === "basis" && <CostBasisPanel coin={biasCoin} px={px} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
-        </div>
+        <MaybeLocked locked={viewLocked} view={view} className="h-[calc(100%-57px)] min-h-[640px]">
+          <div className="h-[calc(100%-57px)] min-h-[640px]">
+            {view === "levels" && <KeyLevelsPanel coin={biasCoin} px={px} vol={vol} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
+            {view === "basis" && <CostBasisPanel coin={biasCoin} px={px} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
+          </div>
+        </MaybeLocked>
       )}
     </div>
   );
 }
 
 
+
+// Pro views on a free account: the real view behind frosted glass.
+const LOCK_LINES: Record<string, string> = {
+  levels: "Gamma strikes, cost-basis and liquidation clusters and swings merged into one ranked list.",
+  pulse: "Leverage, funding and positioning pressure for the market, with history.",
+  vol: "DVOL, implied vs realised vol and options gamma by strike.",
+  basis: "Where tracked traders entered, who's underwater and where clusters sit.",
+};
+
+function MaybeLocked({ locked, view, className, children }: { locked: boolean; view: ViewId; className?: string; children: React.ReactNode }) {
+  if (!locked) return <>{children}</>;
+  return (
+    <ProLock className={className} title={VIEWS.find((x) => x.id === view)?.label ?? "Analytics"} line={LOCK_LINES[view]}>
+      {children}
+    </ProLock>
+  );
+}

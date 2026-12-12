@@ -83,8 +83,9 @@ function detailFor(r: ScreenerRow) {
 }
 
 export function PositioningMap({
-  rows, favs, fund, loading, error, emptyText, onOpen, sharpsShortShare,
+  rows, favs, fund, loading, error, emptyText, onOpen, sharpsShortShare, locked = false,
 }: {
+  locked?: boolean;
   rows: ScreenerRow[]; favs: string[]; fund: FundUnit; loading: boolean; error: boolean; emptyText: string; onOpen: (coin: string) => void;
   sharpsShortShare: number | null;
 }) {
@@ -112,6 +113,8 @@ export function PositioningMap({
 
   const { data: trailData } = useQuery({
     queryKey: ["screener-trails", win],
+    // Trails are Pro; the locked preview draws the map without them.
+    enabled: !locked,
     queryFn: async (): Promise<{ trails: Record<string, TrailPoint[]> }> => {
       const r = await fetch(`/api/screener/trails?w=${win}`);
       if (!r.ok) throw new Error("trails");
