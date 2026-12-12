@@ -13,28 +13,27 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useUser } from "@clerk/nextjs";
-import { ChartLineUp, Check, ShieldCheck, Sliders, Star, UserCircle, X, type Icon as PhIcon } from "@phosphor-icons/react";
+import { Check, X } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import {
   CHART_THEMES, DEFAULT_LOOK, DEFAULT_PINNED, MAX_SAVED_THEMES, TIMEZONES, cleanHandle, displayName, themeLookOf, usePrefs,
   type ChartLook, type SettingsTab, type StartPage,
 } from "@/lib/prefs/prefs";
 import { CHART_INTERVALS, INTERVAL_LABEL, type ChartInterval } from "@/lib/hooks/use-orderflow";
-import { onSyncStatus, syncStatus } from "@/lib/prefs/sync";
 import { Avatar, preparePfp } from "./avatar";
 import { LargeSettings, Num, Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
 import { ColorSwatch } from "@/components/bias/draw-color";
 import { AdminTab, PlanTab } from "./plan-tab";
 import { usePlan } from "@/lib/billing/use-plan";
 
-const TABS: { id: SettingsTab; label: string; icon: PhIcon }[] = [
-  { id: "profile", label: "Profile", icon: UserCircle },
-  { id: "plan", label: "Plan", icon: Star },
-  { id: "trading", label: "Trading", icon: Sliders },
-  { id: "chart", label: "Chart", icon: ChartLineUp },
+const TABS: { id: SettingsTab; label: string }[] = [
+  { id: "profile", label: "Profile" },
+  { id: "plan", label: "Plan" },
+  { id: "trading", label: "Trading" },
+  { id: "chart", label: "Chart" },
 ];
 // Only admins (MAKO_ADMIN_EMAILS) see this one.
-const ADMIN_TAB = { id: "admin" as SettingsTab, label: "Admin", icon: ShieldCheck };
+const ADMIN_TAB = { id: "admin" as SettingsTab, label: "Admin" };
 
 export function SettingsDialog() {
   const open = usePrefs((s) => s.settingsOpen);
@@ -57,7 +56,6 @@ export function SettingsDialog() {
           <div className="flex items-center justify-between">
             <span className="text-[20px] font-semibold tracking-[-0.01em] text-white">Settings</span>
             <div className="flex items-center gap-3">
-              <SyncNote />
               <button onClick={close} title="Close" className="h-9 w-9 rounded-lg flex items-center justify-center text-[#B4B4BA] hover:text-white hover:bg-elevated"><X size={18} /></button>
             </div>
           </div>
@@ -67,11 +65,10 @@ export function SettingsDialog() {
                 key={t.id}
                 onClick={() => openTab(t.id)}
                 className={cn(
-                  "h-9 px-3.5 rounded-full flex items-center gap-2 text-[14.5px] font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-white/30",
+                  "h-9 px-4 rounded-full flex items-center text-[14.5px] font-medium transition-colors outline-none focus-visible:ring-1 focus-visible:ring-white/30",
                   open === t.id ? "bg-white/[0.1] text-white" : "text-[#9B9BA0] hover:text-white hover:bg-white/[0.04]",
                 )}
               >
-                <t.icon size={17} />
                 {t.label}
               </button>
             ))}
@@ -93,17 +90,6 @@ export function SettingsDialog() {
   );
 }
 
-function SyncNote() {
-  const [s, setS] = useState(syncStatus());
-  useEffect(() => onSyncStatus(setS), []);
-  const text = s === "synced" ? "Saved to your account" : s === "syncing" ? "Saving…" : s === "error" ? "Couldn't reach your account. Saved in this browser" : "Saved in this browser";
-  return (
-    <div className="flex items-center gap-1.5 text-[13px] text-[#8E8E96]">
-      <span className={cn("w-1.5 h-1.5 rounded-full", s === "synced" ? "bg-[#9B9BA0]" : s === "error" ? "bg-[#EF4444]/70" : "bg-[#5A5A62]")} />
-      {text}
-    </div>
-  );
-}
 
 // ─── Profile ─────────────────────────────────────────────────────
 function ProfileTab() {
