@@ -5,8 +5,8 @@ import { usePlan } from "@/lib/billing/use-plan";
 import { ProBadge, ProLock } from "@/components/billing/pro-lock";
 import { useQuery } from "@tanstack/react-query";
 import { usePageReady } from "@/lib/boot";
-import { ArrowDown, ArrowUp, Check, Columns3, Search, Star } from "lucide-react";
-import { Rows, ChartScatter } from "@phosphor-icons/react";
+import { ArrowDown, ArrowUp, Search, Star } from "lucide-react";
+import { Rows, ChartScatter, Columns, Check, ArrowCounterClockwise } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { TokenIcon } from "@/components/scanner/token-icon";
 import { PRESETS, sortRows, type PresetId, type ScreenerRow } from "@/lib/screener/build";
@@ -498,24 +498,33 @@ function ColumnPicker({ view, hidden, setHidden, reset }: { view: View; hidden: 
   return (
     <div className="relative">
       <button ref={btnRef} onClick={toggle} title="Columns" className={cn("h-10 w-10 rounded-lg border border-border-strong flex items-center justify-center", open ? "bg-elevated text-txt-primary" : "text-txt-muted hover:text-txt-primary")}>
-        <Columns3 className="w-4 h-4" />
+        <Columns size={18} />
       </button>
       {at && createPortal(
-        <div ref={menuRef} style={{ top: at.top, right: at.right }} className="fixed z-[100] w-[230px] max-h-[calc(100vh-24px)] overflow-y-auto rounded-xl border border-white/[0.12] bg-popover shadow-2xl py-2">
-          {optional.length === 0 && <p className="px-4 py-2 text-[13px] text-txt-muted">No optional columns in this view.</p>}
+        <div ref={menuRef} style={{ top: at.top, right: at.right }} className="fixed z-[100] w-[248px] max-h-[calc(100vh-24px)] overflow-y-auto rounded-[14px] border border-white/[0.12] bg-popover shadow-2xl p-2">
+          <div className="px-2.5 pt-1.5 pb-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#8E8E96]">Columns</div>
+          {optional.length === 0 && <p className="px-2.5 py-2 text-[13.5px] text-[#8E8E96]">No optional columns in this view.</p>}
           {optional.map((c) => {
             const isOn = !hidden.includes(c.id);
             return (
-              <button key={c.id} onClick={() => setHidden(isOn ? [...hidden, c.id] : hidden.filter((h) => h !== c.id))} className="w-full flex items-center gap-3 px-4 py-2 text-left text-[14px] hover:bg-white/[0.04]">
-                <span className={cn("w-4 h-4 rounded-[4px] border flex items-center justify-center", isOn ? "bg-white border-white" : "border-border-strong")}>
-                  {isOn && <Check className="w-3 h-3 text-[#0B0B0E]" strokeWidth={3} />}
+              <button
+                key={c.id}
+                onClick={() => setHidden(isOn ? [...hidden, c.id] : hidden.filter((h) => h !== c.id))}
+                className="group w-full h-9 px-2.5 rounded-lg flex items-center gap-3 text-left text-[14px] text-[#D4D4D8] hover:text-white hover:bg-[#131318] transition-colors"
+              >
+                <span className={cn("w-[18px] h-[18px] rounded-[5px] border flex items-center justify-center transition-colors", isOn ? "bg-white border-white" : "border-white/[0.18] group-hover:border-white/[0.3]")}>
+                  {isOn && <Check size={12} weight="bold" className="text-[#0B0B0E]" />}
                 </span>
-                <span className="text-txt-primary">{c.label}</span>
+                {c.label}
               </button>
             );
           })}
-          <div className="mx-4 my-1.5 h-px bg-border" />
-          <button onClick={reset} className="w-full px-4 py-2 text-left text-[13px] text-txt-muted hover:text-txt-primary">Reset order &amp; columns</button>
+          <div className="border-t border-white/[0.06] mt-1.5 pt-1.5">
+            <button onClick={reset} className="group w-full h-9 px-2.5 rounded-lg flex items-center gap-3 text-left text-[14px] text-[#D4D4D8] hover:text-white hover:bg-[#131318] transition-colors">
+              <span className="w-[18px] flex justify-center text-[#8E8E96] group-hover:text-[#D4D4D8]"><ArrowCounterClockwise size={16} /></span>
+              Reset order and columns
+            </button>
+          </div>
         </div>,
         document.body,
       )}
