@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { usePlan } from "@/lib/billing/use-plan";
 import { ProBadge, ProLock } from "@/components/billing/pro-lock";
 import { useQuery } from "@tanstack/react-query";
 import { usePageReady } from "@/lib/boot";
-import { ArrowDown, ArrowUp, Columns3, Search, Star } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Columns3, Search, Star } from "lucide-react";
 import { Rows, ChartScatter } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { TokenIcon } from "@/components/scanner/token-icon";
@@ -468,35 +469,55 @@ function PresetPill({ active, onClick, hint, children }: { active: boolean; onCl
 }
 
 function ColumnPicker({ view, hidden, setHidden, reset }: { view: View; hidden: string[]; setHidden: (h: string[]) => void; reset: () => void }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  // Rendered in a portal, pinned under the button: the header card clips its
+  // overflow, which cut the menu off and let the table header show over it.
+  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const open = at !== null;
+  const toggle = () => {
+    if (open) { setAt(null); return; }
+    const r = btnRef.current?.getBoundingClientRect();
+    if (r) setAt({ top: r.bottom + 8, right: window.innerWidth - r.right });
+  };
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const close = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (btnRef.current?.contains(t) || menuRef.current?.contains(t)) return;
+      setAt(null);
+    };
+    const shut = () => setAt(null);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAt(null); };
     document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    window.addEventListener("resize", shut);
+    window.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); window.removeEventListener("resize", shut); window.removeEventListener("keydown", esc); };
   }, [open]);
   const optional = COLS.filter((c) => c.optional && (c.view === view || c.view === "both"));
   return (
-    <div ref={ref} className="relative">
-      <button onClick={() => setOpen((v) => !v)} title="Columns" className={cn("h-10 w-10 rounded-lg border border-border-strong flex items-center justify-center", open ? "bg-elevated text-txt-primary" : "text-txt-muted hover:text-txt-primary")}>
+    <div className="relative">
+      <button ref={btnRef} onClick={toggle} title="Columns" className={cn("h-10 w-10 rounded-lg border border-border-strong flex items-center justify-center", open ? "bg-elevated text-txt-primary" : "text-txt-muted hover:text-txt-primary")}>
         <Columns3 className="w-4 h-4" />
       </button>
-      {open && (
-        <div className="absolute right-0 top-12 z-50 w-[230px] rounded-xl border border-white/[0.12] bg-popover shadow-2xl py-2">
+      {at && createPortal(
+        <div ref={menuRef} style={{ top: at.top, right: at.right }} className="fixed z-[100] w-[230px] max-h-[calc(100vh-24px)] overflow-y-auto rounded-xl border border-white/[0.12] bg-popover shadow-2xl py-2">
           {optional.length === 0 && <p className="px-4 py-2 text-[13px] text-txt-muted">No optional columns in this view.</p>}
           {optional.map((c) => {
             const isOn = !hidden.includes(c.id);
             return (
               <button key={c.id} onClick={() => setHidden(isOn ? [...hidden, c.id] : hidden.filter((h) => h !== c.id))} className="w-full flex items-center gap-3 px-4 py-2 text-left text-[14px] hover:bg-white/[0.04]">
-                <span className={cn("w-4 h-4 rounded-[4px] border", isOn ? "bg-accent border-accent" : "border-border-strong")} />
+                <span className={cn("w-4 h-4 rounded-[4px] border flex items-center justify-center", isOn ? "bg-white border-white" : "border-border-strong")}>
+                  {isOn && <Check className="w-3 h-3 text-[#0B0B0E]" strokeWidth={3} />}
+                </span>
                 <span className="text-txt-primary">{c.label}</span>
               </button>
             );
           })}
           <div className="mx-4 my-1.5 h-px bg-border" />
           <button onClick={reset} className="w-full px-4 py-2 text-left text-[13px] text-txt-muted hover:text-txt-primary">Reset order &amp; columns</button>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
