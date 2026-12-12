@@ -12,7 +12,8 @@
  * Mako changes: imports framer-motion (already in the app; `motion` is the same
  * library under its new name), silver shimmer on dark by default instead of the
  * bold 3xl light/dark gradient (Mako's cn() doesn't merge conflicting classes,
- * so colours are set here, not via className), no outer padding.
+ * so colours are set here, not via className), no outer padding, hanging
+ * ellipsis so lines ending in "…" look centred.
  */
 
 import { AnimatePresence, motion } from "framer-motion";
@@ -78,7 +79,19 @@ export default function AITextLoading({
               },
             }}
           >
-            {texts[currentTextIndex]}
+            {(() => {
+              // Hanging ellipsis: centre the words, let the dots sit just outside
+              // so the line looks centred (the light "…" otherwise pulls it left).
+              const t = texts[currentTextIndex];
+              const m = t.match(/^(.*?)(…|\.\.\.)$/);
+              if (!m) return t;
+              return (
+                <span className="relative">
+                  {m[1]}
+                  <span className="absolute left-full top-0 text-[#8E8E96]" style={{ WebkitTextFillColor: "#8E8E96" }}>…</span>
+                </span>
+              );
+            })()}
           </motion.div>
         </AnimatePresence>
       </motion.div>
