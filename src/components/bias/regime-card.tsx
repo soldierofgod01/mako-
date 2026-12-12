@@ -3,7 +3,7 @@ import { RUN_HALF_4H, RUN_HALF_4H_BASE, STATE_COPY, type RegimeRead, type Regime
 import type { RegimeState } from "@/lib/bias/use-regime";
 import { fmtPrice } from "@/lib/bias/format";
 import { cn } from "@/lib/utils";
-import { UpgradeCard } from "@/components/billing/pro-lock";
+import { ProLock } from "@/components/billing/pro-lock";
 
 // ════════════════════════════════════════════════════════════════
 // Range regime card — the Terminal's headline (bias v3).
@@ -43,28 +43,25 @@ function volWord(pct: number) {
   return "very hot";
 }
 
-/** Free account on a Pro coin: the state name shows, the numbers don't. */
-function LockedRegime({ state }: { state: RState | null }) {
-  const t = state ? TONE[state] : TONE.normal;
-  return (
-    <div className="ds-panel ds-panel-signature p-4 relative overflow-hidden">
-      <div className="ds-label mb-1">Next 4h · range</div>
-      <div className={cn("text-[24px] font-semibold tracking-[-0.02em] leading-[1.05]", t.text)}>{state ? STATE_COPY[state].title : "Range read"}</div>
-      <div aria-hidden className="mt-3 flex flex-col gap-2 blur-[5px] opacity-50 select-none">
-        <div className="h-3 w-4/5 rounded bg-white/20" />
-        <div className="h-3 w-3/5 rounded bg-white/15" />
-        <div className="h-9 w-full rounded-lg bg-white/10" />
-        <div className="h-3 w-2/3 rounded bg-white/15" />
-      </div>
-      <div className="mt-3 flex justify-center">
-        <UpgradeCard compact title="Range reads on every coin" line="Expected range, edge odds and the 1h read. Free on BTC." />
-      </div>
-    </div>
-  );
+/** Sample read shown behind the glass on locked coins (never the live read, which the server withholds). */
+function sampleRead(state: RState | null): RegimeRead {
+  const st = state ?? "compressed";
+  return {
+    id: "4h", state: st, pBreak: 0.62, base: 0.55, pct: st === "compressed" ? 0.12 : st === "expanded" ? 0.88 : 0.5, comp: 1,
+    rangeHi: 102, rangeLo: 98, pos: 0.58, expRangePct: 2.4, bandLo: 1.8, bandHi: 3.2, usualPct: 2.9,
+    pUp: 0.41, pDown: 0.33, pAny: 0.64, lastClose: 100.3, asOf: 0, nextAt: 0, historyBars: 999, thin: false,
+  };
 }
 
 export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: number | null }) {
-  if (regime.locked) return <LockedRegime state={regime.lockedState} />;
+  if (regime.locked) {
+    const r = sampleRead(regime.lockedState);
+    return (
+      <ProLock compact className="rounded-xl" title="Range reads on every coin" line="Expected range, edge odds and the 1h read. Free on BTC.">
+        <RegimeCard regime={{ h1: { ...r, id: "1h" }, h4: r, loading: false, error: false, locked: false, lockedState: null }} livePx={null} />
+      </ProLock>
+    );
+  }
   const r = regime.h4;
   if (!r) {
     if (regime.error) {

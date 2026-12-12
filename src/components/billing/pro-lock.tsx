@@ -23,12 +23,18 @@ export function UpgradeCard({ title, line, compact }: { title: string; line?: st
   );
 }
 
-/** Blurs children and puts the upgrade card on top. */
+/**
+ * Frosted glass over a Pro feature: the real content renders underneath
+ * (non-interactive), a blurred dark glass sits on top, and the upgrade card
+ * sits in the middle. Only put content behind it that's fine to reveal:
+ * server-gated numbers should be sample data.
+ */
 export function ProLock({ children, title, line, compact, className }: { children: ReactNode; title: string; line?: string; compact?: boolean; className?: string }) {
   return (
-    <div className={cn("relative overflow-hidden rounded-xl", className)}>
-      <div aria-hidden className="pointer-events-none select-none blur-[6px] opacity-60">{children}</div>
-      <div className="absolute inset-0 flex items-center justify-center p-3">
+    <div className={cn("relative overflow-hidden", className)}>
+      <div aria-hidden inert className="pointer-events-none select-none h-full">{children}</div>
+      <div className="absolute inset-0 backdrop-blur-[8px] bg-[#020202]/35" />
+      <div className="absolute inset-0 flex items-center justify-center p-4">
         <UpgradeCard title={title} line={line} compact={compact} />
       </div>
     </div>

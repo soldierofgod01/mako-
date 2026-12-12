@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { usePlan } from "@/lib/billing/use-plan";
-import { ProBadge, UpgradeCard } from "@/components/billing/pro-lock";
+import { ProBadge, ProLock } from "@/components/billing/pro-lock";
 import { useAppStore } from "@/stores/app-store";
 import { CoinPicker, fmtPrice } from "@/components/bias/bias-module";
 import { BarChart, Panel, Stat, TimeChart, type SeriesSpec } from "./charts";
@@ -239,28 +239,36 @@ export function AnalyticsModule() {
           </div>
         </>
       )}
-      {viewLocked && (
-        <div className="h-[calc(100%-57px)] min-h-[520px] relative flex items-center justify-center">
-          <div aria-hidden className="absolute inset-6 grid grid-cols-3 gap-3 opacity-40 blur-[6px] pointer-events-none">
-            {Array.from({ length: 6 }).map((_, i) => <div key={i} className="rounded-xl bg-white/[0.06]" />)}
-          </div>
-          <UpgradeCard
-            title={VIEWS.find((x) => x.id === view)?.label ?? "Analytics"}
-            line={({ levels: "Gamma strikes, cost-basis and liquidation clusters and swings merged into one ranked list.", pulse: "Leverage, funding and positioning pressure for the market, with history.", vol: "DVOL, implied vs realised vol and options gamma by strike.", basis: "Where tracked traders entered, who's underwater and where clusters sit." } as Record<string, string>)[view]}
-          />
-        </div>
-      )}
-      {!viewLocked && view === "pulse" && <PulsePanel vol={vol} coin={biasCoin} oiUsd={ctxData?.ctx.oiUsd ?? null} />}
-      {!viewLocked && view === "vol" && <VolPanel vol={vol} px={px} />}
-      {!viewLocked && view !== "overview" && view !== "pulse" && view !== "vol" && (
+      {view === "pulse" && <MaybeLocked locked={viewLocked} view={view}><PulsePanel vol={vol} coin={biasCoin} oiUsd={ctxData?.ctx.oiUsd ?? null} /></MaybeLocked>}
+      {view === "vol" && <MaybeLocked locked={viewLocked} view={view}><VolPanel vol={vol} px={px} /></MaybeLocked>}
+      {view !== "overview" && view !== "pulse" && view !== "vol" && (
         // Fill the space under the header so the views have no dead area at the bottom.
-        <div className="h-[calc(100%-57px)] min-h-[640px]">
-          {view === "levels" && <KeyLevelsPanel coin={biasCoin} px={px} vol={vol} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
-          {view === "basis" && <CostBasisPanel coin={biasCoin} px={px} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
-        </div>
+        <MaybeLocked locked={viewLocked} view={view} className="h-[calc(100%-57px)] min-h-[640px]">
+          <div className="h-[calc(100%-57px)] min-h-[640px]">
+            {view === "levels" && <KeyLevelsPanel coin={biasCoin} px={px} vol={vol} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
+            {view === "basis" && <CostBasisPanel coin={biasCoin} px={px} cohorts={cohorts && cohorts.coin === biasCoin ? cohorts : null} />}
+          </div>
+        </MaybeLocked>
       )}
     </div>
   );
 }
 
 
+
+// Pro views on a free account: the real view behind frosted glass.
+const LOCK_LINES: Record<string, string> = {
+  levels: "Gamma strikes, cost-basis and liquidation clusters and swings merged into one ranked list.",
+  pulse: "Leverage, funding and positioning pressure for the market, with history.",
+  vol: "DVOL, implied vs realised vol and options gamma by strike.",
+  basis: "Where tracked traders entered, who's underwater and where clusters sit.",
+};
+
+function MaybeLocked({ locked, view, className, children }: { locked: boolean; view: ViewId; className?: string; children: React.ReactNode }) {
+  if (!locked) return <>{children}</>;
+  return (
+    <ProLock className={className} title={VIEWS.find((x) => x.id === view)?.label ?? "Analytics"} line={LOCK_LINES[view]}>
+      {children}
+    </ProLock>
+  );
+}
