@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { usePageReady } from "@/lib/boot";
 import { usePlan } from "@/lib/billing/use-plan";
 import { ProBadge, ProLock } from "@/components/billing/pro-lock";
 import { useAppStore } from "@/stores/app-store";
@@ -95,6 +96,7 @@ export function AnalyticsModule() {
     refetchInterval: 5 * 60_000,
     refetchOnWindowFocus: false,
   });
+  usePageReady(!isLoading);
   const { data: ctxData } = useQuery({
     queryKey: ["analytics-ctx", biasCoin],
     queryFn: async (): Promise<Ctx> => {

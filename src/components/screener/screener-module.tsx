@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePlan } from "@/lib/billing/use-plan";
 import { ProBadge, ProLock } from "@/components/billing/pro-lock";
 import { useQuery } from "@tanstack/react-query";
+import { usePageReady } from "@/lib/boot";
 import { ArrowDown, ArrowUp, Columns3, Search, Star } from "lucide-react";
 import { Rows, ChartScatter } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
@@ -214,6 +215,7 @@ export function ScreenerModule() {
     refetchInterval: (q) => ((q.state.data as Resp | undefined)?.historyMinutes === 0 ? 5_000 : 30_000),
     refetchOnWindowFocus: false,
   });
+  usePageReady(!isLoading);
 
   const byId = useMemo(() => new Map(COLS.map((c) => [c.id, c])), []);
   const cols = order.map((id) => byId.get(id)!).filter((c) => c && (c.view === "both" || c.view === view) && !hidden.includes(c.id));

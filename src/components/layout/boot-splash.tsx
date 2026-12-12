@@ -4,6 +4,10 @@
 // sees; fades out once the app is ready instead of popping.
 import { useEffect, useState } from "react";
 import AITextLoading from "@/components/ui/ai-text-loading";
+import { useBoot } from "@/lib/boot";
+
+// Never hold the screen more than this after boot, even if the page's data is slow or failing.
+const PAGE_WAIT_CAP_MS = 6000;
 
 // Boot is ≤3.5s, so lines change fast and the first ones carry the most.
 const LINES = [
@@ -14,8 +18,16 @@ const LINES = [
   "Almost ready…",
 ];
 
-export function BootSplash({ ready }: { ready: boolean }) {
+export function BootSplash({ ready: booted }: { ready: boolean }) {
+  const pageReady = useBoot((s) => s.pageReady);
+  const [capped, setCapped] = useState(false);
   const [gone, setGone] = useState(false);
+  useEffect(() => {
+    if (!booted) return;
+    const t = setTimeout(() => setCapped(true), PAGE_WAIT_CAP_MS);
+    return () => clearTimeout(t);
+  }, [booted]);
+  const ready = booted && (pageReady || capped);
   useEffect(() => {
     if (!ready) return;
     const t = setTimeout(() => setGone(true), 320);

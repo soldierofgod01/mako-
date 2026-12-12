@@ -1,4 +1,5 @@
 "use client";
+import { usePageReady } from "@/lib/boot";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createChart,
@@ -674,6 +675,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     shownCoinRef.current = chart.coin;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [chart?.coin, chart?.candles.length]);
+
+  usePageReady(!!chart?.candles.length);
 
   // Each coin has its own drawings.
   useEffect(() => { drawRef.current?.setCoin(coin); }, [coin]);

@@ -1,4 +1,5 @@
 "use client";
+import { usePageReady } from "@/lib/boot";
 import { useQuery } from "@tanstack/react-query";
 import { cn } from "@/lib/utils";
 import { SignalSection } from "./signal-section";
@@ -48,6 +49,7 @@ interface FlowStats {
 }
 
 export function TrackRecordModule() {
+  usePageReady(true);
   const { data: flow } = useQuery({
     queryKey: ["track-flow"],
     queryFn: async (): Promise<FlowStats> => {
