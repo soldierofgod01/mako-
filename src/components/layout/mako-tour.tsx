@@ -87,8 +87,8 @@ export const MAKO_TOUR_STEPS: MakoStep[] = [
     module: "terminal",
     target: "indicators",
     placement: "bottom",
-    title: "Add order-flow tools",
-    body: "Open Indicators to put heatmaps, the liquidation map, large-trade bubbles or volume profile on the chart.",
+    title: "Order flow on the chart",
+    body: "All of Mako's order-flow tools live under Indicators. Add any of them to the chart in one click.",
     hint: <>Double-click any indicator in the chart legend to edit it.</>,
   },
   {
