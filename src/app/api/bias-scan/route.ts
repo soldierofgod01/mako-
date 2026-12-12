@@ -7,11 +7,14 @@ import { NextResponse } from "next/server";
 import { fetchHLPerpMarkets } from "@/lib/api/hl-perps";
 import { getCohortSnapshot } from "@/lib/cohorts/server";
 import { buildScan } from "@/lib/bias/scan";
+import { requireApproved } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET() {
+  const denied = await requireApproved();
+  if (denied) return denied;
   try {
     const [markets, snap] = await Promise.all([fetchHLPerpMarkets(), getCohortSnapshot()]);
     const { rows, market } = buildScan(markets, snap.byCoin);

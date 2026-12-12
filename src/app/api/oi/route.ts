@@ -2,12 +2,15 @@
 // market_snapshots (public-read). Returns [t, oiUsd, px] rows, oldest first.
 import { NextResponse } from "next/server";
 import { supabaseSelect } from "@/lib/track/supabase";
+import { requireApproved } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
 
 interface Row { t: string; oi: number | null; px: number | null }
 
 export async function GET(req: Request) {
+  const denied = await requireApproved();
+  if (denied) return denied;
   const coin = new URL(req.url).searchParams.get("coin") ?? "";
   if (!/^[A-Za-z0-9:]{1,20}$/.test(coin)) return NextResponse.json({ error: "bad request" }, { status: 400 });
   try {

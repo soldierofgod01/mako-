@@ -7,6 +7,7 @@
 import { NextResponse } from "next/server";
 import { supabaseSelect } from "@/lib/track/supabase";
 import type { LiqMapCoin, LiqMapMeta } from "@/lib/liqmap/liqmap";
+import { requireApproved } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,8 @@ const g = globalThis as unknown as { __makoLiq?: Map<string, { at: number; body:
 const cache = (g.__makoLiq ??= new Map());
 
 export async function GET(req: Request) {
+  const denied = await requireApproved();
+  if (denied) return denied;
   const coin = new URL(req.url).searchParams.get("coin");
   if (!coin || !/^[A-Za-z0-9]{1,20}$/.test(coin)) {
     return NextResponse.json({ error: "Invalid coin" }, { status: 400 });

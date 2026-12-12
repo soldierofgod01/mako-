@@ -6,11 +6,12 @@ import { useEffect, useState } from "react";
 import AITextLoading from "@/components/ui/ai-text-loading";
 import { useBoot } from "@/lib/boot";
 import { ShaderBackground } from "@/components/ui/poba-shade";
-import { Barlow_Condensed } from "next/font/google";
+import localFont from "next/font/local";
 
 // Mako wordmark font (same as the makoapp.xyz lockup: Barlow Condensed 700, uppercase).
-// next/font self-hosts and preloads it, so the first screen never flashes a fallback.
-const wordmark = Barlow_Condensed({ weight: "700", subsets: ["latin"], display: "swap" });
+// Bundled with the app (src/app/fonts, OFL) and preloaded, so the first screen never
+// flashes a fallback and builds don't depend on Google Fonts.
+const wordmark = localFont({ src: "../../app/fonts/barlow-condensed-700.woff2", weight: "700", display: "swap" });
 
 // Never hold the screen more than this after boot, even if the page's data is slow or failing.
 const PAGE_WAIT_CAP_MS = 6000;

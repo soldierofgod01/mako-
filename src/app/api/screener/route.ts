@@ -11,6 +11,7 @@ import { getCohortSnapshot } from "@/lib/cohorts/server";
 import { buildScan } from "@/lib/bias/scan";
 import { supabaseRpc } from "@/lib/track/supabase";
 import { buildScreener, MIN_VOLUME, type MarketChange, type ScreenerHistory } from "@/lib/screener/build";
+import { requireApproved } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -75,6 +76,8 @@ async function build(marketsP: Promise<HLPerpMarket[]>) {
 }
 
 export async function GET() {
+  const denied = await requireApproved();
+  if (denied) return denied;
   try {
     return await build(serverMarkets());
   } catch (err) {
@@ -84,6 +87,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const denied = await requireApproved();
+  if (denied) return denied;
   try {
     const len = Number(req.headers.get("content-length") ?? 0);
     if (len > 2_000_000) return NextResponse.json({ error: "too large", rows: [] }, { status: 413 });

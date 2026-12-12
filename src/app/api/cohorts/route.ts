@@ -4,11 +4,14 @@
 
 import { NextResponse } from "next/server";
 import { getCohortSnapshot } from "@/lib/cohorts/server";
+import { requireApproved } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(req: Request) {
+  const denied = await requireApproved();
+  if (denied) return denied;
   const coin = new URL(req.url).searchParams.get("coin");
   if (!coin || !/^[A-Za-z0-9]{1,20}$/.test(coin)) {
     return NextResponse.json({ error: "Invalid coin" }, { status: 400 });

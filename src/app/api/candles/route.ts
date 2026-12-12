@@ -2,6 +2,7 @@
 // chart. Always reaches back to the UTC day start so daily VWAP and the
 // session volume profile are complete. Live candles then stream over WS.
 import { NextResponse } from "next/server";
+import { requireApproved } from "@/lib/api-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,8 @@ async function snapshot(coin: string, interval: string, startTime: number, endTi
 }
 
 export async function GET(req: Request) {
+  const denied = await requireApproved();
+  if (denied) return denied;
   const sp = new URL(req.url).searchParams;
   const coin = sp.get("coin");
   const interval = sp.get("interval") ?? "15m";
