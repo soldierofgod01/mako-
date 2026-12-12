@@ -7,6 +7,7 @@ import { GearSix, SignOut, Star } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { displayName, usePrefs } from "@/lib/prefs/prefs";
 import { Avatar } from "@/components/settings/avatar";
+import { usePlan } from "@/lib/billing/use-plan";
 
 export function AccountMenu() {
   const { user } = useUser();
@@ -83,20 +84,17 @@ export function AccountMenu() {
   );
 }
 
-// Plan state next to "Plan": Pro with its end date, or Free with an upgrade nudge.
+// Plan state next to "Plan": Pro with its end date, Admin, or Free with an upgrade nudge.
+// Uses usePlan so it agrees with the locks (admins count as Pro unless viewing as free).
 function PlanTag() {
-  const { data } = useQuery({
-    queryKey: ["billing"],
-    queryFn: async () => {
-      const r = await fetch("/api/billing");
-      if (!r.ok) throw new Error("billing");
-      return r.json() as Promise<{ plan: string; paid_until: string | null }>;
-    },
-    staleTime: 60_000,
-  });
-  if (!data) return null;
-  if (data.plan !== "free" && data.paid_until) {
+  const plan = usePlan();
+  const { data } = useQuery<{ paid_until: string | null }>({ queryKey: ["billing"], enabled: false });
+  if (!plan.loaded) return null;
+  if (plan.pro && data?.paid_until) {
     return <span className="text-[11.5px] text-[#A9C7EC]">Pro · {new Date(data.paid_until).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>;
   }
+  if (plan.pro && plan.admin) return <span className="text-[11.5px] text-[#A9C7EC]">Admin</span>;
+  if (plan.admin) return <span className="text-[11.5px] text-[#8E8E96]">Viewing as free</span>;
   return <span className="text-[11.5px] text-[#8E8E96]">Free · <span className="text-white">Upgrade</span></span>;
 }
+

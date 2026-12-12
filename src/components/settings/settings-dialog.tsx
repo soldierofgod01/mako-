@@ -151,6 +151,7 @@ function ProfileTab() {
           <TextInput value={profile.name} placeholder={email.split("@")[0]} max={32} onChange={(v) => setP({ name: v })} />
         </Row>
         <HandleField current={profile.handle} onSaved={(h) => setP({ handle: h })} />
+        <div className="h-4" aria-hidden />
       </Section>
     </div>
   );
@@ -225,41 +226,42 @@ function HandleField({ current, onSaved }: { current: string; onSaved: (h: strin
     } catch { setErr("Couldn't remove, try again"); } finally { setSaving(false); }
   };
 
-  const msg = status && status !== "checking" ? HANDLE_MSG[status] : null;
+  const msg = status && status !== "checking" && status !== "mine" ? HANDLE_MSG[status] : null;
   const canSave = mode === "on" && status === "ok" && !saving;
+  const line = err ?? (status === "checking" ? "Checking…" : msg?.text ?? null);
+  // Actions live inside the field so both rows keep the same 240px box.
+  const action = status === "ok" ? (
+    <button onClick={save} disabled={!canSave} className="h-6 px-2 -mr-1 rounded-md bg-white/[0.10] text-[12.5px] font-medium text-white hover:bg-white/[0.16] disabled:opacity-50">
+      {saving ? "Saving…" : "Save"}
+    </button>
+  ) : current && h === saved ? (
+    <button onClick={remove} disabled={saving} className="h-6 px-1 -mr-1 text-[12.5px] text-[#8E8E96] hover:text-white disabled:opacity-50">Remove</button>
+  ) : null;
   return (
     <Row
       label="Handle"
       hint={mode === "off" ? "Handles turn on once account sync is live" : "Unique on Mako. Letters, numbers and _"}
     >
-      <div className="flex flex-col items-end gap-1">
-        <div className="flex items-center gap-2">
-          <TextInput
-            value={draft}
-            prefix="@"
-            placeholder={mode === "loading" ? "…" : "yourhandle"}
-            max={20}
-            disabled={mode !== "on"}
-            onChange={(v) => setDraft(cleanHandle(v))}
-            onEnter={() => { if (canSave) void save(); }}
-          />
-          {status === "ok" ? (
-            <button onClick={save} disabled={!canSave} className="h-9 px-3 rounded-lg border border-white/[0.12] text-[13.5px] font-medium text-white hover:border-white/[0.25] disabled:opacity-50">
-              {saving ? "Saving…" : "Save"}
-            </button>
-          ) : current && h === saved ? (
-            <button onClick={remove} disabled={saving} className="h-9 px-2 text-[13.5px] text-[#8E8E96] hover:text-white disabled:opacity-50">Remove</button>
-          ) : null}
-        </div>
-        <div className={`h-4 text-[12.5px] ${err ? "text-[#F87171]" : msg?.tone ?? "text-[#6B6B72]"}`}>
-          {err ?? (status === "checking" ? "Checking…" : msg?.text ?? "")}
-        </div>
+      <div className="relative">
+        <TextInput
+          value={draft}
+          prefix="@"
+          placeholder={mode === "loading" ? "…" : "yourhandle"}
+          max={20}
+          disabled={mode !== "on"}
+          onChange={(v) => setDraft(cleanHandle(v))}
+          onEnter={() => { if (canSave) void save(); }}
+          trailing={action}
+        />
+        {line && (
+          <div className={`absolute left-0 top-full mt-1 pl-0.5 text-[12px] whitespace-nowrap ${err ? "text-[#F87171]" : msg?.tone ?? "text-[#6B6B72]"}`}>{line}</div>
+        )}
       </div>
     </Row>
   );
 }
 
-function TextInput({ value, onChange, placeholder, prefix, max, disabled, onEnter }: { value: string; onChange: (v: string) => void; placeholder?: string; prefix?: string; max: number; disabled?: boolean; onEnter?: () => void }) {
+function TextInput({ value, onChange, placeholder, prefix, max, disabled, onEnter, trailing }: { value: string; onChange: (v: string) => void; placeholder?: string; prefix?: string; max: number; disabled?: boolean; onEnter?: () => void; trailing?: React.ReactNode }) {
   return (
     <div className={`w-[240px] h-9 px-2.5 flex items-center gap-1 rounded-lg bg-elevated border border-white/[0.12] focus-within:border-white/[0.25] ${disabled ? "opacity-60" : ""}`}>
       {prefix && <span className="text-[14px] text-[#8E8E96]">{prefix}</span>}
@@ -272,6 +274,7 @@ function TextInput({ value, onChange, placeholder, prefix, max, disabled, onEnte
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") onEnter?.(); }}
         className="w-full min-w-0 bg-transparent outline-none text-[13.5px] text-white placeholder:text-[#5A5A62]"
       />
+      {trailing && <span className="shrink-0 flex items-center">{trailing}</span>}
     </div>
   );
 }
