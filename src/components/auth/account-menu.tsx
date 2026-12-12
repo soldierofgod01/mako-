@@ -1,21 +1,42 @@
 "use client";
-// Account button for the nav rail: the user's mark → small menu with their
-// name / handle, Settings and Sign out. Replaces Clerk's UserButton.
+// Account button for the nav rail: the user's mark → account menu with their
+// name / handle and plan, an upgrade card for free accounts, links into the
+// Settings tabs and Sign out. Replaces Clerk's UserButton.
 import { useEffect, useRef, useState } from "react";
 import { useClerk, useUser } from "@clerk/nextjs";
-import { GearSix, SignOut, Star } from "@phosphor-icons/react";
+import { CreditCard, GearSix, ShieldCheck, SignOut, User } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { displayName, usePrefs } from "@/lib/prefs/prefs";
+import { displayName, usePrefs, type SettingsTab } from "@/lib/prefs/prefs";
 import { Avatar } from "@/components/settings/avatar";
 import { usePlan } from "@/lib/billing/use-plan";
+import type { BillingState } from "@/lib/billing/plans";
+
+// "," opens Settings from anywhere (not while typing).
+function useSettingsShortcut(open: (tab?: SettingsTab) => void) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "," || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      e.preventDefault();
+      open();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+}
 
 export function AccountMenu() {
   const { user } = useUser();
   const { signOut } = useClerk();
   const profile = usePrefs((s) => s.profile);
   const openSettings = usePrefs((s) => s.openSettings);
+  const plan = usePlan();
+  // Same ["billing"] query usePlan runs; read-only here.
+  const { data: billing } = useQuery<BillingState>({ queryKey: ["billing"], enabled: false });
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  useSettingsShortcut(openSettings);
 
   useEffect(() => {
     if (!open) return;
@@ -35,6 +56,14 @@ export function AccountMenu() {
   const email = user.primaryEmailAddress?.emailAddress ?? "";
   const name = displayName(profile, email);
   const initial = name.charAt(0).toUpperCase() || "?";
+  const go = (tab: SettingsTab) => { setOpen(false); openSettings(tab); };
+
+  const paidUntil = billing?.paid_until && billing.plan !== "free" ? new Date(billing.paid_until) : null;
+  const until = paidUntil?.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const isFree = plan.loaded && !plan.pro;
+  const badge = !plan.loaded ? null : plan.pro ? (plan.admin && !paidUntil ? "Admin" : "Pro") : "Free";
+  const founderLeft = billing?.offer === "founder" ? billing.founder_left : 0;
+  const price = plan.monthPrice;
 
   return (
     <div ref={ref} className="relative">
@@ -48,53 +77,76 @@ export function AccountMenu() {
       </button>
 
       {open && (
-        <div className="absolute left-[calc(100%+10px)] bottom-0 z-50 w-[240px] rounded-xl border border-white/[0.12] bg-popover shadow-2xl p-1.5">
-          <div className="px-2.5 pt-2 pb-2.5 border-b border-white/[0.06] mb-1 flex items-center gap-2.5">
-            <Avatar seed={user.id} initial={initial} size={36} imageUrl={user.hasImage ? user.imageUrl : null} />
-            <div className="min-w-0">
-              <div className="text-[13px] font-semibold text-txt-primary truncate">{name}</div>
-              <div className="text-[11.5px] text-txt-muted truncate">{profile.handle ? `@${profile.handle}` : email}</div>
+        <div className="absolute left-[calc(100%+10px)] bottom-0 z-50 w-[296px] rounded-[14px] border border-white/[0.12] bg-popover shadow-2xl p-2">
+          {/* Who + plan */}
+          <div className="px-2.5 pt-2.5 pb-3 flex items-center gap-3">
+            <Avatar seed={user.id} initial={initial} size={44} imageUrl={user.hasImage ? user.imageUrl : null} />
+            <div className="min-w-0 flex-1">
+              <div className="text-[15px] font-semibold text-txt-primary truncate">{name}</div>
+              <div className="text-[13px] text-[#8E8E96] truncate">{profile.handle ? `@${profile.handle}` : email}</div>
             </div>
+            {badge && (
+              <span className={`shrink-0 h-[22px] px-2.5 rounded-full border text-[11.5px] font-medium flex items-center ${badge === "Free" ? "border-white/[0.14] text-[#B4B4BA]" : "border-[#A9C7EC]/40 bg-[#A9C7EC]/[0.08] text-[#DCE8F7]"}`}>
+                {badge}
+              </span>
+            )}
           </div>
-          <button
-            onClick={() => { setOpen(false); openSettings("profile"); }}
-            className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-elevated transition-colors"
-          >
-            <GearSix size={15} />
-            Settings
-          </button>
-          <button
-            onClick={() => { setOpen(false); openSettings("plan"); }}
-            className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-elevated transition-colors"
-          >
-            <Star size={15} />
-            <span className="flex-1 text-left">Plan</span>
-            <PlanTag />
-          </button>
-          <button
-            onClick={() => signOut({ redirectUrl: "/sign-in" })}
-            className="w-full h-8 px-2.5 rounded-lg flex items-center gap-2 text-[12.5px] text-txt-secondary hover:text-txt-primary hover:bg-elevated transition-colors"
-          >
-            <SignOut size={15} />
-            Sign out
-          </button>
+
+          {/* Free accounts: upgrade card in the Pro card's ice blue */}
+          {isFree && (
+            <button
+              onClick={() => go("plan")}
+              className="w-[calc(100%-4px)] mx-0.5 mb-2 rounded-[10px] border border-[#A9C7EC]/35 bg-[#A9C7EC]/[0.08] hover:bg-[#A9C7EC]/[0.12] transition-colors px-3 py-2.5 flex items-center justify-between gap-3 text-left"
+            >
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-semibold text-[#DCE8F7]">Upgrade to Pro</div>
+                <div className="text-[12px] text-[#8FA6C2] truncate">
+                  {founderLeft > 0 ? `Founder price · ${founderLeft} left` : "Every coin, every view"}
+                </div>
+              </div>
+              {price != null && (
+                <span className="shrink-0 h-7 px-3 rounded-full bg-[#DCE8F7] text-[#0B0B0E] text-[13px] font-semibold flex items-center">${price}/mo</span>
+              )}
+            </button>
+          )}
+
+          <div className="border-t border-white/[0.06] pt-1.5">
+            <MenuRow icon={<User size={18} />} label="Profile" onClick={() => go("profile")} />
+            <MenuRow icon={<GearSix size={18} />} label="Settings" onClick={() => go("trading")} kbd="," />
+            <MenuRow
+              icon={<CreditCard size={18} />}
+              label="Plan and billing"
+              onClick={() => go("plan")}
+              right={until ? <span className="text-[12.5px] text-[#8E8E96]">Renews {until}</span> : plan.admin && !plan.pro ? <span className="text-[12.5px] text-[#8E8E96]">Viewing as free</span> : null}
+            />
+            {plan.admin && <MenuRow icon={<ShieldCheck size={18} />} label="Admin" onClick={() => go("admin")} />}
+          </div>
+
+          <div className="border-t border-white/[0.06] mt-1.5 pt-1.5">
+            <button
+              onClick={() => signOut({ redirectUrl: "/sign-in" })}
+              className="w-full h-10 px-2.5 rounded-lg flex items-center gap-3 text-[14px] text-[#F87171] hover:bg-[#F87171]/[0.08] transition-colors"
+            >
+              <SignOut size={18} />
+              Sign out
+            </button>
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-// Plan state next to "Plan": Pro with its end date, Admin, or Free with an upgrade nudge.
-// Uses usePlan so it agrees with the locks (admins count as Pro unless viewing as free).
-function PlanTag() {
-  const plan = usePlan();
-  const { data } = useQuery<{ paid_until: string | null }>({ queryKey: ["billing"], enabled: false });
-  if (!plan.loaded) return null;
-  if (plan.pro && data?.paid_until) {
-    return <span className="text-[11.5px] text-[#A9C7EC]">Pro · {new Date(data.paid_until).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>;
-  }
-  if (plan.pro && plan.admin) return <span className="text-[11.5px] text-[#A9C7EC]">Admin</span>;
-  if (plan.admin) return <span className="text-[11.5px] text-[#8E8E96]">Viewing as free</span>;
-  return <span className="text-[11.5px] text-[#8E8E96]">Free · <span className="text-white">Upgrade</span></span>;
+function MenuRow({ icon, label, onClick, right, kbd }: { icon: React.ReactNode; label: string; onClick: () => void; right?: React.ReactNode; kbd?: string }) {
+  return (
+    <button
+      onClick={onClick}
+      className="group w-full h-10 px-2.5 rounded-lg flex items-center gap-3 text-[14px] text-[#D4D4D8] hover:text-white hover:bg-[#131318] transition-colors"
+    >
+      <span className="text-[#8E8E96] group-hover:text-[#D4D4D8] transition-colors flex">{icon}</span>
+      <span className="flex-1 text-left">{label}</span>
+      {right}
+      {kbd && <span className="h-5 min-w-5 px-1.5 rounded-[5px] border border-white/[0.10] text-[12px] text-[#6B6B72] flex items-center justify-center">{kbd}</span>}
+    </button>
+  );
 }
-
