@@ -82,39 +82,39 @@ const COLS: Col[] = [
     id: "spark", label: "24h chart", title: "Price over the last 24h (30-min steps)", view: "market", align: "left", w: "min-w-[136px]", optional: true,
     cell: (r) => <Spark pts={r.spark} />,
   },
-  { id: "chg15m", label: "15m", view: "market", align: "right", w: "min-w-[84px]", sort: "chg15m", optional: true, cell: (r) => <Pct v={r.chg15m} /> },
-  { id: "chg1h", label: "1h", view: "market", align: "right", w: "min-w-[84px]", sort: "chg1h", optional: true, cell: (r) => <Pct v={r.chg1h} /> },
-  { id: "chg4h", label: "4h", view: "market", align: "right", w: "min-w-[84px]", sort: "chg4h", optional: true, cell: (r) => <Pct v={r.chg4h} /> },
-  { id: "chg24h", label: "24h", view: "both", align: "right", w: "min-w-[88px]", sort: "chg24h", cell: (r) => <Pct v={r.chg24h} /> },
-  { id: "vol", label: "Volume 24h", view: "market", align: "right", w: "min-w-[130px]", sort: "volume24h", optional: true, cell: (r) => <span className="text-txt-primary">{usd(r.volume24h)}</span> },
+  { id: "chg15m", label: "15m", view: "market", align: "left", w: "min-w-[84px]", sort: "chg15m", optional: true, cell: (r) => <Pct v={r.chg15m} /> },
+  { id: "chg1h", label: "1h", view: "market", align: "left", w: "min-w-[84px]", sort: "chg1h", optional: true, cell: (r) => <Pct v={r.chg1h} /> },
+  { id: "chg4h", label: "4h", view: "market", align: "left", w: "min-w-[84px]", sort: "chg4h", optional: true, cell: (r) => <Pct v={r.chg4h} /> },
+  { id: "chg24h", label: "24h", view: "both", align: "left", w: "min-w-[88px]", sort: "chg24h", cell: (r) => <Pct v={r.chg24h} /> },
+  { id: "vol", label: "Volume 24h", view: "market", align: "left", w: "min-w-[130px]", sort: "volume24h", optional: true, cell: (r) => <span className="text-txt-primary">{usd(r.volume24h)}</span> },
   {
-    id: "relvol", label: "Rel. vol", title: "24h volume ÷ its average over Mako's history", view: "market", align: "right", w: "min-w-[104px]", sort: "relVol", optional: true,
+    id: "relvol", label: "Rel. vol", title: "24h volume ÷ its average over Mako's history", view: "market", align: "left", w: "min-w-[104px]", sort: "relVol", optional: true,
     cell: (r) => r.relVol == null ? <Dash /> : <span className={r.relVol >= 2 ? "text-warning" : "text-txt-secondary"}>{r.relVol.toFixed(2)}×</span>,
   },
   {
-    id: "vol1h", label: "Volatility 1h", title: "Realised volatility: stdev of 5-min returns over the last hour, scaled to 1h", view: "market", align: "right", w: "min-w-[130px]", sort: "vol1h", optional: true,
+    id: "vol1h", label: "Volatility 1h", title: "Realised volatility: stdev of 5-min returns over the last hour, scaled to 1h", view: "market", align: "left", w: "min-w-[130px]", sort: "vol1h", optional: true,
     cell: (r) => r.vol1h == null ? <Dash /> : <span className="text-txt-primary">{r.vol1h.toFixed(2)}%</span>,
   },
-  { id: "oi", label: "Open interest", view: "market", align: "right", w: "min-w-[136px]", sort: "oiUsd", optional: true, cell: (r) => <span className="text-txt-primary">{usd(r.oiUsd)}</span> },
-  { id: "oi1h", label: "OI 1h", title: "Change in contracts (positions), not USD", view: "market", align: "right", w: "min-w-[84px]", sort: "oiChg1h", optional: true, cell: (r) => <Pct v={r.oiChg1h} /> },
-  { id: "oi4h", label: "OI 4h", title: "Change in contracts (positions), not USD", view: "market", align: "right", w: "min-w-[84px]", sort: "oiChg4h", optional: true, cell: (r) => <Pct v={r.oiChg4h} /> },
-  { id: "oi24h", label: "OI 24h", title: "Change in contracts (positions), not USD", view: "market", align: "right", w: "min-w-[88px]", sort: "oiChg24h", optional: true, cell: (r) => <Pct v={r.oiChg24h} /> },
+  { id: "oi", label: "Open interest", view: "market", align: "left", w: "min-w-[136px]", sort: "oiUsd", optional: true, cell: (r) => <span className="text-txt-primary">{usd(r.oiUsd)}</span> },
+  { id: "oi1h", label: "OI 1h", title: "Change in contracts (positions), not USD", view: "market", align: "left", w: "min-w-[84px]", sort: "oiChg1h", optional: true, cell: (r) => <Pct v={r.oiChg1h} /> },
+  { id: "oi4h", label: "OI 4h", title: "Change in contracts (positions), not USD", view: "market", align: "left", w: "min-w-[84px]", sort: "oiChg4h", optional: true, cell: (r) => <Pct v={r.oiChg4h} /> },
+  { id: "oi24h", label: "OI 24h", title: "Change in contracts (positions), not USD", view: "market", align: "left", w: "min-w-[88px]", sort: "oiChg24h", optional: true, cell: (r) => <Pct v={r.oiChg24h} /> },
   {
-    id: "oivol", label: "OI / Vol", title: "Open interest ÷ 24h volume. High = positions held (sticky, squeeze fuel). Low = mostly churn.", view: "market", align: "right", w: "min-w-[104px]", sort: "oiVolRatio", optional: true,
+    id: "oivol", label: "OI / Vol", title: "Open interest ÷ 24h volume. High = positions held (sticky, squeeze fuel). Low = mostly churn.", view: "market", align: "left", w: "min-w-[104px]", sort: "oiVolRatio", optional: true,
     cell: (r) => r.oiVolRatio == null ? <Dash /> : <span className="text-txt-secondary">{r.oiVolRatio.toFixed(2)}</span>,
   },
   {
-    id: "funding", label: "Funding", view: "both", align: "right", w: "min-w-[124px]", sort: "funding8h",
+    id: "funding", label: "Funding", view: "both", align: "left", w: "min-w-[124px]", sort: "funding8h",
     cell: (r, { fund }) => (
       <span className={r.funding8h > 0.03 ? "text-warning" : r.funding8h < -0.01 ? "text-[#60A5FA]" : "text-txt-secondary"}>{fundingText(r, fund)}</span>
     ),
   },
-  { id: "sharps", label: "Sharps", title: "Top profitable active HL wallets · net lean · wallet count", view: "positioning", align: "right", w: "min-w-[130px]", sort: "sharpsNet", cell: (r) => <Lean net={r.sharpsNet} n={r.sharpsN} /> },
-  { id: "donors", label: "Donors", title: "Biggest active losers · net lean · wallet count", view: "positioning", align: "right", w: "min-w-[130px]", sort: "donorsNet", cell: (r) => <Lean net={r.donorsNet} n={r.donorsN} /> },
-  { id: "div", label: "Divergence", title: "Sharps vs donors, −100…+100", view: "positioning", align: "right", w: "min-w-[120px]", sort: "divergence", cell: (r) => signed(r.divergence) },
-  { id: "rel", label: "vs mkt", title: "Divergence minus the sharps' market-wide average", view: "positioning", align: "right", w: "min-w-[100px]", sort: "relative", cell: (r) => signed(r.relative) },
+  { id: "sharps", label: "Sharps", title: "Top profitable active HL wallets · net lean · wallet count", view: "positioning", align: "left", w: "min-w-[130px]", sort: "sharpsNet", cell: (r) => <Lean net={r.sharpsNet} n={r.sharpsN} /> },
+  { id: "donors", label: "Donors", title: "Biggest active losers · net lean · wallet count", view: "positioning", align: "left", w: "min-w-[130px]", sort: "donorsNet", cell: (r) => <Lean net={r.donorsNet} n={r.donorsN} /> },
+  { id: "div", label: "Divergence", title: "Sharps vs donors, −100…+100", view: "positioning", align: "left", w: "min-w-[120px]", sort: "divergence", cell: (r) => signed(r.divergence) },
+  { id: "rel", label: "vs mkt", title: "Divergence minus the sharps' market-wide average", view: "positioning", align: "left", w: "min-w-[100px]", sort: "relative", cell: (r) => signed(r.relative) },
   {
-    id: "liq", label: "Nearest liqs", title: "Closest tracked-wallet liquidation cluster within 25%", view: "positioning", align: "right", w: "min-w-[160px]", sort: "liqDistPct",
+    id: "liq", label: "Nearest liqs", title: "Closest tracked-wallet liquidation cluster within 25%", view: "positioning", align: "left", w: "min-w-[160px]", sort: "liqDistPct",
     cell: (r) => r.liqDistPct == null ? <Dash /> : (
       <span className="inline-flex items-baseline gap-2">
         <span className={r.liqSide === "long" ? "text-warning" : "text-[#60A5FA]"}>{r.liqDistPct > 0 ? "+" : ""}{r.liqDistPct.toFixed(1)}%</span>
@@ -123,7 +123,7 @@ const COLS: Col[] = [
     ),
   },
   {
-    id: "pos", label: "Positioning", title: "Sharps vs donors + funding crowding, −100…+100", view: "positioning", align: "right", w: "min-w-[130px]", sort: "positioning",
+    id: "pos", label: "Positioning", title: "Sharps vs donors + funding crowding, −100…+100", view: "positioning", align: "left", w: "min-w-[130px]", sort: "positioning",
     cell: (r) => <span className={cn("font-semibold", r.positioning >= 20 ? UP : r.positioning <= -20 ? DN : "text-txt-secondary")}>{r.positioning > 0 ? "+" : ""}{r.positioning}</span>,
   },
 ];
