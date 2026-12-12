@@ -156,7 +156,7 @@ export function AnalyticsModule() {
       <div className="sticky top-0 z-20 bg-bg-base/95 backdrop-blur border-b border-border">
         <div className="h-14 px-4 flex items-center gap-4">
           <CoinPicker coin={biasCoin} onPick={setBiasCoin} />
-          <div className="flex items-center gap-1">
+          <div data-tour="analytics-views" className="flex items-center gap-1">
             {VIEWS.map((v) => (
               <button
                 key={v.id}

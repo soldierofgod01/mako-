@@ -258,7 +258,7 @@ export function ScreenerModule() {
       {/* Toolbar — title, views, search, funding unit, columns */}
       <div className="h-16 shrink-0 flex items-center gap-4 xl:gap-6 px-4 xl:px-6 border-b border-border">
         <span className="hidden lg:block text-[20px] font-semibold tracking-[-0.02em] text-txt-primary">Screener</span>
-        <div className="flex items-center h-full gap-5">
+        <div data-tour="screener-views" className="flex items-center h-full gap-5">
           {(["market", "positioning"] as View[]).map((v) => (
             <button
               key={v}
@@ -312,7 +312,7 @@ export function ScreenerModule() {
       </div>
 
       {/* Preset pills */}
-      <div className={cn("h-14 shrink-0 flex items-center gap-2 px-6 overflow-x-auto", (histNote || (view === "positioning" && data?.market?.baseline != null)) && "border-b border-border")}>
+      <div data-tour="screener-presets" className={cn("h-14 shrink-0 flex items-center gap-2 px-6 overflow-x-auto", (histNote || (view === "positioning" && data?.market?.baseline != null)) && "border-b border-border")}>
         <PresetPill active={preset === "favs"} onClick={() => choosePreset("favs")} hint="Markets you've starred">
           <Star className={cn("w-3.5 h-3.5", preset === "favs" ? "fill-warning text-warning" : "")} />
           Favourites{favs.length ? <span className="text-txt-muted ds-num">{favs.length}</span> : null}

@@ -34,6 +34,7 @@ const PAD = 6;        // spotlight padding around the target
 const GAP = 14;       // distance between spotlight and card
 const EDGE = 12;      // keep the card this far from the window edge
 const CARD_W = 340;
+const WAIT_MS = 2500;
 
 /** Live position of the step's target (follows layout shifts, scroll and resize). */
 function useTargetRect(target: string | undefined, active: boolean): Rect | null {
@@ -110,6 +111,16 @@ export function Tour({ steps, open, step, onStep, onClose, labels }: {
   const nextRef = useRef<HTMLButtonElement>(null);
   const [size, setSize] = useState({ w: CARD_W, h: 200 });
   const [, setVp] = useState(0);
+  // A step whose target isn't on screen yet (its page is still loading) waits up to
+  // WAIT_MS with the card hidden, then falls back to a centred card.
+  const [timedOut, setTimedOut] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open || !cur?.target) return;
+    const id = cur.id;
+    const t = setTimeout(() => setTimedOut(id), WAIT_MS);
+    return () => clearTimeout(t);
+  }, [open, cur?.id, cur?.target]);
+  const waiting = !!cur?.target && !rect && timedOut !== cur.id;
   const last = step >= steps.length - 1;
   const first = step === 0;
 
@@ -204,7 +215,7 @@ export function Tour({ steps, open, step, onStep, onClose, labels }: {
             aria-labelledby="mako-tour-title"
             aria-describedby="mako-tour-body"
             className="fixed top-0 left-0 rounded-[14px] border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden"
-            style={{ width: CARD_W, visibility: pos ? "visible" : "hidden" }}
+            style={{ width: CARD_W, visibility: pos && !waiting ? "visible" : "hidden" }}
             initial={false}
             animate={pos ? { x: pos.x, y: pos.y } : undefined}
             transition={spring}

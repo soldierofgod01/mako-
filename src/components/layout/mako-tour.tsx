@@ -14,17 +14,45 @@ const Kbd = ({ children }: { children: React.ReactNode }) => (
   <span className="inline-flex h-5 min-w-5 px-1.5 mx-0.5 rounded-[5px] border border-white/[0.14] text-[12px] text-txt-secondary items-center justify-center align-[1px] ds-num">{children}</span>
 );
 
-export const MAKO_TOUR_STEPS: TourStep[] = [
+type MakoStep = TourStep & { module?: "screener" | "terminal" | "analytics" };
+
+// Screener (find a coin) → Terminal (read it) → Analytics (who's behind the move).
+export const MAKO_TOUR_STEPS: MakoStep[] = [
   {
     id: "welcome",
     title: "Welcome to Mako",
-    body: "Every tool shows you the same data. Mako tells you what it means. Here's where to look first.",
+    body: "Every tool shows you the same data. Mako tells you what it means. Here's a quick look at the three pages.",
+  },
+  // ── Screener
+  {
+    id: "screener-views",
+    module: "screener",
+    target: "screener-views",
+    placement: "bottom",
+    title: "Screener: every Hyperliquid perp",
+    body: (
+      <>
+        <span className="text-txt-primary">Market</span> shows price, volume, open interest and funding for every perp.{" "}
+        <span className="text-txt-primary">Positioning</span> shows which way the most profitable wallets (sharps) and the biggest losers (donors) are leaning.
+      </>
+    ),
   },
   {
+    id: "screener-presets",
+    module: "screener",
+    target: "screener-presets",
+    placement: "bottom",
+    title: "Let the screens filter for you",
+    body: "Squeeze setups, crowded longs, OI building, volume spikes: one click narrows the list. Star a market to pin it to Favourites.",
+    hint: "Click any row to open that coin in the Terminal.",
+  },
+  // ── Terminal
+  {
     id: "range",
+    module: "terminal",
     target: "range",
     placement: "left",
-    title: "Start with the range",
+    title: "Terminal: start with the range",
     body: (
       <>
         How far this coin is likely to move over the next 4 hours, against its usual range.{" "}
@@ -35,6 +63,7 @@ export const MAKO_TOUR_STEPS: TourStep[] = [
   },
   {
     id: "flow",
+    module: "terminal",
     target: "flow",
     placement: "left",
     title: "Then see who's pushing",
@@ -42,6 +71,7 @@ export const MAKO_TOUR_STEPS: TourStep[] = [
   },
   {
     id: "indicators",
+    module: "terminal",
     target: "indicators",
     placement: "bottom",
     title: "Order flow on the chart",
@@ -50,31 +80,36 @@ export const MAKO_TOUR_STEPS: TourStep[] = [
   },
   {
     id: "setups",
+    module: "terminal",
     target: "setups",
     placement: "bottom",
     title: "Save your setups",
     body: "Save the chart as it is (indicators, timeframe, layout) and switch between setups in one keystroke.",
     hint: <>Keys <Kbd>1</Kbd>–<Kbd>9</Kbd> switch setups.</>,
   },
+  // ── Analytics
   {
-    id: "nav",
-    target: "nav",
-    placement: "right",
-    title: "Three views",
+    id: "analytics-views",
+    module: "analytics",
+    target: "analytics-views",
+    placement: "bottom",
+    title: "Analytics: who's behind the move",
     body: (
       <>
-        <span className="text-txt-primary">Screener</span> ranks every Hyperliquid perp.{" "}
-        <span className="text-txt-primary">Terminal</span> reads one coin in depth.{" "}
-        <span className="text-txt-primary">Analytics</span> shows who&apos;s positioned and where.
+        <span className="text-txt-primary">Overview</span> charts price, OI, funding and sharps vs donors over time.{" "}
+        <span className="text-txt-primary">Key levels</span> ranks the prices that matter (options strikes, entry and liquidation clusters, swings).{" "}
+        <span className="text-txt-primary">Cost basis</span> shows where tracked wallets got in.
       </>
     ),
+    hint: "Analytics follows the coin you have open in the Terminal.",
   },
+  // ── Everywhere
   {
     id: "search",
     target: "search",
     placement: "right",
     title: "Jump to any coin",
-    body: "Find any market from anywhere in the app.",
+    body: "Find any market from any page.",
     hint: <>Press <Kbd>/</Kbd> to search.</>,
   },
   {
@@ -87,10 +122,8 @@ export const MAKO_TOUR_STEPS: TourStep[] = [
   },
 ];
 
-/** Open the Terminal (with its Bias panel showing) and start the tour. */
+/** Start the tour (each step opens its own page). */
 export function startMakoTour() {
-  useAppStore.getState().setActiveModule("terminal");
-  window.dispatchEvent(new CustomEvent("mako:tour"));
   useTour.getState().start();
 }
 
@@ -113,14 +146,17 @@ export function MakoTour({ ready }: { ready: boolean }) {
     return () => clearTimeout(t);
   }, [ready, pageReady]);
 
-  // While the tour runs, keep the Terminal and its Bias panel on screen.
+  // Each step opens its page; Terminal steps also make sure the Bias panel is showing.
   useEffect(() => {
     if (!open) return;
-    const id = MAKO_TOUR_STEPS[step]?.id;
-    if ((id === "range" || id === "flow" || id === "indicators" || id === "setups") && useAppStore.getState().activeModule !== "terminal") {
-      useAppStore.getState().setActiveModule("terminal");
+    const mod = MAKO_TOUR_STEPS[step]?.module;
+    if (mod && useAppStore.getState().activeModule !== mod) useAppStore.getState().setActiveModule(mod);
+    if (mod === "terminal") {
+      // The Terminal may only just be mounting: ask again on the next frame.
+      window.dispatchEvent(new CustomEvent("mako:tour"));
+      const r = requestAnimationFrame(() => window.dispatchEvent(new CustomEvent("mako:tour")));
+      return () => cancelAnimationFrame(r);
     }
-    if (id === "range" || id === "flow") window.dispatchEvent(new CustomEvent("mako:tour"));
   }, [open, step]);
 
   return <Tour steps={MAKO_TOUR_STEPS} open={open} step={step} onStep={setStep} onClose={close} />;
