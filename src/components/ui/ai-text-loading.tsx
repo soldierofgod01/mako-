@@ -62,7 +62,7 @@ export default function AITextLoading({
               backgroundPosition: ["200% center", "-200% center"],
             }}
             className={cn(
-              "flex min-w-max justify-center whitespace-nowrap bg-[length:200%_100%] bg-gradient-to-r from-[#5A5A62] via-[#F4F4F5] to-[#5A5A62] bg-clip-text font-medium text-[15px] tracking-[-0.01em] text-transparent",
+              "flex min-w-max justify-center whitespace-nowrap bg-[length:200%_100%] bg-gradient-to-r from-[#5A5A62] via-[#F4F4F5] to-[#5A5A62] bg-clip-text font-medium text-[13.5px] tracking-[-0.005em] text-transparent",
               className
             )}
             exit={{ opacity: 0, y: -8 }}

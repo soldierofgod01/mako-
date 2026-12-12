@@ -63,7 +63,11 @@ export function BootSplash({ ready: booted }: { ready: boolean }) {
             <div aria-hidden className="mako-boot-sheen absolute inset-0" />
           </div>
         </div>
-        <AITextLoading texts={LINES} interval={1100} />
+        <div className="flex flex-col items-center -mt-1">
+          {/* Wordmark: Inter, silver like the star (the brand kit's Barlow Condensed is unconfirmed) */}
+          <span className="text-[26px] font-semibold tracking-[0.01em] leading-none bg-gradient-to-b from-[#F4F4F5] to-[#9A9AA2] bg-clip-text text-transparent select-none">Mako</span>
+          <AITextLoading texts={LINES} interval={1100} />
+        </div>
       </div>
     </div>
   );
