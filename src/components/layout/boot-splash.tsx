@@ -70,7 +70,7 @@ export function BootSplash({ ready: booted }: { ready: boolean }) {
               <div aria-hidden className="mako-boot-sheen absolute inset-0" />
             </div>
           </div>
-          <span className={`${wordmark.className} text-[48px] leading-none tracking-[0.01em] uppercase bg-gradient-to-b from-[#F4F4F5] to-[#9A9AA2] bg-clip-text text-transparent select-none`}>Mako</span>
+          <span className={`${wordmark.className} text-[48px] leading-none tracking-[0.01em] uppercase -translate-y-[2px] bg-gradient-to-b from-[#F4F4F5] to-[#9A9AA2] bg-clip-text text-transparent select-none`}>Mako</span>
         </div>
         <AITextLoading texts={LINES} interval={1100} />
       </div>
