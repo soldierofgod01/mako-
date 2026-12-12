@@ -18,8 +18,14 @@ export function UpgradePrompt({ title, line, compact }: { title: string; line?: 
   const { monthPrice } = usePlan();
   return (
     <div className={cn("relative flex flex-col items-center text-center", compact ? "max-w-[260px]" : "max-w-[380px]")}>
-      {/* Rounded-rectangle glow (was a radial oval): a soft ice-blue panel shape, not a bordered card */}
-      <div aria-hidden className={cn("pointer-events-none absolute rounded-[28px]", compact ? "-inset-x-6 -inset-y-5" : "-inset-x-9 -inset-y-7")} style={{ background: "rgba(169,199,236,0.11)", filter: "blur(14px)" }} />
+      {/* Rounded-rectangle glow (was a radial oval) + a crisp border with a lighter top edge
+          and a drop shadow, so it sits raised above the blurred view */}
+      <div aria-hidden className={cn("pointer-events-none absolute rounded-[28px]", compact ? "-inset-x-6 -inset-y-5" : "-inset-x-9 -inset-y-7")} style={{ background: "rgba(169,199,236,0.11)", filter: "blur(22px)" }} />
+      <div
+        aria-hidden
+        className={cn("pointer-events-none absolute border border-[#A9C7EC]/[0.16]", compact ? "-inset-x-6 -inset-y-5 rounded-[22px]" : "-inset-x-9 -inset-y-7 rounded-[28px]")}
+        style={{ background: "linear-gradient(180deg, rgba(169,199,236,0.05), rgba(169,199,236,0) 60%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), 0 18px 40px -12px rgba(0,0,0,0.7)" }}
+      />
       <div className={cn("relative font-semibold text-white tracking-[-0.01em]", compact ? "text-[15px]" : "text-[19px]")}>{title}</div>
       {line && <div className={cn("relative mt-1.5 text-[#A1A1A8] leading-relaxed", compact ? "text-[12.5px]" : "text-[13.5px]")}>{line}</div>}
       <button
