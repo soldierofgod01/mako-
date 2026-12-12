@@ -76,12 +76,12 @@ function Spark({ pts }: { pts: number[] }) {
 }
 
 const COLS: Col[] = [
-  // 24h chart sits right after the coin so it fills the space before Price.
+  { id: "price", label: "Price", view: "both", align: "right", w: "min-w-[104px]", sort: "price", cell: (r) => <span className="text-txt-primary">{price(r.price)}</span> },
+  // Left-aligned so the chart sits right next to the price.
   {
     id: "spark", label: "24h chart", title: "Price over the last 24h (30-min steps)", view: "market", align: "left", w: "min-w-[136px]", optional: true,
     cell: (r) => <Spark pts={r.spark} />,
   },
-  { id: "price", label: "Price", view: "both", align: "right", w: "min-w-[120px]", sort: "price", cell: (r) => <span className="text-txt-primary">{price(r.price)}</span> },
   { id: "chg15m", label: "15m", view: "market", align: "right", w: "min-w-[84px]", sort: "chg15m", optional: true, cell: (r) => <Pct v={r.chg15m} /> },
   { id: "chg1h", label: "1h", view: "market", align: "right", w: "min-w-[84px]", sort: "chg1h", optional: true, cell: (r) => <Pct v={r.chg1h} /> },
   { id: "chg4h", label: "4h", view: "market", align: "right", w: "min-w-[84px]", sort: "chg4h", optional: true, cell: (r) => <Pct v={r.chg4h} /> },
@@ -152,15 +152,7 @@ export function ScreenerModule() {
     setHidden(load<string[]>("mako:screener:hidden", []));
     const v = load<string>("mako:screener:view", "market");
     if (v === "market" || v === "positioning") setView(v);
-    // v2 (12 Dec): the 24h chart moved before Price. Older saved orders keep their
-    // arrangement, with the chart moved to the front once.
-    let saved = load<string[] | null>("mako:screener:order:v2", null);
-    if (!saved) {
-      const v1 = load<string[] | null>("mako:screener:order", null);
-      saved = v1 ? ["spark", ...v1.filter((id) => id !== "spark")] : DEFAULT_ORDER;
-      save("mako:screener:order:v2", saved);
-    }
-    const o = saved.filter((id) => DEFAULT_ORDER.includes(id));
+    const o = load<string[]>("mako:screener:order", DEFAULT_ORDER).filter((id) => DEFAULT_ORDER.includes(id));
     setOrder([...o, ...DEFAULT_ORDER.filter((id) => !o.includes(id))]);
     setFavs(load<string[]>("mako:screener:favs", []));
     const f = load<string>("mako:screener:fund", "8h");
@@ -193,11 +185,11 @@ export function ScreenerModule() {
     setOrder((cur) => {
       const next = cur.filter((id) => id !== from);
       next.splice(next.indexOf(to), 0, from);
-      save("mako:screener:order:v2", next);
+      save("mako:screener:order", next);
       return next;
     });
   };
-  const resetCols = () => { setOrder(DEFAULT_ORDER); setHiddenSaved([]); save("mako:screener:order:v2", DEFAULT_ORDER); };
+  const resetCols = () => { setOrder(DEFAULT_ORDER); setHiddenSaved([]); save("mako:screener:order", DEFAULT_ORDER); };
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["screener-v3"],
