@@ -5,8 +5,8 @@ import React from "react";
 import { cn } from "@/lib/utils";
 
 const GLOWS = {
-  ice: "radial-gradient(130% 90% at 85% -15%, rgba(169,199,236,0.32), rgba(169,199,236,0.06) 55%, transparent 75%)",
-  grey: "radial-gradient(130% 90% at 85% -15%, rgba(170,170,180,0.18), rgba(170,170,180,0.03) 55%, transparent 75%)",
+  ice: "radial-gradient(140% 100% at 80% -20%, rgba(169,199,236,0.55), rgba(169,199,236,0.14) 45%, transparent 75%)",
+  grey: "radial-gradient(140% 100% at 80% -20%, rgba(180,180,190,0.30), rgba(180,180,190,0.07) 45%, transparent 75%)",
 } as const;
 
 function Card({ className, ...props }: React.ComponentProps<"div">) {

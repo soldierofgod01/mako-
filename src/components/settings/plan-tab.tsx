@@ -12,7 +12,7 @@
 // ════════════════════════════════════════════════════════════════
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, CircleNotch } from "@phosphor-icons/react";
+import { Check, Copy, CircleNotch, X } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { NETWORK_LABEL, type BillingState, type Network, type Period } from "@/lib/billing/plans";
 import { Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
@@ -33,6 +33,12 @@ const FREE_FEATURES = [
   "Order-flow tools",
   "Bias read on BTC",
   "Analytics overview",
+];
+// What Free misses, shown struck through under its own list.
+const FREE_MISSING = [
+  "Bias read on every other coin",
+  "Positioning map",
+  "Key levels, Market pulse, Volatility, Cost basis",
 ];
 const PRO_FEATURES = [
   "Everything in Free",
@@ -105,14 +111,22 @@ export function PlanTab() {
           </PricingCard.Header>
           <PricingCard.Body>
             <Features items={FREE_FEATURES} />
+            <PricingCard.List className="pt-1">
+              {FREE_MISSING.map((f) => (
+                <PricingCard.ListItem key={f} className="text-[#5E5E66]">
+                  <X size={14} weight="bold" className="mt-[3px] shrink-0 text-[#4A4A52]" />
+                  <span className="line-through decoration-[#4A4A52]">{f}</span>
+                </PricingCard.ListItem>
+              ))}
+            </PricingCard.List>
           </PricingCard.Body>
         </PricingCard.Card>
 
-        <PricingCard.Card className="row-span-2 grid grid-rows-subgrid gap-1 border-[#A9C7EC]/30 shadow-[0_0_40px_-12px_rgba(169,199,236,0.35)]">
-          <PricingCard.Header glow="ice" className="mb-0 border-[#A9C7EC]/15">
+        <PricingCard.Card className="row-span-2 grid grid-rows-subgrid gap-1 border-[#A9C7EC]/40 shadow-[0_0_60px_-10px_rgba(169,199,236,0.45)]">
+          <PricingCard.Header glow="ice" className="mb-0 border-[#A9C7EC]/25">
             <PricingCard.Plan>
               <PricingCard.PlanName className="text-white">Pro</PricingCard.PlanName>
-              {pro ? <PricingCard.Badge className="border-[#A9C7EC]/40 text-[#A9C7EC]">Current</PricingCard.Badge> : founder && <PricingCard.Badge className="border-[#A9C7EC]/40 text-[#A9C7EC]">Founder</PricingCard.Badge>}
+              {pro ? <PricingCard.Badge className="border-[#A9C7EC]/40 text-[#A9C7EC]">Current</PricingCard.Badge> : founder && <PricingCard.Badge className="border-[#A9C7EC]/40 text-[#A9C7EC]">Founder · {data.founder_left} left</PricingCard.Badge>}
             </PricingCard.Plan>
             <PricingCard.Price>
               <PricingCard.MainPrice>${usd(price)}</PricingCard.MainPrice>
