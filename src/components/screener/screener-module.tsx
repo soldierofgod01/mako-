@@ -88,7 +88,7 @@ const COLS: Col[] = [
   { id: "chg24h", label: "24h", view: "both", align: "left", w: "min-w-[88px]", sort: "chg24h", cell: (r) => <Pct v={r.chg24h} /> },
   { id: "vol", label: "Volume 24h", view: "market", align: "left", w: "min-w-[130px]", sort: "volume24h", optional: true, cell: (r) => <span className="text-txt-primary">{usd(r.volume24h)}</span> },
   {
-    id: "relvol", label: "Rel. vol", title: "24h volume ÷ its average over Mako's history", view: "market", align: "left", w: "min-w-[104px]", sort: "relVol", optional: true,
+    id: "relvol", label: "Rel. vol", title: "24h volume ÷ its average over Mako's history", view: "market", align: "left", w: "min-w-[90px]", sort: "relVol", optional: true,
     cell: (r) => r.relVol == null ? <Dash /> : <span className={r.relVol >= 2 ? "text-warning" : "text-txt-secondary"}>{r.relVol.toFixed(2)}×</span>,
   },
   {
@@ -100,7 +100,7 @@ const COLS: Col[] = [
   { id: "oi4h", label: "OI 4h", title: "Change in contracts (positions), not USD", view: "market", align: "left", w: "min-w-[84px]", sort: "oiChg4h", optional: true, cell: (r) => <Pct v={r.oiChg4h} /> },
   { id: "oi24h", label: "OI 24h", title: "Change in contracts (positions), not USD", view: "market", align: "left", w: "min-w-[88px]", sort: "oiChg24h", optional: true, cell: (r) => <Pct v={r.oiChg24h} /> },
   {
-    id: "oivol", label: "OI / Vol", title: "Open interest ÷ 24h volume. High = positions held (sticky, squeeze fuel). Low = mostly churn.", view: "market", align: "left", w: "min-w-[104px]", sort: "oiVolRatio", optional: true,
+    id: "oivol", label: "OI / Vol", title: "Open interest ÷ 24h volume. High = positions held (sticky, squeeze fuel). Low = mostly churn.", view: "market", align: "left", w: "min-w-[86px]", sort: "oiVolRatio", optional: true,
     cell: (r) => r.oiVolRatio == null ? <Dash /> : <span className="text-txt-secondary">{r.oiVolRatio.toFixed(2)}</span>,
   },
   {
@@ -371,7 +371,7 @@ export function ScreenerModule() {
             <tr className="h-11">
               <th
                 onClick={() => clickSort("coin", "left")}
-                className="sticky left-0 z-30 bg-bg-base border-b border-border min-w-[172px] pl-6 pr-4 text-left text-[12px] font-semibold uppercase tracking-[0.05em] text-txt-muted select-none cursor-pointer hover:text-txt-primary"
+                className="sticky left-0 z-30 bg-bg-base border-b border-border min-w-[140px] pl-6 pr-4 text-left text-[12px] font-semibold uppercase tracking-[0.05em] text-txt-muted select-none cursor-pointer hover:text-txt-primary"
               >
                 <span className="inline-flex items-center gap-1.5">Market {sortIcon("coin")}</span>
               </th>
