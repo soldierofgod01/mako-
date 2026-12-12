@@ -17,6 +17,17 @@ const Kbd = ({ children }: { children: React.ReactNode }) => (
 type MakoStep = TourStep & { module?: "screener" | "terminal" | "analytics" };
 
 // Screener (find a coin) → Terminal (read it) → Analytics (who's behind the move).
+// One line per view: name, then what it shows.
+const Views = ({ items }: { items: [string, string][] }) => (
+  <span className="mt-0.5 flex flex-col gap-1.5">
+    {items.map(([name, what]) => (
+      <span key={name} className="block">
+        <span className="text-txt-primary font-medium">{name}</span> {what}
+      </span>
+    ))}
+  </span>
+);
+
 export const MAKO_TOUR_STEPS: MakoStep[] = [
   {
     id: "welcome",
@@ -31,10 +42,12 @@ export const MAKO_TOUR_STEPS: MakoStep[] = [
     placement: "bottom",
     title: "Screener: every Hyperliquid perp",
     body: (
-      <>
-        <span className="text-txt-primary">Market</span> shows price, volume, open interest and funding for every perp.{" "}
-        <span className="text-txt-primary">Positioning</span> shows which way the most profitable wallets (sharps) and the biggest losers (donors) are leaning.
-      </>
+      <Views
+        items={[
+          ["Market", "price, volume, open interest and funding for every perp."],
+          ["Positioning", "which way the most profitable wallets (sharps) and the biggest losers (donors) are leaning."],
+        ]}
+      />
     ),
   },
   {
@@ -74,9 +87,9 @@ export const MAKO_TOUR_STEPS: MakoStep[] = [
     module: "terminal",
     target: "indicators",
     placement: "bottom",
-    title: "Order flow on the chart",
-    body: "Heatmaps, the liquidation map, large-trade bubbles, volume profile and the rest of the order-flow tools are here.",
-    hint: <>Double-click anything in the chart legend to change its settings.</>,
+    title: "Add order-flow tools",
+    body: "Open Indicators to put heatmaps, the liquidation map, large-trade bubbles or volume profile on the chart.",
+    hint: <>Double-click any indicator in the chart legend to edit it.</>,
   },
   {
     id: "setups",
@@ -95,11 +108,15 @@ export const MAKO_TOUR_STEPS: MakoStep[] = [
     placement: "bottom",
     title: "Analytics: who's behind the move",
     body: (
-      <>
-        <span className="text-txt-primary">Overview</span> charts price, OI, funding and sharps vs donors over time.{" "}
-        <span className="text-txt-primary">Key levels</span> ranks the prices that matter (options strikes, entry and liquidation clusters, swings).{" "}
-        <span className="text-txt-primary">Cost basis</span> shows where tracked wallets got in.
-      </>
+      <Views
+        items={[
+          ["Overview", "price, OI, funding and sharps vs donors over time."],
+          ["Key levels", "the prices that matter, ranked."],
+          ["Market pulse", "momentum, OI, funding and CVD against their normal range."],
+          ["Volatility", "implied vs realised vol and options gamma."],
+          ["Cost basis", "where tracked wallets got in."],
+        ]}
+      />
     ),
     hint: "Analytics follows the coin you have open in the Terminal.",
   },
