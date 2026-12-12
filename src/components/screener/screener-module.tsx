@@ -76,7 +76,7 @@ function Spark({ pts }: { pts: number[] }) {
 }
 
 const COLS: Col[] = [
-  { id: "price", label: "Price", view: "both", align: "right", w: "min-w-[104px]", sort: "price", cell: (r) => <span className="text-txt-primary">{price(r.price)}</span> },
+  { id: "price", label: "Price", view: "both", align: "left", w: "min-w-[104px]", sort: "price", cell: (r) => <span className="text-txt-primary">{price(r.price)}</span> },
   // Left-aligned so the chart sits right next to the price.
   {
     id: "spark", label: "24h chart", title: "Price over the last 24h (30-min steps)", view: "market", align: "left", w: "min-w-[136px]", optional: true,
