@@ -366,7 +366,9 @@ export function ScreenerModule() {
       ) : (
       /* Table card */
       <div className="flex-1 overflow-auto ds-card-panel">
-        <table className="min-w-full border-separate border-spacing-0 ds-num text-[14px]">
+        {/* Market view stretches to the panel so spare width goes to the columns;
+            Positioning (fewer columns) keeps a spacer at the end instead of huge gaps. */}
+        <table className={cn("border-separate border-spacing-0 ds-num text-[14px]", view === "market" ? "w-full" : "min-w-full")}>
           <thead className="sticky top-0 z-20">
             <tr className="h-11">
               <th
@@ -400,7 +402,7 @@ export function ScreenerModule() {
                   </span>
                 </th>
               ))}
-              <th className="bg-bg-base border-b border-border w-full" />
+              {view !== "market" && <th className="bg-bg-base border-b border-border w-full" />}
             </tr>
           </thead>
           <tbody>
@@ -437,7 +439,7 @@ export function ScreenerModule() {
                         {c.cell(r, { fund })}
                       </td>
                     ))}
-                    <td className="border-b border-border group-hover:bg-panel" />
+                    {view !== "market" && <td className="border-b border-border group-hover:bg-panel" />}
                   </tr>
                 );
               })
