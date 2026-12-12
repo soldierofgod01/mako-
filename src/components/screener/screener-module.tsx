@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePlan } from "@/lib/billing/use-plan";
+import { ProBadge, UpgradeCard } from "@/components/billing/pro-lock";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Columns3, Search, Star } from "lucide-react";
 import { Rows, ChartScatter } from "@phosphor-icons/react";
@@ -164,6 +166,9 @@ export function ScreenerModule() {
   };
   const setLayoutSaved = (l: Layout) => { setLayout(l); save("mako:screener:layout", l); };
   const showMap = view === "positioning" && layout === "map";
+  // Positioning map is Pro (its trails API refuses free accounts too).
+  const { pro } = usePlan();
+  const mapLocked = showMap && !pro;
   const setFundSaved = (f: FundUnit) => { setFund(f); save("mako:screener:fund", f); };
   const toggleFav = (coin: string) => {
     setFavs((cur) => {
@@ -293,6 +298,7 @@ export function ScreenerModule() {
                 >
                   <Icon size={15} />
                   {label}
+                  {l === "map" && !pro && <ProBadge className="ml-0.5" />}
                 </button>
               ))}
             </div>
@@ -328,7 +334,12 @@ export function ScreenerModule() {
       )}
       </div>
 
-      {showMap ? (
+      {mapLocked ? (
+        <div className="flex-1 ds-card-panel relative overflow-hidden flex items-center justify-center">
+          <div aria-hidden className="absolute inset-0 opacity-40 blur-[6px] pointer-events-none" style={{ background: "radial-gradient(circle at 30% 40%, rgba(31,184,128,0.25) 0 4px, transparent 5px), radial-gradient(circle at 62% 28%, rgba(248,113,113,0.25) 0 6px, transparent 7px), radial-gradient(circle at 48% 66%, rgba(255,255,255,0.18) 0 5px, transparent 6px), radial-gradient(circle at 75% 58%, rgba(31,184,128,0.2) 0 8px, transparent 9px), radial-gradient(circle at 22% 72%, rgba(248,113,113,0.2) 0 5px, transparent 6px), linear-gradient(transparent 49.8%, rgba(255,255,255,0.08) 50%, transparent 50.2%), linear-gradient(90deg, transparent 49.8%, rgba(255,255,255,0.08) 50%, transparent 50.2%)" }} />
+          <UpgradeCard title="Positioning map" line="See every coin's price move against crowd positioning, with trails and Notable setups." />
+        </div>
+      ) : showMap ? (
         <PositioningMap
           rows={rows}
           favs={favs}

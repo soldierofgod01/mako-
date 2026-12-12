@@ -68,3 +68,23 @@ export async function planOf(userId: string): Promise<Plan> {
 export async function userIsPro(userId: string): Promise<boolean> {
   return isProPlan(await planOf(userId));
 }
+
+// ─── Pro access checks for data routes ───────────────────────────
+// Cached per warm instance for 60s so polled routes don't hit Clerk every time.
+const accessCache = new Map<string, { pro: boolean; at: number }>();
+
+/** True if the user can see Pro data: an active founder/pro plan, or an admin. */
+export async function hasProAccess(userId: string): Promise<boolean> {
+  const hit = accessCache.get(userId);
+  if (hit && Date.now() - hit.at < 60_000) return hit.pro;
+  let pro = false;
+  try {
+    const user = await (await clerkClient()).users.getUser(userId);
+    pro = isProPlan(effectivePlan(user.publicMetadata as { plan?: unknown; plan_until?: unknown })) || isAdmin(user);
+  } catch {
+    pro = false;
+  }
+  accessCache.set(userId, { pro, at: Date.now() });
+  if (accessCache.size > 5_000) accessCache.clear();
+  return pro;
+}

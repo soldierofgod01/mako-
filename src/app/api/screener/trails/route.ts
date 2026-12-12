@@ -4,7 +4,9 @@
 // /api/track/tick; only coins with a real read — |positioning| ≥ 10 or a
 // vs-mkt value — are stored, so quiet coins simply have no trail).
 import { NextResponse } from "next/server";
+import { auth } from "@clerk/nextjs/server";
 import { supabaseSelect } from "@/lib/track/supabase";
+import { hasProAccess } from "@/lib/billing/server";
 
 export const dynamic = "force-dynamic";
 
@@ -18,9 +20,18 @@ type Win = keyof typeof WINDOWS;
 interface Snap { t: string; coin: string; positioning: number; px: number }
 export interface TrailPoint { t: number; pos: number; px: number }
 
+// Shared result per window for 60s (was CDN-cached; a CDN copy would skip the Pro check).
+const memo = new Map<string, { at: number; body: unknown }>();
+
 export async function GET(req: Request) {
+  // Positioning map is Pro.
+  const { userId } = await auth();
+  if (!userId) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+  if (!(await hasProAccess(userId))) return NextResponse.json({ error: "Mako Pro required", locked: true }, { status: 402 });
   const w = (new URL(req.url).searchParams.get("w") ?? "4h") as Win;
   const cfg = WINDOWS[w] ?? WINDOWS["4h"];
+  const hit = memo.get(w);
+  if (hit && Date.now() - hit.at < 60_000) return NextResponse.json(hit.body, { headers: { "Cache-Control": "private, no-store" } });
   try {
     // Anchor on the latest stored tick (the cron can lag a minute or two).
     const last = await supabaseSelect<{ t: string }[]>("track_snapshots", "select=t&order=t.desc&limit=1");
@@ -37,10 +48,9 @@ export async function GET(req: Request) {
       if (!(r.px > 0)) continue;
       (trails[r.coin] ??= []).push({ t: new Date(r.t).getTime(), pos: r.positioning, px: r.px });
     }
-    return NextResponse.json(
-      { window: w, end, trails },
-      { headers: { "Vercel-CDN-Cache-Control": "s-maxage=60, stale-while-revalidate=300" } }
-    );
+    const body = { window: w, end, trails };
+    memo.set(w, { at: Date.now(), body });
+    return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
   } catch (err) {
     console.error("trails error:", err);
     return NextResponse.json({ error: "Trails unavailable" }, { status: 502 });
