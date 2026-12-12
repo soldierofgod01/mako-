@@ -17,11 +17,11 @@ const PAGE_WAIT_CAP_MS = 6000;
 
 // Boot is ≤3.5s, so lines change fast and the first ones carry the most.
 const LINES = [
-  "Connecting to Hyperliquid…",
   "Reading the tape…",
-  "Loading order flow…",
-  "Syncing your settings…",
-  "Almost ready…",
+  "Pulling order flow…",
+  "Reading the market…",
+  "Separating signal from noise…",
+  "Loading your setup…",
 ];
 
 export function BootSplash({ ready: booted }: { ready: boolean }) {
