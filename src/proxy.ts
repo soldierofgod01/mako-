@@ -8,6 +8,8 @@
 //   them with x-track-token, which Postgres itself verifies before writing.
 // • /api/billing/nowpayments stays open: NOWPayments posts payment updates
 //   there, verified by its HMAC signature (lib/billing/nowpayments.ts).
+// • /api/billing/reminders stays open: Vercel Cron calls it with
+//   CRON_SECRET; the route itself also lets signed-in admins in.
 // • The order-flow recorder (GitHub Actions) no longer calls Mako's API;
 //   it builds the wallet cohorts itself (recorder/record.ts).
 // • Every data route also checks for itself (lib/api-guard.ts), so a
@@ -18,7 +20,7 @@ import { NextResponse } from "next/server";
 import { isApproved } from "@/lib/approval";
 
 const isAuthPage = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)", "/sso-callback(.*)"]);
-const isCronApi = createRouteMatcher(["/api/track/market", "/api/track/tick", "/api/billing/nowpayments"]);
+const isCronApi = createRouteMatcher(["/api/track/market", "/api/track/tick", "/api/billing/nowpayments", "/api/billing/reminders"]);
 const isApi = createRouteMatcher(["/api(.*)", "/trpc(.*)"]);
 
 export default clerkMiddleware(

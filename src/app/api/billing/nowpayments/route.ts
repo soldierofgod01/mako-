@@ -6,7 +6,7 @@
 // (the database re-checks the amount and ignores repeats of the same payment).
 // ═══════════════════════════════════════════════════════════════
 import { NextResponse } from "next/server";
-import { db, mirrorToClerk } from "@/lib/billing/server";
+import { db, mirrorToClerk, queuePaymentEmail } from "@/lib/billing/server";
 import { verifyIpn, type Ipn } from "@/lib/billing/nowpayments";
 import type { BillingState } from "@/lib/billing/plans";
 
@@ -30,13 +30,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true, ignored: "not a Mako order" });
   }
   try {
+    const tx = `np:${body.payment_id}`;
     const r = await db<BillingState & { user_id?: string }>("billing_pay", {
       p_intent: intent,
-      p_tx: `np:${body.payment_id}`,
+      p_tx: tx,
       p_payer: null,
       p_amount: Number(body.price_amount),
     });
     if (r.credited && r.user_id) await mirrorToClerk(r.user_id, r);
+    // On a webhook retry the payment is already recorded (credited is false),
+    // but the email may not have gone out; the email log stops doubles.
+    if (r.user_id) queuePaymentEmail(tx);
     return NextResponse.json({ ok: true, credited: !!r.credited });
   } catch (e) {
     const msg = String(e);
