@@ -193,7 +193,9 @@ export function XYChart({
   const yTicks = ys.ticks;
   // x labels: custom (skip overlaps, ~48px apart) or 5 evenly spaced on the drawn scale.
   const xLabels: { x: number; label: string }[] = [];
-  const cand = xTickSpec ?? [0, 0.25, 0.5, 0.75, 1].map((t) => { const x = finv(f(x0) + (f(x1) - f(x0)) * t); return { x, label: xFormat(x) }; });
+  const cand = xTickSpec ?? (xScale === "linear"
+    ? niceScale(x0, x1, 5).ticks.filter((x) => x >= x0 && x <= x1).map((x) => ({ x, label: xFormat(x) })) // round values (1,200 / 1,400)
+    : [0, 0.25, 0.5, 0.75, 1].map((t) => { const x = finv(f(x0) + (f(x1) - f(x0)) * t); return { x, label: xFormat(x) }; }));
   for (const t of cand) {
     if (t.x < x0 - 1e-9 || t.x > x1 + 1e-9) continue;
     if (xLabels.some((q) => Math.abs(X(q.x) - X(t.x)) < 48)) continue;
