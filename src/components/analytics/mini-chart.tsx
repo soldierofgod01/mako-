@@ -136,12 +136,14 @@ export function Sparkline({
 export interface XYSeries { label: string; color: string; pts: { x: number; y: number }[]; dashed?: boolean }
 
 export function XYChart({
-  series, xFormat, yFormat, vlines = [], height: fixedH, className, xLabel,
+  series, xFormat, yFormat, vlines = [], hlines = [], height: fixedH, className, xLabel,
 }: {
   series: XYSeries[];
   xFormat: (x: number) => string;
   yFormat: (y: number) => string;
   vlines?: { x: number; label: string }[];
+  /** Horizontal reference lines (e.g. zero); included in the y range. */
+  hlines?: { y: number; label?: string }[];
   /** Fixed height; omit to fill the parent (which needs a definite height). */
   height?: number;
   className?: string;
@@ -156,7 +158,7 @@ export function XYChart({
   const L = 8, R = 52, T = 10, B = 22;
   const x0 = Math.min(...all.map((p) => p.x));
   let x1 = Math.max(...all.map((p) => p.x));
-  let y0 = Math.min(...all.map((p) => p.y)), y1 = Math.max(...all.map((p) => p.y));
+  let y0 = Math.min(...all.map((p) => p.y), ...hlines.map((l) => l.y)), y1 = Math.max(...all.map((p) => p.y), ...hlines.map((l) => l.y));
   if (x1 === x0) x1 += 1;
   const yp = (y1 - y0 || 1) * 0.12; y0 -= yp; y1 += yp;
   const pw = Math.max(1, w - L - R), ph = height - T - B;
@@ -189,6 +191,12 @@ export function XYChart({
             ))}
             {xTicks.map((v, i) => (
               <text key={i} x={X(v)} y={height - 6} textAnchor={i === 0 ? "start" : i === xTicks.length - 1 ? "end" : "middle"} className="fill-[#8A8A91]" fontSize={11} fontFamily="var(--font-mono, ui-monospace)">{xFormat(v)}</text>
+            ))}
+            {hlines.map((l) => (
+              <g key={`h${l.y}`}>
+                <line x1={L} x2={L + pw} y1={Y(l.y)} y2={Y(l.y)} stroke="rgba(255,255,255,0.3)" strokeDasharray="3 3" />
+                {l.label && <text x={L + 4} y={Y(l.y) - 5} className="fill-[#A1A1AA]" fontSize={11}>{l.label}</text>}
+              </g>
             ))}
             {vlines.filter((v) => v.x >= x0 && v.x <= x1).map((v) => (
               <g key={v.label}>

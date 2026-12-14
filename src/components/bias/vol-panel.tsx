@@ -178,10 +178,15 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   const term = s?.term.filter((p) => p.days >= 2 && p.days <= 200) ?? [];
   const grid = s?.grid.filter((r) => r.days <= 400) ?? [];
   const [pick, setPick] = useState<number | null>(null);
+  const [peek, setPeek] = useState<number | null>(null); // hover preview; click pins (pick)
   const [mode, setMode] = useState<"heat" | "3d">("heat");
   // Top Smile panel always shows the ~30d expiry; the surface tile has its own smile that follows clicks.
   const smile = s?.smile;
-  const sel = grid.find((r) => r.expiry === pick) ?? grid.find((r) => r.expiry === smile?.expiry) ?? null;
+  const pinned = grid.find((r) => r.expiry === pick) ?? grid.find((r) => r.expiry === smile?.expiry) ?? null;
+  const sel = grid.find((r) => r.expiry === peek) ?? pinned;
+  // Skew by expiry: 25Δ call IV − 25Δ put IV per expiry (≥2d, same window as Term Structure).
+  const skewPts = grid.filter((r) => r.days >= 2 && r.days <= 200 && r.iv[1] != null && r.iv[5] != null).map((r) => ({ x: r.days, y: r.iv[5]! - r.iv[1]! }));
+  const skewMean = skewPts.length ? skewPts.reduce((a, p) => a + p.y, 0) / skewPts.length : 0;
   const fmtK = (k: number) => (k >= 1000 ? `${(k / 1000).toFixed(k >= 10000 ? 0 : 1)}k` : String(+k.toPrecision(3)));
   const coin = vol.coin;
   const cards: React.ReactNode[] = [];
@@ -200,15 +205,11 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
       />
     </Panel>,
   );
-  if (smile) cards.push(
-    <Panel key="smile" title={`${coin} Volatility Smile`} legend={[{ label: "OTM puts", color: PUT_C }, { label: "OTM calls", color: CALL_C }]} note={`IV by strike · ${fmtExp(smile.expiry)} expiry`}>
+  if (skewPts.length >= 3) cards.push(
+    <Panel key="skew" title={`${coin} Skew by Expiry`} legend={[{ label: "25Δ call IV − put IV", color: skewMean < 0 ? PUT_C : CALL_C }]} note="Below 0 = puts bid · above 0 = calls bid">
       <XYChart
-        series={[
-          // Out-of-the-money side only (puts below price, calls above) — the standard smile.
-          { label: "Put IV", color: PUT_C, pts: smile.pts.filter((p) => p.put != null && p.strike <= smile.fwd).map((p) => ({ x: p.strike, y: p.put! })) },
-          { label: "Call IV", color: CALL_C, pts: smile.pts.filter((p) => p.call != null && p.strike >= smile.fwd).map((p) => ({ x: p.strike, y: p.call! })) },
-        ]}
-        xFormat={fmtK} yFormat={(v) => v.toFixed(1)} vlines={[{ x: smile.fwd, label: "price" }]} xLabel="Strike"
+        series={[{ label: "Skew", color: skewMean < 0 ? PUT_C : CALL_C, pts: skewPts }]}
+        xFormat={(d) => `${Math.round(d)}d`} yFormat={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`} hlines={[{ y: 0 }]} vlines={[{ x: 30, label: "30d" }]} xLabel="Expiry in"
       />
     </Panel>,
   );
@@ -220,17 +221,17 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   if (grid.length >= 3) cards.push(
     <Panel key="surface" title={`${coin} Volatility Surface`} height={440} className="xl:col-span-2"
       action={<SurfaceToggle mode={mode} setMode={setMode} />}
-      note={`IV % by expiry × delta · ${surfaceRead(grid) ?? ""} · click ${mode === "heat" ? "a row" : "a point"} to see its smile`}>
+      note={`IV % by expiry × delta · ${surfaceRead(grid) ?? ""} · hover to preview its smile, click to pin`}>
       <div className="flex h-full gap-4">
         <div className="flex-1 min-w-0">
           {mode === "heat"
-            ? <SurfaceHeatmap grid={grid} selected={sel?.expiry ?? null} onSelect={setPick} />
-            : <Surface3D grid={grid} selected={sel?.expiry ?? null} onSelect={setPick} />}
+            ? <SurfaceHeatmap grid={grid} selected={pinned?.expiry ?? null} onSelect={setPick} onPeek={setPeek} />
+            : <Surface3D grid={grid} selected={pinned?.expiry ?? null} onSelect={setPick} onPeek={setPeek} />}
         </div>
         {sel && sel.smile.length >= 4 && (
           <div className="hidden lg:flex w-[30%] min-w-[260px] flex-col border-l border-border pl-3">
             <div className="flex items-baseline justify-between px-1 pt-0.5">
-              <span className="text-[12.5px] font-semibold text-txt-primary">Smile · {fmtExp(sel.expiry)}</span>
+              <span className="text-[12.5px] font-semibold text-txt-primary">Smile · {fmtExp(sel.expiry)}{peek != null && peek !== pinned?.expiry && <span className="ml-1.5 font-normal text-txt-muted">preview</span>}</span>
               <span className="ds-num text-[11.5px] text-txt-muted">{sel.days < 1 ? `${Math.round(sel.days * 24)}h` : `${Math.round(sel.days)}d`}{sel.move != null ? ` · ±${sel.move.toFixed(1)}%` : ""}</span>
             </div>
             <div className="flex-1 min-h-0">

@@ -77,7 +77,7 @@ export function SurfaceToggle({ mode, setMode }: { mode: "heat" | "3d"; setMode:
 
 // ─── Heatmap ────────────────────────────────────────────────────
 
-export function SurfaceHeatmap({ grid, selected, onSelect }: { grid: SurfaceRow[]; selected: number | null; onSelect: (expiry: number) => void }) {
+export function SurfaceHeatmap({ grid, selected, onSelect, onPeek }: { grid: SurfaceRow[]; selected: number | null; onSelect: (expiry: number) => void; onPeek?: (expiry: number | null) => void }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
   const [hov, setHov] = useState<{ r: number; c: number } | null>(null);
   const [lo, hi] = colorRange(grid);
@@ -88,7 +88,7 @@ export function SurfaceHeatmap({ grid, selected, onSelect }: { grid: SurfaceRow[
   const tip = hov ? { row: grid[hov.r], v: grid[hov.r].iv[hov.c], col: SURFACE_COLS[hov.c] } : null;
 
   return (
-    <div ref={ref} className="relative h-full select-none" onMouseLeave={() => setHov(null)}>
+    <div ref={ref} className="relative h-full select-none" onMouseLeave={() => { setHov(null); onPeek?.(null); }}>
       {w > 0 && h > 0 && (
         <svg width={w} height={h} className="block absolute inset-0">
           {SURFACE_COLS.map((c, i) => (
@@ -100,7 +100,7 @@ export function SurfaceHeatmap({ grid, selected, onSelect }: { grid: SurfaceRow[
             const y = HEAD + rh * ri;
             const sel = r.expiry === selected;
             return (
-              <g key={r.expiry} className="cursor-pointer" onClick={() => onSelect(r.expiry)}>
+              <g key={r.expiry} className="cursor-pointer" onClick={() => { onSelect(r.expiry); onPeek?.(null); }}>
                 <text x={4} y={y + rh / 2 + 4} fontSize={fs} fontFamily={MONO} className={sel ? "fill-[#F4F4F5]" : "fill-[#A1A1AA]"}>
                   {fmtExp(r.expiry)} <tspan className="fill-[#6B6B73]">{fmtDays(r.days)}</tspan>
                 </text>
@@ -108,7 +108,7 @@ export function SurfaceHeatmap({ grid, selected, onSelect }: { grid: SurfaceRow[
                   const t = v == null ? 0 : (v - lo) / (hi - lo);
                   const dim = hov != null && hov.r !== ri && hov.c !== ci;
                   return (
-                    <g key={ci} onMouseEnter={() => setHov({ r: ri, c: ci })}>
+                    <g key={ci} onMouseEnter={() => { setHov({ r: ri, c: ci }); onPeek?.(r.expiry); }}>
                       <rect x={LW + cw * ci + 1} y={y + 1} width={Math.max(0, cw - 2)} height={Math.max(0, rh - 2)} rx={3}
                         fill={v == null ? "rgba(255,255,255,0.03)" : ivColor(t)} opacity={dim ? 0.7 : 1} />
                       {v != null && rh >= 13 && cw >= 34 && (
@@ -197,7 +197,7 @@ function niceTicks(lo: number, hi: number, n = 4): number[] {
 
 const DEFAULT_ROT = { yaw: -0.5, pitch: 0.42 };
 
-export function Surface3D({ grid, selected, onSelect }: { grid: SurfaceRow[]; selected?: number | null; onSelect?: (expiry: number) => void }) {
+export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceRow[]; selected?: number | null; onSelect?: (expiry: number) => void; onPeek?: (expiry: number | null) => void }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
   const cv = useRef<HTMLCanvasElement>(null);
   const [rot, setRot] = useState(DEFAULT_ROT);
@@ -205,6 +205,56 @@ export function Surface3D({ grid, selected, onSelect }: { grid: SurfaceRow[]; se
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; lx: number; lt: number; v: number; moved: boolean } | null>(null);
   const spin = useRef<number | null>(null);
   const verts = useRef<{ r: number; c: number; sx: number; sy: number }[]>([]);
+  // Zoom (k ≥ 1) towards the cursor, eased. Wheel zooms only after the surface is clicked/dragged
+  // (until the pointer leaves) so page scroll isn't hijacked; a trackpad pinch (ctrl+wheel) always zooms.
+  const [view, setView] = useState({ k: 1, tx: 0, ty: 0 });
+  const target = useRef({ k: 1, tx: 0, ty: 0 });
+  const cur = useRef({ k: 1, tx: 0, ty: 0 }); // mutated only in the animation step
+  const ease = useRef<number | null>(null);
+  const active = useRef(false);
+  const [hint, setHint] = useState(false);
+  const hintT = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const box = useRef<HTMLDivElement | null>(null);
+  const setRefs = (el: HTMLDivElement | null) => { box.current = el; ref(el); };
+
+  const animate = () => {
+    if (ease.current) return;
+    const step = () => {
+      const c = cur.current, g = target.current;
+      const n = { k: c.k + (g.k - c.k) * 0.28, tx: c.tx + (g.tx - c.tx) * 0.28, ty: c.ty + (g.ty - c.ty) * 0.28 };
+      const done = Math.abs(n.k - g.k) < 0.002 && Math.abs(n.tx - g.tx) < 0.3 && Math.abs(n.ty - g.ty) < 0.3;
+      cur.current = done ? { ...g } : n;
+      setView(cur.current);
+      ease.current = done ? null : requestAnimationFrame(step);
+    };
+    ease.current = requestAnimationFrame(step);
+  };
+  const resetView = () => { target.current = { k: 1, tx: 0, ty: 0 }; animate(); };
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !active.current) {
+        setHint(true);
+        if (hintT.current) clearTimeout(hintT.current);
+        hintT.current = setTimeout(() => setHint(false), 1400);
+        return; // let the page scroll
+      }
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const mx = e.clientX - r.left, my = e.clientY - r.top;
+      const g = target.current;
+      const k = Math.max(1, Math.min(5, g.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015))));
+      if (k === 1) { target.current = { k: 1, tx: 0, ty: 0 }; }
+      else target.current = { k, tx: mx - ((mx - g.tx) * k) / g.k, ty: my - ((my - g.ty) * k) / g.k };
+      animate();
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  useEffect(() => () => { if (ease.current) cancelAnimationFrame(ease.current); if (hintT.current) clearTimeout(hintT.current); }, []);
+  useEffect(() => { onPeek?.(hover ? grid[hover.r]?.expiry ?? null : null); }, [hover, grid, onPeek]);
 
   useEffect(() => () => { if (spin.current) cancelAnimationFrame(spin.current); }, []);
 
@@ -248,7 +298,7 @@ export function Surface3D({ grid, selected, onSelect }: { grid: SurfaceRow[]; se
     const pad = 18;
     const S = Math.min((w - pad * 2) / (u1 - u0), (h - pad * 2 - 16) / (v1 - v0));
     const ox = w / 2 - ((u0 + u1) / 2) * S, oy = (h - 16) / 2 - ((v0 + v1) / 2) * S;
-    const P = (x: number, y: number, z: number) => { const p = raw(x, y, z); return { sx: ox + p.u * S, sy: oy + p.v * S, d: p.d }; };
+    const P = (x: number, y: number, z: number) => { const p = raw(x, y, z); return { sx: (ox + p.u * S) * view.k + view.tx, sy: (oy + p.v * S) * view.k + view.ty, d: p.d }; };
     const line = (a: { sx: number; sy: number }, b: { sx: number; sy: number }) => { g.beginPath(); g.moveTo(a.sx, a.sy); g.lineTo(b.sx, b.sy); g.stroke(); };
 
     // Which walls are at the back
@@ -383,15 +433,17 @@ export function Surface3D({ grid, selected, onSelect }: { grid: SurfaceRow[]; se
     const top = P(edge.x, edge.y, ZH);
     g.fillStyle = "#C2C2C8";
     g.fillText("IV %", top.sx + (leftSide ? -8 : 8), top.sy - 16);
-  }, [grid, w, h, rot, hover, selected]);
+  }, [grid, w, h, rot, hover, selected, view]);
 
   const stopSpin = () => { if (spin.current) { cancelAnimationFrame(spin.current); spin.current = null; } };
   const tip = hover ? { row: grid[hover.r], col: SURFACE_COLS[hover.c], v: grid[hover.r].iv[hover.c] } : null;
 
   return (
-    <div ref={ref} className={cn("relative h-full select-none touch-none", hover ? "cursor-pointer" : "cursor-grab active:cursor-grabbing")}
+    <div ref={setRefs} className={cn("relative h-full select-none touch-none", hover ? "cursor-pointer" : "cursor-grab active:cursor-grabbing")}
       onPointerDown={(e) => {
         stopSpin();
+        active.current = true;
+        setHint(false);
         drag.current = { x: e.clientX, y: e.clientY, ...rot, lx: e.clientX, lt: performance.now(), v: 0, moved: false };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
@@ -425,8 +477,8 @@ export function Surface3D({ grid, selected, onSelect }: { grid: SurfaceRow[]; se
         };
         spin.current = requestAnimationFrame(step);
       }}
-      onPointerLeave={() => { if (!drag.current) setHover(null); }}
-      onDoubleClick={() => { stopSpin(); setRot(DEFAULT_ROT); }}>
+      onPointerLeave={() => { active.current = false; if (!drag.current) setHover(null); }}
+      onDoubleClick={() => { stopSpin(); setRot(DEFAULT_ROT); resetView(); }}>
       <canvas ref={cv} style={{ width: w, height: h }} className="block absolute inset-0" />
       {tip && (
         <div className="pointer-events-none absolute ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg"
@@ -436,7 +488,12 @@ export function Surface3D({ grid, selected, onSelect }: { grid: SurfaceRow[]; se
           {tip.row.move != null && <div className="text-txt-muted">±{tip.row.move.toFixed(1)}% priced to expiry</div>}
         </div>
       )}
-      <div className="absolute bottom-1 right-2 text-[11px] text-txt-muted pointer-events-none">Drag to rotate · double-click to reset</div>
+      {hint && (
+        <div className="pointer-events-none absolute inset-x-0 top-2 flex justify-center">
+          <span className="text-[12px] text-txt-secondary bg-elevated-2 rounded-md px-2.5 py-1 shadow-lg">Click the surface, then scroll to zoom</span>
+        </div>
+      )}
+      <div className="absolute bottom-1 right-2 text-[11px] text-txt-muted pointer-events-none">Drag to rotate · scroll to zoom · double-click to reset</div>
     </div>
   );
 }
