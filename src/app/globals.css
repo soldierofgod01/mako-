@@ -324,3 +324,5 @@ body {
 .mako-grow { transform-box: fill-box; transform-origin: 50% 100%; animation: makoGrow 700ms cubic-bezier(.22, .8, .3, 1) both; }
 .mako-fade { animation: makoFade 600ms ease-out both; }
 @media (prefers-reduced-motion: reduce) { .mako-reveal, .mako-grow, .mako-fade { animation: none; } }
+/* Hold chart draw-ins while the loading screen covers the page (BootSplash sets the attribute). */
+html[data-mako-booting] .mako-reveal, html[data-mako-booting] .mako-grow, html[data-mako-booting] .mako-fade { animation-play-state: paused; }
