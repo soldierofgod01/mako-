@@ -238,7 +238,7 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
               <span className="text-[12.5px] font-semibold text-txt-primary whitespace-nowrap">Smile · {fmtExp(sel.expiry)}{peek != null && peek !== pinned?.expiry && <span className="ml-1.5 font-normal text-txt-muted">preview</span>}</span>
               {isCustom && defaultRow && (
                 <button onClick={() => setPick(null)} title={`Back to ${fmtExp(defaultRow.expiry)} (nearest 30 days)`} aria-label="Reset smile to the default expiry"
-                  className="h-6 w-6 grid place-items-center rounded-md border border-border-strong text-[13px] text-txt-secondary hover:text-txt-primary hover:bg-elevated-2">
+                  className="h-6 w-6 grid place-items-center rounded-md bg-elevated-2 border border-white/25 text-[15px] leading-none text-txt-primary hover:bg-white/15 hover:border-white/40">
                   ↺
                 </button>
               )}
