@@ -136,92 +136,277 @@ export function SurfaceHeatmap({ grid, selected, onSelect }: { grid: SurfaceRow[
 }
 
 // ─── 3D ─────────────────────────────────────────────────────────
+// Canvas 2D renderer, no 3D library: smoothed mesh (Catmull-Rom, 4× per cell),
+// colour = IV, shading = simple light, painter's order. Axis box with IV
+// gridlines on the back walls, labels on the near edges, auto-fit to the tile.
+
+const SUB = 4;
+const ZH = 1.15; // surface height in world units (x, y span −1..1)
+
+/** Fill nulls along each column (same delta) from neighbouring expiries, then along the row. */
+function filled(grid: SurfaceRow[]): number[][] {
+  const out = grid.map((r) => r.iv.slice());
+  const nR = out.length, nC = SURFACE_COLS.length;
+  for (let c = 0; c < nC; c++) {
+    for (let r = 0; r < nR; r++) {
+      if (out[r][c] != null) continue;
+      let a = r - 1, b = r + 1;
+      while (a >= 0 && out[a][c] == null) a--;
+      while (b < nR && out[b][c] == null) b++;
+      const va = a >= 0 ? out[a][c] : null, vb = b < nR ? out[b][c] : null;
+      out[r][c] = va != null && vb != null ? va + ((vb - va) * (r - a)) / (b - a) : va ?? vb;
+    }
+  }
+  for (const row of out) for (let c = 0; c < nC; c++) {
+    if (row[c] != null) continue;
+    const near = row.map((v, i) => ({ v, d: Math.abs(i - c) })).filter((p) => p.v != null).sort((p, q) => p.d - q.d)[0];
+    row[c] = near?.v ?? 0;
+  }
+  return out as number[][];
+}
+
+const cr = (p0: number, p1: number, p2: number, p3: number, t: number) =>
+  0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+
+function niceTicks(lo: number, hi: number, n = 4): number[] {
+  const raw = (hi - lo) / n;
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw) ?? raw;
+  const out: number[] = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+
+const DEFAULT_ROT = { yaw: -0.55, pitch: 0.52 };
 
 export function Surface3D({ grid }: { grid: SurfaceRow[] }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
   const cv = useRef<HTMLCanvasElement>(null);
-  const [rot, setRot] = useState({ yaw: -0.65, pitch: 0.6 });
-  const drag = useRef<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
+  const [rot, setRot] = useState(DEFAULT_ROT);
+  const [hover, setHover] = useState<{ r: number; c: number; x: number; y: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; lx: number; lt: number; v: number } | null>(null);
+  const spin = useRef<number | null>(null);
+  const verts = useRef<{ r: number; c: number; sx: number; sy: number }[]>([]);
+
+  useEffect(() => () => { if (spin.current) cancelAnimationFrame(spin.current); }, []);
 
   useEffect(() => {
     const c = cv.current;
     if (!c || w <= 0 || h <= 0 || grid.length < 2) return;
     const dpr = window.devicePixelRatio || 1;
-    c.width = w * dpr; c.height = h * dpr;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     const g = c.getContext("2d")!;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, w, h);
 
-    const [lo, hi] = surfaceRange(grid);
-    const nC = SURFACE_COLS.length;
-    const sd0 = Math.sqrt(grid[0].days), sd1 = Math.sqrt(grid[grid.length - 1].days);
-    const X = (ci: number) => (ci / (nC - 1)) * 2 - 1;
-    const Y = (ri: number) => (sd1 > sd0 ? ((Math.sqrt(grid[ri].days) - sd0) / (sd1 - sd0)) * 2 - 1 : 0);
-    const Z = (v: number) => ((v - lo) / (hi - lo)) * 1.1;
-    const cy = Math.cos(rot.yaw), sy = Math.sin(rot.yaw), cp = Math.cos(rot.pitch), sp = Math.sin(rot.pitch);
-    const s = Math.min(w * 0.34, h * 0.42);
-    const ox = w / 2, oy = h * 0.58;
-    const P = (x: number, y: number, z: number) => {
-      const xr = x * cy - y * sy, yr = x * sy + y * cy;
-      return { sx: ox + xr * s, sy: oy - (z - 0.55) * cp * s - yr * sp * s, d: yr * cp - (z - 0.55) * sp };
+    const V = filled(grid);
+    const nR = V.length, nC = SURFACE_COLS.length;
+    const [lo0, hi0] = surfaceRange(grid);
+    const ticks = niceTicks(lo0, hi0);
+    const zlo = Math.min(lo0, ticks[0] ?? lo0), zhi = Math.max(hi0, ticks[ticks.length - 1] ?? hi0);
+    const sd0 = Math.sqrt(grid[0].days), sd1 = Math.sqrt(grid[nR - 1].days);
+    const Xc = (ci: number) => (ci / (nC - 1)) * 2 - 1;
+    const Yr = (ri: number) => {
+      // fractional row → sqrt(days) position
+      const i = Math.max(0, Math.min(nR - 1, Math.floor(ri))), j = Math.min(nR - 1, i + 1), f = ri - i;
+      const sd = Math.sqrt(grid[i].days) * (1 - f) + Math.sqrt(grid[j].days) * f;
+      return sd1 > sd0 ? ((sd - sd0) / (sd1 - sd0)) * 2 - 1 : 0;
     };
+    const Z = (v: number) => ((v - zlo) / (zhi - zlo || 1)) * ZH;
 
-    // Floor outline
-    g.setLineDash([3, 3]);
-    g.strokeStyle = "rgba(255,255,255,0.14)";
-    g.beginPath();
-    [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].forEach(([x, y], i) => { const p = P(x, y, 0); if (i) g.lineTo(p.sx, p.sy); else g.moveTo(p.sx, p.sy); });
-    g.stroke();
-    g.setLineDash([]);
+    // Camera
+    const cy = Math.cos(rot.yaw), sy = Math.sin(rot.yaw), cp = Math.cos(rot.pitch), sp = Math.sin(rot.pitch);
+    const raw = (x: number, y: number, z: number) => {
+      const xr = x * cy - y * sy, yr = x * sy + y * cy, zc = z - ZH / 2;
+      return { u: xr, v: -(zc * cp + yr * sp), d: yr * cp - zc * sp };
+    };
+    // Fit the box (+ label margin) into the tile
+    const corners: [number, number, number][] = [];
+    for (const x of [-1.25, 1.25]) for (const y of [-1.25, 1.25]) for (const z of [0, ZH]) corners.push([x, y, z]);
+    const pr = corners.map(([x, y, z]) => raw(x, y, z));
+    const u0 = Math.min(...pr.map((p) => p.u)), u1 = Math.max(...pr.map((p) => p.u));
+    const v0 = Math.min(...pr.map((p) => p.v)), v1 = Math.max(...pr.map((p) => p.v));
+    const pad = 28;
+    const S = Math.min((w - pad * 2) / (u1 - u0), (h - pad * 2 - 16) / (v1 - v0));
+    const ox = w / 2 - ((u0 + u1) / 2) * S, oy = (h - 16) / 2 - ((v0 + v1) / 2) * S;
+    const P = (x: number, y: number, z: number) => { const p = raw(x, y, z); return { sx: ox + p.u * S, sy: oy + p.v * S, d: p.d }; };
+    const line = (a: { sx: number; sy: number }, b: { sx: number; sy: number }) => { g.beginPath(); g.moveTo(a.sx, a.sy); g.lineTo(b.sx, b.sy); g.stroke(); };
 
-    // Quads, painter's order (far first)
-    const quads: { pts: ReturnType<typeof P>[]; v: number; d: number }[] = [];
-    for (let ri = 0; ri < grid.length - 1; ri++) {
-      for (let ci = 0; ci < nC - 1; ci++) {
-        const vs = [grid[ri].iv[ci], grid[ri].iv[ci + 1], grid[ri + 1].iv[ci + 1], grid[ri + 1].iv[ci]];
-        if (vs.some((v) => v == null)) continue;
-        const [a, b, cc, d] = vs as number[];
-        const pts = [P(X(ci), Y(ri), Z(a)), P(X(ci + 1), Y(ri), Z(b)), P(X(ci + 1), Y(ri + 1), Z(cc)), P(X(ci), Y(ri + 1), Z(d))];
-        quads.push({ pts, v: (a + b + cc + d) / 4, d: pts.reduce((m, p) => m + p.d, 0) / 4 });
+    // Which walls are at the back
+    const xf = P(-1, 0, ZH / 2).d > P(1, 0, ZH / 2).d ? -1 : 1, xn = -xf;
+    const yf = P(0, -1, ZH / 2).d > P(0, 1, ZH / 2).d ? -1 : 1, yn = -yf;
+
+    // Floor + back walls
+    const quad = (pts: { sx: number; sy: number }[], fill: string) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p.sx, p.sy) : g.moveTo(p.sx, p.sy))); g.closePath(); g.fillStyle = fill; g.fill(); };
+    quad([P(-1, -1, 0), P(1, -1, 0), P(1, 1, 0), P(-1, 1, 0)], "rgba(255,255,255,0.018)");
+    quad([P(xf, -1, 0), P(xf, 1, 0), P(xf, 1, ZH), P(xf, -1, ZH)], "rgba(255,255,255,0.014)");
+    quad([P(-1, yf, 0), P(1, yf, 0), P(1, yf, ZH), P(-1, yf, ZH)], "rgba(255,255,255,0.014)");
+    g.lineWidth = 1;
+    g.strokeStyle = "rgba(255,255,255,0.06)";
+    for (let ci = 0; ci < nC; ci++) { line(P(Xc(ci), -1, 0), P(Xc(ci), 1, 0)); line(P(Xc(ci), yf, 0), P(Xc(ci), yf, ZH)); }
+    for (let ri = 0; ri < nR; ri++) { line(P(-1, Yr(ri), 0), P(1, Yr(ri), 0)); line(P(xf, Yr(ri), 0), P(xf, Yr(ri), ZH)); }
+    for (const t of ticks) {
+      g.strokeStyle = "rgba(255,255,255,0.09)";
+      const z = Z(t);
+      line(P(xf, -1, z), P(xf, 1, z));
+      line(P(-1, yf, z), P(1, yf, z));
+    }
+    g.strokeStyle = "rgba(255,255,255,0.16)";
+    line(P(xf, yf, 0), P(xf, yf, ZH));
+    [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].reduce((a, b) => { line(P(a[0], a[1], 0), P(b[0], b[1], 0)); return b; });
+
+    // Smoothed mesh
+    const at = (r: number, c: number) => V[Math.max(0, Math.min(nR - 1, r))][Math.max(0, Math.min(nC - 1, c))];
+    const fr = (nR - 1) * SUB + 1, fc = (nC - 1) * SUB + 1;
+    const fine: number[][] = [];
+    for (let i = 0; i < fr; i++) {
+      const r = Math.floor(i / SUB), tr = (i % SUB) / SUB;
+      const row: number[] = [];
+      for (let j = 0; j < fc; j++) {
+        const cc = Math.floor(j / SUB), tc = (j % SUB) / SUB;
+        const col = (rr: number) => cr(at(rr, cc - 1), at(rr, cc), at(rr, cc + 1), at(rr, cc + 2), tc);
+        row.push(cr(col(r - 1), col(r), col(r + 1), col(r + 2), tr));
       }
+      fine.push(row);
+    }
+    const W = (i: number, j: number) => ({ x: Xc(j / SUB), y: Yr(i / SUB), z: Z(fine[i][j]) });
+    const L = (() => { const l = [-0.45, -0.6, 0.66]; const n = Math.hypot(...l); return l.map((x) => x / n); })();
+    const quads: { p: ReturnType<typeof P>[]; v: number; d: number; shade: number; i: number; j: number }[] = [];
+    for (let i = 0; i < fr - 1; i++) for (let j = 0; j < fc - 1; j++) {
+      const a = W(i, j), b = W(i, j + 1), c2 = W(i + 1, j + 1), d = W(i + 1, j);
+      const e1 = [c2.x - a.x, c2.y - a.y, c2.z - a.z], e2 = [d.x - b.x, d.y - b.y, d.z - b.z];
+      let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+      const nl = Math.hypot(...n) || 1; n = n.map((x) => x / nl);
+      if (n[2] < 0) n = n.map((x) => -x);
+      const shade = 0.62 + 0.38 * Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]);
+      const p = [P(a.x, a.y, a.z), P(b.x, b.y, b.z), P(c2.x, c2.y, c2.z), P(d.x, d.y, d.z)];
+      quads.push({ p, v: (fine[i][j] + fine[i][j + 1] + fine[i + 1][j + 1] + fine[i + 1][j]) / 4, d: p.reduce((m, q) => m + q.d, 0) / 4, shade, i, j });
     }
     quads.sort((a, b) => b.d - a.d);
+    const rgb = (t: number) => ivColor(t).match(/\d+/g)!.map(Number);
     for (const q of quads) {
+      const [r0, g0, b0] = rgb((q.v - lo0) / (hi0 - lo0));
+      const col = `rgb(${Math.round(r0 * q.shade)},${Math.round(g0 * q.shade)},${Math.round(b0 * q.shade)})`;
       g.beginPath();
-      q.pts.forEach((p, i) => (i ? g.lineTo(p.sx, p.sy) : g.moveTo(p.sx, p.sy)));
+      q.p.forEach((p, k) => (k ? g.lineTo(p.sx, p.sy) : g.moveTo(p.sx, p.sy)));
       g.closePath();
-      g.fillStyle = ivColor((q.v - lo) / (hi - lo));
-      g.fill();
-      g.strokeStyle = "rgba(8,8,10,0.55)";
-      g.lineWidth = 1;
-      g.stroke();
+      g.fillStyle = col; g.strokeStyle = col; g.lineWidth = 0.6;
+      g.fill(); g.stroke(); // stroke in fill colour hides seams
+      // Real grid lines (expiries / deltas) drawn with their quad so they hide correctly
+      g.strokeStyle = "rgba(10,8,16,0.45)"; g.lineWidth = 1;
+      if (q.i % SUB === 0) line(q.p[0], q.p[1]);
+      if (q.j % SUB === 0) line(q.p[0], q.p[3]);
+      if (q.i === fr - 2) line(q.p[3], q.p[2]);
+      if (q.j === fc - 2) line(q.p[1], q.p[2]);
     }
 
-    // Axis labels: deltas along the nearest expiry, expiries along the put wing.
-    g.font = `11px ${getComputedStyle(c).getPropertyValue("--font-mono") || "ui-monospace"}`;
+    // Hover: highlight that expiry's smile across the surface
+    const vs: typeof verts.current = [];
+    for (let ri = 0; ri < nR; ri++) for (let ci = 0; ci < nC; ci++) { const p = P(Xc(ci), Yr(ri), Z(V[ri][ci])); vs.push({ r: ri, c: ci, sx: p.sx, sy: p.sy }); }
+    verts.current = vs;
+    if (hover) {
+      g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = 1.5;
+      g.beginPath();
+      for (let j = 0; j < fc; j++) { const p = P(Xc(j / SUB), Yr(hover.r), Z(fine[hover.r * SUB][j])); if (j) g.lineTo(p.sx, p.sy); else g.moveTo(p.sx, p.sy); }
+      g.stroke();
+      const p = P(Xc(hover.c), Yr(hover.r), Z(V[hover.r][hover.c]));
+      g.fillStyle = "#fff"; g.beginPath(); g.arc(p.sx, p.sy, 3.5, 0, Math.PI * 2); g.fill();
+    }
+
+    // Labels
+    const mono = (getComputedStyle(c).getPropertyValue("--font-mono").trim() || "ui-monospace");
+    g.font = `11px ${mono}`;
+    g.textBaseline = "middle";
+    const out = (x: number, y: number, ex: number, ey: number, k = 16) => {
+      const a = P(x, y, 0), b = P(x + ex, y + ey, 0);
+      const dx = b.sx - a.sx, dy = b.sy - a.sy, n = Math.hypot(dx, dy) || 1;
+      return { sx: a.sx + (dx / n) * k, sy: a.sy + (dy / n) * k, dx: dx / n };
+    };
+    // Deltas along the near expiry edge
     g.fillStyle = "#8A8A91";
-    g.textAlign = "center";
-    SURFACE_COLS.forEach((col, ci) => { const p = P(X(ci), -1.18, 0); g.fillText(col.label, p.sx, p.sy + 4); });
-    g.textAlign = "right";
-    const every = Math.max(1, Math.ceil(grid.length / 5));
-    grid.forEach((r, ri) => {
-      if (ri % every && ri !== grid.length - 1) return;
-      const p = P(-1.12, Y(ri), 0);
-      g.fillText(`${fmtExp(r.expiry)}`, p.sx, p.sy + 4);
+    SURFACE_COLS.forEach((col, ci) => {
+      const p = out(Xc(ci), yn, 0, yn);
+      g.textAlign = p.dx > 0.35 ? "left" : p.dx < -0.35 ? "right" : "center";
+      g.fillStyle = col.type == null ? "#D4D4D8" : "#8A8A91";
+      g.fillText(col.label, p.sx, p.sy);
     });
-  }, [grid, w, h, rot]);
+    // Expiries along the near delta edge, skipping ones that would collide
+    g.fillStyle = "#8A8A91";
+    const order = [...grid.keys()];
+    const placed: { sx: number; sy: number }[] = [];
+    for (const ri of [order[0], order[order.length - 1], ...order.slice(1, -1)]) {
+      const p = out(xn, Yr(ri), xn, 0);
+      if (placed.some((q) => Math.abs(q.sy - p.sy) < 14 && Math.abs(q.sx - p.sx) < 70)) continue;
+      placed.push(p);
+      g.textAlign = p.dx < 0 ? "right" : "left";
+      g.fillText(fmtExp(grid[ri].expiry), p.sx, p.sy);
+    }
+    // IV ticks on the outer vertical edge of a back wall
+    const cand = [P(xf, yn, 0), P(xn, yf, 0)];
+    const edge = cand[0].sx < cand[1].sx ? { x: xf, y: yn } : { x: xn, y: yf };
+    const leftSide = Math.min(cand[0].sx, cand[1].sx) === P(edge.x, edge.y, 0).sx;
+    g.textAlign = leftSide ? "right" : "left";
+    g.strokeStyle = "rgba(255,255,255,0.16)";
+    line(P(edge.x, edge.y, 0), P(edge.x, edge.y, ZH));
+    for (const t of ticks) {
+      const p = P(edge.x, edge.y, Z(t));
+      g.fillStyle = "#8A8A91";
+      g.fillText(`${t}`, p.sx + (leftSide ? -8 : 8), p.sy);
+    }
+    const top = P(edge.x, edge.y, ZH);
+    g.fillStyle = "#C2C2C8";
+    g.fillText("IV %", top.sx + (leftSide ? -8 : 8), top.sy - 16);
+  }, [grid, w, h, rot, hover]);
+
+  const stopSpin = () => { if (spin.current) { cancelAnimationFrame(spin.current); spin.current = null; } };
+  const tip = hover ? { row: grid[hover.r], col: SURFACE_COLS[hover.c], v: grid[hover.r].iv[hover.c] } : null;
 
   return (
     <div ref={ref} className="relative h-full cursor-grab active:cursor-grabbing select-none touch-none"
-      onPointerDown={(e) => { drag.current = { x: e.clientX, y: e.clientY, ...rot }; e.currentTarget.setPointerCapture(e.pointerId); }}
+      onPointerDown={(e) => {
+        stopSpin();
+        drag.current = { x: e.clientX, y: e.clientY, ...rot, lx: e.clientX, lt: performance.now(), v: 0 };
+        e.currentTarget.setPointerCapture(e.pointerId);
+        setHover(null);
+      }}
       onPointerMove={(e) => {
         const d = drag.current;
-        if (!d) return;
-        setRot({ yaw: d.yaw + (e.clientX - d.x) * 0.008, pitch: Math.max(0.15, Math.min(1.35, d.pitch + (e.clientY - d.y) * 0.006)) });
+        if (d) {
+          const now = performance.now();
+          d.v = ((e.clientX - d.lx) * 0.008) / Math.max(1, now - d.lt) * 16;
+          d.lx = e.clientX; d.lt = now;
+          setRot({ yaw: d.yaw + (e.clientX - d.x) * 0.008, pitch: Math.max(0.12, Math.min(1.25, d.pitch + (e.clientY - d.y) * 0.006)) });
+          return;
+        }
+        const r = e.currentTarget.getBoundingClientRect();
+        const mx = e.clientX - r.left, my = e.clientY - r.top;
+        let best: { r: number; c: number; sx: number; sy: number } | null = null, bd = 22 * 22;
+        for (const v of verts.current) { const dd = (v.sx - mx) ** 2 + (v.sy - my) ** 2; if (dd < bd) { bd = dd; best = v; } }
+        setHover(best ? { r: best.r, c: best.c, x: mx, y: my } : null);
       }}
-      onPointerUp={() => { drag.current = null; }}
-      onDoubleClick={() => setRot({ yaw: -0.65, pitch: 0.6 })}>
+      onPointerUp={() => {
+        const d = drag.current;
+        drag.current = null;
+        if (!d || Math.abs(d.v) < 0.002 || performance.now() - d.lt > 80) return;
+        let v = d.v;
+        const step = () => {
+          v *= 0.94;
+          setRot((p) => ({ ...p, yaw: p.yaw + v }));
+          spin.current = Math.abs(v) > 0.0008 ? requestAnimationFrame(step) : null;
+        };
+        spin.current = requestAnimationFrame(step);
+      }}
+      onPointerLeave={() => { if (!drag.current) setHover(null); }}
+      onDoubleClick={() => { stopSpin(); setRot(DEFAULT_ROT); }}>
       <canvas ref={cv} style={{ width: w, height: h }} className="block absolute inset-0" />
+      {tip && (
+        <div className="pointer-events-none absolute ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg"
+          style={{ left: Math.min(hover!.x + 14, w - 190), top: Math.max(4, hover!.y - 64) }}>
+          <div className="text-txt-secondary">{fmtExp(tip.row.expiry)} · {fmtDays(tip.row.days)} · {tip.col.label}</div>
+          <div className="text-txt-primary">IV {tip.v != null ? `${tip.v.toFixed(1)}%` : "no quote (filled)"}</div>
+          {tip.row.move != null && <div className="text-txt-muted">±{tip.row.move.toFixed(1)}% priced to expiry</div>}
+        </div>
+      )}
       <div className="absolute bottom-1 right-2 text-[11px] text-txt-muted pointer-events-none">Drag to rotate · double-click to reset</div>
     </div>
   );
