@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useSize } from "@/components/analytics/mini-chart";
 import { SURFACE_COLS, type SurfaceRow } from "@/lib/vol/options";
@@ -215,7 +215,7 @@ export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceR
   const [hint, setHint] = useState(false);
   const hintT = useRef<ReturnType<typeof setTimeout> | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
-  const setRefs = (el: HTMLDivElement | null) => { box.current = el; ref(el); };
+  const setRefs = useCallback((el: HTMLDivElement | null) => { box.current = el; ref(el); }, [ref]); // stable, or React re-runs it every render
 
   const animate = () => {
     if (ease.current) return;
