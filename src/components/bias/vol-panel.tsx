@@ -17,6 +17,8 @@ const usd = (x: number) => fmtUsd(x).replace("+", "");
 const pts = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(1)}`;
 /** Strikes without trailing zeros (78, 1.35, 64,000). */
 const fmtStrike = (k: number) => (k >= 1000 ? k.toLocaleString("en-US", { maximumFractionDigits: 0 }) : String(+k.toPrecision(6)));
+/** Short strike label: 45.5k above 10k; full below (1,450 / 78 / 1.35) so neighbours never round to the same label. */
+const shortK = (k: number) => (k >= 10000 ? `${+(k / 1000).toFixed(1)}k` : fmtStrike(k));
 const fmtExp = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 /** Value colour only where it has a side: skew (orange = puts bid, cyan = calls bid). */
@@ -177,7 +179,9 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   if (rvSeries) ivrv.push({ kind: "line", color: RV_C, data: rvSeries, lastValue: false });
   const ivLast = ivSeries?.[ivSeries.length - 1]?.v ?? null, ivFirst = ivSeries?.[0]?.v ?? null;
   const rvLast = rvSeries?.[rvSeries.length - 1]?.v ?? null;
-  const ivrvRead = ivRvRead(ivLast, ivFirst, rvLast, vol.dvolNow != null ? "DVOL" : "Implied");
+  const rvFirst = rvSeries?.[0]?.v ?? null;
+  const ivrvRead = ivRvRead(ivLast, ivFirst, rvLast, vol.dvolNow != null ? "DVOL" : "Implied")
+    ?? (rvLast != null ? `Realised ${rvLast.toFixed(0)}${rvFirst != null && Math.abs(rvLast - rvFirst) >= 5 ? `, ${rvLast > rvFirst ? "up" : "down"} ${Math.abs(rvLast - rvFirst).toFixed(0)} pts in 30 days` : ""}. No implied vol index for ${vol.coin}, so there's nothing to compare it with.` : null);
   // Sub-2-day expiries are dropped: their ATM IV is noisy and squashed the curve.
   const term = s?.term.filter((p) => p.days >= 2 && p.days <= 200) ?? [];
   const grid = s?.grid.filter((r) => r.days <= 400) ?? [];
@@ -196,7 +200,7 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   const skewRows = grid.filter((r) => r.days >= 2 && r.days <= 200 && r.iv[1] != null && r.iv[5] != null);
   const skewPts = skewRows.map((r) => ({ x: r.days, y: r.iv[5]! - r.iv[1]! }));
   const skewMean = skewPts.length ? skewPts.reduce((a, p) => a + p.y, 0) / skewPts.length : 0;
-  const fmtK = (k: number) => (k >= 1000 ? `${(k / 1000).toFixed(k >= 10000 ? 0 : 1)}k` : String(+k.toPrecision(3)));
+  const fmtK = shortK;
   const coin = vol.coin;
   const cards: React.ReactNode[] = [];
   if (ivrv.length > 0) cards.push(
@@ -296,23 +300,28 @@ function termRead(term: { days: number; expiry: number; atmIv: number }[]): stri
   const front = term[0], back = term[term.length - 1];
   const diff = front.atmIv - back.atmIv;
   const peak = term.slice(1, -1).reduce((b, p) => (p.atmIv > b.atmIv ? p : b), term[1]);
-  const hump = peak.atmIv > Math.max(front.atmIv, back.atmIv) + 1 ? ` Hump at ${fmtExp(peak.expiry)} (${peak.atmIv.toFixed(1)}), likely an event priced there.` : "";
-  const shape = diff > 2 ? `Inverted: near-term vol ${diff.toFixed(1)} pts above ${fmtExp(back.expiry)}, so the market is paying up for the next few days.`
-    : diff < -2 ? `Upward sloping: near term ${Math.abs(diff).toFixed(1)} pts below ${fmtExp(back.expiry)}, a calm front.`
-      : "Flat: no near-term premium.";
-  return shape + hump;
+  if (peak.atmIv > Math.max(front.atmIv, back.atmIv) + 1) {
+    return `Humped: vol peaks at ${fmtExp(peak.expiry)} (${peak.atmIv.toFixed(1)}), ${(peak.atmIv - Math.max(front.atmIv, back.atmIv)).toFixed(1)} pts above both ends. Likely an event priced around that date.`;
+  }
+  if (diff > 2) return `Inverted: near-term vol ${diff.toFixed(1)} pts above ${fmtExp(back.expiry)}, so the market is paying up for the next few days.`;
+  if (diff < -2) return `Upward sloping: near term ${Math.abs(diff).toFixed(1)} pts below ${fmtExp(back.expiry)}, a calm front.`;
+  return "Flat: no near-term premium.";
 }
 
 function skewRead(rows: { expiry: number; iv: (number | null)[] }[]): string | null {
   const sk = rows.map((r) => ({ e: r.expiry, v: r.iv[5]! - r.iv[1]! }));
   if (sk.length < 3) return null;
-  const neg = sk.filter((p) => p.v < -1).length, pos = sk.filter((p) => p.v > 1).length;
+  // Within ±1 vol pt counts as neutral, so noise doesn't read as a lean or a flip.
+  const side = (v: number) => (v < -1 ? -1 : v > 1 ? 1 : 0);
+  const neg = sk.filter((p) => side(p.v) < 0).length, pos = sk.filter((p) => side(p.v) > 0).length;
   const most = sk.reduce((b, p) => (Math.abs(p.v) > Math.abs(b.v) ? p : b), sk[0]);
   if (neg === sk.length) return `Puts bid at every expiry; downside protection is priciest at ${fmtExp(most.e)} (${pts(most.v)}).`;
   if (pos === sk.length) return `Calls bid at every expiry; upside demand is strongest at ${fmtExp(most.e)} (${pts(most.v)}).`;
-  const flip = sk.findIndex((p, i) => i > 0 && Math.sign(p.v) !== Math.sign(sk[i - 1].v));
-  if (flip > 0) return `${sk[0].v < 0 ? "Puts" : "Calls"} bid near term, ${sk[flip].v < 0 ? "puts" : "calls"} from ${fmtExp(sk[flip].e)} out.`;
-  return "Mostly balanced: no strong lean to puts or calls.";
+  if (neg + pos <= sk.length / 2) return "Mostly balanced: no strong lean to puts or calls.";
+  const leaning = sk.filter((p) => side(p.v) !== 0);
+  const flip = leaning.findIndex((p, i) => i > 0 && side(p.v) !== side(leaning[i - 1].v));
+  if (flip > 0) return `${side(leaning[0].v) < 0 ? "Puts" : "Calls"} bid near term, ${side(leaning[flip].v) < 0 ? "puts" : "calls"} from ${fmtExp(leaning[flip].e)} out.`;
+  return `${neg > pos ? "Puts" : "Calls"} bid at most expiries; strongest at ${fmtExp(most.e)} (${pts(most.v)}).`;
 }
 
 function gexRead(gex: { strike: number; abs: number }[], spot: number): string | null {
@@ -359,7 +368,7 @@ function GexBars({ vol, spot }: { vol: VolState; spot: number }) {
     : L + band * (k - 1) + band / 2 + ((spot - rows[k - 1].strike) / (rows[k].strike - rows[k - 1].strike)) * band;
   const yTicks = ns.ticks.filter((v) => v >= 0);
   const every = Math.max(1, Math.ceil(rows.length / 7));
-  const fmtK = (x: number) => (x >= 1000 ? `${(x / 1000).toFixed(x % 1000 ? 1 : 0)}k` : String(+x.toPrecision(3)));
+  const fmtK = shortK;
   const hov = hi != null ? rows[hi] : null;
 
   return (
