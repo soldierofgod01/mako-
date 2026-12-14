@@ -200,7 +200,7 @@ const DEFAULT_ROT = { yaw: -0.5, pitch: 0.42 };
 export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceRow[]; selected?: number | null; onSelect?: (expiry: number) => void; onPeek?: (expiry: number | null) => void }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
   const cv = useRef<HTMLCanvasElement>(null);
-  const [rot, setRot] = useState(DEFAULT_ROT);
+  const [rot, setRot] = useState({ ...DEFAULT_ROT, yaw: DEFAULT_ROT.yaw - 0.9 }); // intro turns into DEFAULT_ROT
   const [hover, setHover] = useState<{ r: number; c: number; x: number; y: number } | null>(null);
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; lx: number; lt: number; v: number; moved: boolean } | null>(null);
   const spin = useRef<number | null>(null);
@@ -260,14 +260,18 @@ export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceR
 
   // Rise from flat on open (skipped with reduced motion).
   const [rise, setRise] = useState(0);
+  const introOver = useRef(false); // set when the user grabs the surface
   useEffect(() => {
     const instant = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const t0 = performance.now();
     let id = 0;
+    const TURN = 0.9, TURN_MS = 2200; // ~a quarter turn into the default angle
     const step = (t: number) => {
       const p = instant ? 1 : Math.min(1, (t - t0) / 1000);
       setRise(1 - Math.pow(1 - p, 3));
-      if (p < 1) id = requestAnimationFrame(step);
+      const q = instant ? 1 : Math.min(1, (t - t0) / TURN_MS);
+      if (!introOver.current) setRot((r) => ({ ...r, yaw: DEFAULT_ROT.yaw - TURN * Math.pow(1 - q, 3) }));
+      if (p < 1 || (q < 1 && !introOver.current)) id = requestAnimationFrame(step);
     };
     id = requestAnimationFrame(step);
     return () => cancelAnimationFrame(id);
@@ -457,6 +461,7 @@ export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceR
     <div ref={setRefs} className={cn("relative h-full select-none touch-none", hover ? "cursor-pointer" : "cursor-grab active:cursor-grabbing")}
       onPointerDown={(e) => {
         stopSpin();
+        introOver.current = true;
         active.current = true;
         setHint(false);
         drag.current = { x: e.clientX, y: e.clientY, ...rot, lx: e.clientX, lt: performance.now(), v: 0, moved: false };
@@ -493,7 +498,7 @@ export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceR
         spin.current = requestAnimationFrame(step);
       }}
       onPointerLeave={() => { active.current = false; if (!drag.current) setHover(null); }}
-      onDoubleClick={() => { stopSpin(); setRot(DEFAULT_ROT); resetView(); }}>
+      onDoubleClick={() => { stopSpin(); introOver.current = true; setRot(DEFAULT_ROT); resetView(); }}>
       <canvas ref={cv} style={{ width: w, height: h }} className="block absolute inset-0" />
       {tip && (
         <div className="pointer-events-none absolute ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg"

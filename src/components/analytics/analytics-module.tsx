@@ -265,14 +265,14 @@ export function AnalyticsModule() {
 const LOCK_LINES: Record<string, string> = {
   levels: "Gamma strikes, cost-basis and liquidation clusters and swings merged into one ranked list.",
   pulse: "Leverage, funding and positioning pressure for the market, with history.",
-  vol: "DVOL, implied vs realised vol and options gamma by strike.",
+  vol: "Expected range, the full volatility surface, skew and gamma by strike, each with a plain read.",
   basis: "Where tracked traders entered, who's underwater and where clusters sit.",
 };
 
 function MaybeLocked({ locked, view, className, children }: { locked: boolean; view: ViewId; className?: string; children: React.ReactNode }) {
   if (!locked) return <>{children}</>;
   return (
-    <ProLock className={className} title={VIEWS.find((x) => x.id === view)?.label ?? "Analytics"} line={LOCK_LINES[view]}>
+    <ProLock sticky className={className} title={VIEWS.find((x) => x.id === view)?.label ?? "Analytics"} line={LOCK_LINES[view]}>
       {children}
     </ProLock>
   );

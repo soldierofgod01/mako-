@@ -44,14 +44,26 @@ export function UpgradePrompt({ title, line, compact }: { title: string; line?: 
  * Only put content behind it that's fine to reveal: server-gated numbers
  * should be sample data.
  */
-export function ProLock({ children, title, line, compact, className }: { children: ReactNode; title: string; line?: string; compact?: boolean; className?: string }) {
+export function ProLock({ children, title, line, compact, className, sticky }: { children: ReactNode; title: string; line?: string; compact?: boolean; className?: string;
+  /** Keep the prompt centred in the visible area while a tall locked view scrolls (Analytics). */
+  sticky?: boolean }) {
   return (
-    <div className={cn("relative overflow-hidden isolate", className)}>
+    // overflow-clip (not hidden): hidden would make this the scroll container and break the sticky prompt
+    <div className={cn("relative overflow-clip isolate", className)}>
       <div aria-hidden inert className="pointer-events-none select-none h-full relative z-0" style={{ filter: "blur(14px) saturate(0.8)", transform: "translateZ(0)" }}>{children}</div>
       <div className="absolute inset-0 z-10 bg-[#020202]/50" />
-      <div className="absolute inset-0 z-20 flex items-center justify-center p-4">
-        <UpgradePrompt title={title} line={line} compact={compact} />
-      </div>
+      {sticky ? (
+        <div className="absolute inset-0 z-20 pointer-events-none">
+          {/* sticks at the middle of the scroll viewport; stays inside the locked area at the ends */}
+          <div className="sticky top-1/2 flex justify-center p-4 pointer-events-auto" style={{ transform: "translateY(-50%)" }}>
+            <UpgradePrompt title={title} line={line} compact={compact} />
+          </div>
+        </div>
+      ) : (
+        <div className="absolute inset-0 z-20 flex items-center justify-center p-4">
+          <UpgradePrompt title={title} line={line} compact={compact} />
+        </div>
+      )}
     </div>
   );
 }

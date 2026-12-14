@@ -38,7 +38,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
     return <div className="p-4 grid grid-cols-4 gap-2">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-[72px] skeleton" />)}</div>;
   }
 
-  const tiles: { label: string; value: string; sub?: string; read: string; tone?: Tone }[] = [];
+  const tiles: { label: string; value: string; sub?: string; read: string; tone?: Tone; meter?: { at: number; lo: string; hi: string } }[] = [];
 
   // Implied
   if (iv != null) {
@@ -47,6 +47,19 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
       value: iv.toFixed(1),
       sub: vol.dvolNow != null ? "Deribit 30-day implied vol index" : "Interpolated from the chain",
       read: `Options price a ~${(iv / Math.sqrt(365)).toFixed(1)}% daily move (1σ).`,
+    });
+  }
+  // IV rank: where DVOL sits in its past year (BTC/ETH)
+  if (vol.ivRank) {
+    const r = vol.ivRank;
+    tiles.push({
+      label: "IV rank · 1y",
+      value: r.rank.toFixed(0),
+      sub: `${ordinal(Math.round(r.pct))} percentile`,
+      meter: { at: r.rank, lo: r.lo.toFixed(0), hi: r.hi.toFixed(0) },
+      read: r.rank < 25 ? "Cheap for the year: options aren't pricing big moves right now."
+        : r.rank > 75 ? "Expensive for the year: the market is braced for big moves."
+          : "Mid-range for the year.",
     });
   }
   // Realised
@@ -138,6 +151,16 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
               </span>
               {t.sub && <span className="ds-num text-[12px] text-txt-muted truncate">{t.sub}</span>}
             </div>
+            {t.meter && (
+              <div className="mt-2 flex items-center gap-2 ds-num text-[11px] text-txt-muted">
+                <span>{t.meter.lo}</span>
+                <span className="relative flex-1 h-[4px] rounded-full bg-white/[0.08]">
+                  <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${t.meter.at}%`, background: "linear-gradient(90deg, rgba(178,107,255,0.25), rgba(178,107,255,0.8))" }} />
+                  <span className="absolute top-1/2 h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E8DAFF] shadow-[0_0_8px_rgba(178,107,255,0.8)]" style={{ left: `${t.meter.at}%` }} />
+                </span>
+                <span>{t.meter.hi}</span>
+              </div>
+            )}
             <p className="text-[12.5px] text-[#C2C2C8] leading-[1.45] mt-1.5">{t.read}</p>
           </div>
         ))}
@@ -150,6 +173,8 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
     </div>
   );
 }
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
 /** Realised read leads with the last week vs 30d (24h alone hid a half-pace week). */
 function realisedRead(d1: number | null | undefined, d7: number | null | undefined, rv30: number | null): string | null {
@@ -374,6 +399,13 @@ function CoverageLine({ vol }: { vol: VolState }) {
  * same axis style as Smile / Term structure. Split comes straight from open interest
  * (abs = calls + puts, gex = calls − puts); no dealer direction is assumed.
  */
+/** Bar with rounded top corners only (square at the base). */
+function topRounded(x: number, y: number, w: number, h: number, r: number): string {
+  if (h <= 0 || w <= 0) return "";
+  const k = Math.max(0, Math.min(r, w / 2, h));
+  return `M${x},${y + h}V${y + k}Q${x},${y} ${x + k},${y}H${x + w - k}Q${x + w},${y} ${x + w},${y + k}V${y + h}Z`;
+}
+
 function GexBars({ vol, spot }: { vol: VolState; spot: number }) {
   const s = vol.surface!;
   const [ref, w, h] = useSize<HTMLDivElement>();
@@ -418,8 +450,8 @@ function GexBars({ vol, spot }: { vol: VolState; spot: number }) {
           {rows.map((r, i) => (
             <g key={r.strike} opacity={hi == null || hi === i ? 1 : 0.55}>
               <g className="mako-grow" style={{ transformOrigin: `0 ${T + ph}px`, transformBox: "view-box", animationDelay: `${i * 22}ms` }}>
-                <rect x={X(i)} y={Y(r.puts)} width={bw} height={Math.max(0, T + ph - Y(r.puts))} fill={PUT_C} fillOpacity={0.82} rx={1.5} />
-                <rect x={X(i)} y={Y(r.puts + r.calls)} width={bw} height={Math.max(0, Y(r.puts) - Y(r.puts + r.calls) - (r.calls > 0 && r.puts > 0 ? 1.5 : 0))} fill={CALL_C} fillOpacity={0.82} rx={1.5} />
+                <path d={topRounded(X(i), Y(r.puts), bw, Math.max(0, T + ph - Y(r.puts)), r.calls > 0 ? 0 : 3)} fill={PUT_C} fillOpacity={0.82} />
+                <path d={topRounded(X(i), Y(r.puts + r.calls), bw, Math.max(0, Y(r.puts) - Y(r.puts + r.calls) - (r.calls > 0 && r.puts > 0 ? 1.5 : 0)), 3)} fill={CALL_C} fillOpacity={0.82} />
               </g>
               {i % every === 0 && (
                 <text x={X(i) + bw / 2} y={h - 6} textAnchor="middle" className="fill-[#8A8A91]" fontSize={11} fontFamily="var(--font-mono, ui-monospace)">{fmtK(r.strike)}</text>
