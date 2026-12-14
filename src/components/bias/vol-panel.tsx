@@ -219,7 +219,7 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
     <Panel key="skew" title={`${coin} Skew by Expiry`} legend={[{ label: "25Δ call IV − put IV", color: skewMean < 0 ? PUT_C : CALL_C }]} note="Below 0 = puts bid · above 0 = calls bid" read={skewRead(skewRows)}>
       <XYChart
         series={[{ label: "Skew", color: skewMean < 0 ? PUT_C : CALL_C, pts: skewPts }]}
-        xFormat={(d) => expAt(skewRows, d)} yFormat={(v) => `${v > 0 ? "+" : ""}${v.toFixed(0)}`} xLabel="Expiry"
+        xFormat={(d) => expAt(skewRows, d)} yFormat={(v) => (v === 0 ? "0" : `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(0)}`)} xLabel="Expiry"
         xScale="sqrt" xTicks={skewRows.map((r) => ({ x: r.days, label: fmtExp(r.expiry) }))} minYSpan={8}
         // Zero line only when skew actually crosses or nears it; forcing it squashed the curve.
         hlines={skewPts.some((p) => Math.abs(p.y) < 3) || (skewPts.some((p) => p.y > 0) && skewPts.some((p) => p.y < 0)) ? [{ y: 0 }] : []}
@@ -304,21 +304,21 @@ function termRead(term: { days: number; expiry: number; atmIv: number }[]): stri
 }
 
 function skewRead(rows: { expiry: number; iv: (number | null)[] }[]): string | null {
-  const pts = rows.map((r) => ({ e: r.expiry, v: r.iv[5]! - r.iv[1]! }));
-  if (pts.length < 3) return null;
-  const neg = pts.filter((p) => p.v < -1).length, pos = pts.filter((p) => p.v > 1).length;
-  const most = pts.reduce((b, p) => (Math.abs(p.v) > Math.abs(b.v) ? p : b), pts[0]);
-  if (neg === pts.length) return `Puts bid at every expiry; downside protection is priciest at ${fmtExp(most.e)} (${most.v.toFixed(1)}).`;
-  if (pos === pts.length) return `Calls bid at every expiry; upside demand is strongest at ${fmtExp(most.e)} (+${most.v.toFixed(1)}).`;
-  const flip = pts.findIndex((p, i) => i > 0 && Math.sign(p.v) !== Math.sign(pts[i - 1].v));
-  if (flip > 0) return `${pts[0].v < 0 ? "Puts" : "Calls"} bid near term, ${pts[flip].v < 0 ? "puts" : "calls"} from ${fmtExp(pts[flip].e)} out.`;
+  const sk = rows.map((r) => ({ e: r.expiry, v: r.iv[5]! - r.iv[1]! }));
+  if (sk.length < 3) return null;
+  const neg = sk.filter((p) => p.v < -1).length, pos = sk.filter((p) => p.v > 1).length;
+  const most = sk.reduce((b, p) => (Math.abs(p.v) > Math.abs(b.v) ? p : b), sk[0]);
+  if (neg === sk.length) return `Puts bid at every expiry; downside protection is priciest at ${fmtExp(most.e)} (${pts(most.v)}).`;
+  if (pos === sk.length) return `Calls bid at every expiry; upside demand is strongest at ${fmtExp(most.e)} (${pts(most.v)}).`;
+  const flip = sk.findIndex((p, i) => i > 0 && Math.sign(p.v) !== Math.sign(sk[i - 1].v));
+  if (flip > 0) return `${sk[0].v < 0 ? "Puts" : "Calls"} bid near term, ${sk[flip].v < 0 ? "puts" : "calls"} from ${fmtExp(sk[flip].e)} out.`;
   return "Mostly balanced: no strong lean to puts or calls.";
 }
 
 function gexRead(gex: { strike: number; abs: number }[], spot: number): string | null {
   const near = gex.filter((g) => Math.abs(g.strike - spot) / spot <= 0.1 && g.abs > 0).sort((a, b) => b.abs - a.abs);
   if (!near.length) return null;
-  const at = (k: number) => { const d = ((k - spot) / spot) * 100; return Math.abs(d) < 0.05 ? "at price" : `${d > 0 ? "+" : ""}${d.toFixed(1)}%`; };
+  const at = (k: number) => { const d = ((k - spot) / spot) * 100; return Math.abs(d) < 0.05 ? "at price" : `${pts(d)}%`; };
   const a = near[0], b = near[1];
   return `Most gamma at ${fmtStrike(a.strike)} (${at(a.strike)})${b ? `, then ${fmtStrike(b.strike)} (${at(b.strike)})` : ""}: hedging flows are heaviest there.`;
 }
