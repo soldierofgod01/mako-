@@ -18,8 +18,10 @@ import { cn } from "@/lib/utils";
 
 const FONT = "Inter, -apple-system, BlinkMacSystemFont, sans-serif";
 
-export function Panel({ title, note, legend, children, height = 230, action, className }: {
+export function Panel({ title, note, legend, children, height = 230, action, className, read }: {
   title: string; note?: string; legend?: { label: string; color: string }[]; children: React.ReactNode;
+  /** One plain-English line on what the chart says right now. */
+  read?: string | null;
   /** Chart body height in px (default 230). */
   height?: number;
   /** Small control pinned top-right (e.g. a view toggle). */
@@ -31,6 +33,7 @@ export function Panel({ title, note, legend, children, height = 230, action, cla
       <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{title}</h3>
       {action && <div className="absolute right-2.5 top-2">{action}</div>}
       <div className="px-2 pt-2" style={{ height }}>{children}</div>
+      {read && <p className="px-5 pt-2.5 text-center text-[12.5px] leading-[1.45] text-[#D4D4D8]">{read}</p>}
       <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
         {legend?.map((l) => (
           <span key={l.label} className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary">
@@ -54,6 +57,8 @@ export interface SeriesSpec {
   /** Area only: line width and fill alphas (hex, appended to color). Defaults 2 / "55" / "05". */
   lineWidth?: 1 | 2;
   fill?: [string, string];
+  /** Value tag on the price axis (default true). Off when the legend carries the value. */
+  lastValue?: boolean;
 }
 
 export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesSpec[]; format: (v: number) => string; zeroLine?: boolean; empty?: string }) {
@@ -88,7 +93,7 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
     });
     for (const s of series) {
       const data = s.data.map((d) => ({ time: Math.floor(d.t / 1000) as UTCTimestamp, value: d.v, ...(d.color ? { color: d.color } : {}) }));
-      const common = { priceLineVisible: false, lastValueVisible: true, priceScaleId: s.scaleId ?? "right" };
+      const common = { priceLineVisible: false, lastValueVisible: s.lastValue ?? true, priceScaleId: s.scaleId ?? "right" };
       const lines = s.priceLines ?? [];
       // Keep every level line in view, not just the data range.
       const keepLines = lines.length ? {

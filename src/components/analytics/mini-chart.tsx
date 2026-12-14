@@ -135,8 +135,24 @@ export function Sparkline({
 
 export interface XYSeries { label: string; color: string; pts: { x: number; y: number }[]; dashed?: boolean }
 
+/** Round axis ticks (1 / 2 / 2.5 / 5 × 10ⁿ) covering [lo, hi]. */
+export function niceScale(lo: number, hi: number, n = 4): { lo: number; hi: number; step: number; ticks: number[] } {
+  const span = hi - lo || Math.abs(hi) || 1;
+  const raw = span / n;
+  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m >= raw) ?? raw;
+  let a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step;
+  if (b - a < step) b = a + step;
+  // Breathing room: don't let the line sit on the frame.
+  if (lo - a < step * 0.12) a -= step;
+  if (b - hi < step * 0.12) b += step;
+  const ticks: number[] = [];
+  for (let v = a; v <= b + step * 1e-6; v += step) ticks.push(+v.toFixed(10));
+  return { lo: a, hi: b, step, ticks };
+}
+
 export function XYChart({
-  series, xFormat, yFormat, vlines = [], hlines = [], height: fixedH, className, xLabel,
+  series, xFormat, yFormat, vlines = [], hlines = [], height: fixedH, className, xLabel, xScale = "linear", xTicks: xTickSpec, minYSpan = 0,
 }: {
   series: XYSeries[];
   xFormat: (x: number) => string;
@@ -148,6 +164,12 @@ export function XYChart({
   height?: number;
   className?: string;
   xLabel?: string;
+  /** "sqrt" spreads short expiries out (time axes). */
+  xScale?: "linear" | "sqrt";
+  /** Custom x labels (e.g. expiry dates); overlapping ones are skipped. */
+  xTicks?: { x: number; label: string }[];
+  /** Smallest y range shown, so small differences don't look like cliffs. */
+  minYSpan?: number;
 }) {
   const [ref, w, mh] = useSize<HTMLDivElement>();
   const height = fixedH ?? Math.max(160, mh);
@@ -156,17 +178,28 @@ export function XYChart({
   if (all.length < 2) return <div className={cn("flex items-center justify-center text-[13px] text-txt-secondary", className)} style={{ height }}>Not enough data.</div>;
 
   const L = 8, R = 52, T = 10, B = 22;
+  const f = (v: number) => (xScale === "sqrt" ? Math.sqrt(Math.max(0, v)) : v);
+  const finv = (u: number) => (xScale === "sqrt" ? u * u : u);
   const x0 = Math.min(...all.map((p) => p.x));
   let x1 = Math.max(...all.map((p) => p.x));
-  let y0 = Math.min(...all.map((p) => p.y), ...hlines.map((l) => l.y)), y1 = Math.max(...all.map((p) => p.y), ...hlines.map((l) => l.y));
   if (x1 === x0) x1 += 1;
-  const yp = (y1 - y0 || 1) * 0.12; y0 -= yp; y1 += yp;
+  let dlo = Math.min(...all.map((p) => p.y), ...hlines.map((l) => l.y)), dhi = Math.max(...all.map((p) => p.y), ...hlines.map((l) => l.y));
+  if (dhi - dlo < minYSpan) { const m = (dlo + dhi) / 2; dlo = m - minYSpan / 2; dhi = m + minYSpan / 2; }
+  const ys = niceScale(dlo, dhi);
+  const y0 = ys.lo, y1 = ys.hi;
   const pw = Math.max(1, w - L - R), ph = height - T - B;
-  const X = (v: number) => L + ((v - x0) / (x1 - x0)) * pw;
+  const X = (v: number) => L + ((f(v) - f(x0)) / (f(x1) - f(x0))) * pw;
   const Y = (v: number) => T + ph - ((v - y0) / (y1 - y0)) * ph;
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => y0 + yp + (y1 - y0 - 2 * yp) * f);
-  const xTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => x0 + (x1 - x0) * f);
-  const nearest = (s: XYSeries, xv: number) => s.pts.reduce((b, p) => (Math.abs(p.x - xv) < Math.abs(b.x - xv) ? p : b), s.pts[0]);
+  const yTicks = ys.ticks;
+  // x labels: custom (skip overlaps, ~48px apart) or 5 evenly spaced on the drawn scale.
+  const xLabels: { x: number; label: string }[] = [];
+  const cand = xTickSpec ?? [0, 0.25, 0.5, 0.75, 1].map((t) => { const x = finv(f(x0) + (f(x1) - f(x0)) * t); return { x, label: xFormat(x) }; });
+  for (const t of cand) {
+    if (t.x < x0 - 1e-9 || t.x > x1 + 1e-9) continue;
+    if (xLabels.some((q) => Math.abs(X(q.x) - X(t.x)) < 48)) continue;
+    xLabels.push(t);
+  }
+  const nearest = (s: XYSeries, xv: number) => s.pts.reduce((b, p) => (Math.abs(f(p.x) - f(xv)) < Math.abs(f(b.x) - f(xv)) ? p : b), s.pts[0]);
 
   return (
     <div className={cn("relative", fixedH == null && "h-full", className)}>
@@ -176,8 +209,8 @@ export function XYChart({
         onMouseMove={(e) => {
           if (!w) return;
           const r = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-          const xv = x0 + ((e.clientX - r.left - L) / pw) * (x1 - x0);
-          setHx(Math.max(x0, Math.min(x1, xv)));
+          const u = f(x0) + ((e.clientX - r.left - L) / pw) * (f(x1) - f(x0));
+          setHx(Math.max(x0, Math.min(x1, finv(u))));
         }}
         onMouseLeave={() => setHx(null)}
       >
@@ -189,9 +222,11 @@ export function XYChart({
                 <text x={L + pw + 6} y={Y(v) + 4} className="fill-[#8A8A91]" fontSize={11} fontFamily="var(--font-mono, ui-monospace)">{yFormat(v)}</text>
               </g>
             ))}
-            {xTicks.map((v, i) => (
-              <text key={i} x={X(v)} y={height - 6} textAnchor={i === 0 ? "start" : i === xTicks.length - 1 ? "end" : "middle"} className="fill-[#8A8A91]" fontSize={11} fontFamily="var(--font-mono, ui-monospace)">{xFormat(v)}</text>
-            ))}
+            {xLabels.map((t, i) => {
+              const xx = X(t.x);
+              const anchor = xx - L < 20 ? "start" : L + pw - xx < 20 ? "end" : "middle";
+              return <text key={i} x={xx} y={height - 6} textAnchor={anchor} className="fill-[#8A8A91]" fontSize={11} fontFamily="var(--font-mono, ui-monospace)">{t.label}</text>;
+            })}
             {hlines.map((l) => (
               <g key={`h${l.y}`}>
                 <line x1={L} x2={L + pw} y1={Y(l.y)} y2={Y(l.y)} stroke="rgba(255,255,255,0.3)" strokeDasharray="3 3" />
@@ -206,17 +241,22 @@ export function XYChart({
             ))}
             {series.map((s) => (
               <g key={s.label}>
-                <path d={s.pts.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join("")} fill="none" stroke={s.color} strokeWidth={1.8} strokeDasharray={s.dashed ? "4 3" : undefined} />
-                {s.pts.length <= 24 && s.pts.map((p) => <circle key={p.x} cx={X(p.x)} cy={Y(p.y)} r={2.4} fill={s.color} />)}
+                <path d={s.pts.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join("")} fill="none" stroke={s.color} strokeWidth={1.8} strokeLinejoin="round" strokeDasharray={s.dashed ? "4 3" : undefined} />
+                {s.pts.length <= 24 && s.pts.map((p) => <circle key={p.x} cx={X(p.x)} cy={Y(p.y)} r={2.6} fill={s.color} />)}
               </g>
             ))}
-            {hx != null && <line x1={X(hx)} x2={X(hx)} y1={T} y2={T + ph} stroke="rgba(255,255,255,0.2)" />}
+            {hx != null && (
+              <>
+                <line x1={X(hx)} x2={X(hx)} y1={T} y2={T + ph} stroke="rgba(255,255,255,0.2)" />
+                {series.map((s) => { const p = nearest(s, hx); return <circle key={s.label} cx={X(p.x)} cy={Y(p.y)} r={4} fill={s.color} stroke="#0B0B0E" strokeWidth={2} />; })}
+              </>
+            )}
           </svg>
         )}
       </div>
       {hx != null && (
         <div className="pointer-events-none absolute top-1 left-3 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
-          <div className="text-txt-secondary">{xLabel ? `${xLabel} ` : ""}{xFormat(hx)}</div>
+          <div className="text-txt-secondary">{xLabel ? `${xLabel} ` : ""}{xFormat(nearest(series[0], hx).x)}</div>
           {series.map((s) => { const p = nearest(s, hx); return <div key={s.label} style={{ color: s.color }}>{s.label} {yFormat(p.y)}</div>; })}
         </div>
       )}

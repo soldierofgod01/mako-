@@ -4,7 +4,7 @@ import type { VolState } from "@/lib/vol/use-vol";
 import { cn } from "@/lib/utils";
 import { Panel, TimeChart, type SeriesSpec } from "@/components/analytics/charts";
 import { useState } from "react";
-import { useSize, XYChart } from "@/components/analytics/mini-chart";
+import { niceScale, useSize, XYChart } from "@/components/analytics/mini-chart";
 import { Surface3D, SurfaceHeatmap, SurfaceToggle, surfaceRead } from "@/components/bias/vol-surface";
 
 // ════════════════════════════════════════════════════════════════
@@ -172,8 +172,12 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   const ivSeries = vol.dvol && vol.dvol.length > 2 ? vol.dvol.filter((p) => p.t >= vol.dvol![vol.dvol!.length - 1].t - 30 * 86_400_000) : null;
   const rvSeries = vol.rvSeries && vol.rvSeries.length > 2 ? vol.rvSeries : null;
   const ivrv: SeriesSpec[] = [];
-  if (ivSeries) ivrv.push({ kind: "line", color: IV_C, data: ivSeries });
-  if (rvSeries) ivrv.push({ kind: "line", color: RV_C, data: rvSeries });
+  // Values ride in the legend; axis tags sat on top of the tick labels.
+  if (ivSeries) ivrv.push({ kind: "line", color: IV_C, data: ivSeries, lastValue: false });
+  if (rvSeries) ivrv.push({ kind: "line", color: RV_C, data: rvSeries, lastValue: false });
+  const ivLast = ivSeries?.[ivSeries.length - 1]?.v ?? null, ivFirst = ivSeries?.[0]?.v ?? null;
+  const rvLast = rvSeries?.[rvSeries.length - 1]?.v ?? null;
+  const ivrvRead = ivRvRead(ivLast, ivFirst, rvLast, vol.dvolNow != null ? "DVOL" : "Implied");
   // Sub-2-day expiries are dropped: their ATM IV is noisy and squashed the curve.
   const term = s?.term.filter((p) => p.days >= 2 && p.days <= 200) ?? [];
   const grid = s?.grid.filter((r) => r.days <= 400) ?? [];
@@ -189,36 +193,41 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   const togglePick = (e: number) => setPick((p) => (p === e ? null : e));
   const sel = grid.find((r) => r.expiry === peek) ?? pinned;
   // Skew by expiry: 25Δ call IV − 25Δ put IV per expiry (≥2d, same window as Term Structure).
-  const skewPts = grid.filter((r) => r.days >= 2 && r.days <= 200 && r.iv[1] != null && r.iv[5] != null).map((r) => ({ x: r.days, y: r.iv[5]! - r.iv[1]! }));
+  const skewRows = grid.filter((r) => r.days >= 2 && r.days <= 200 && r.iv[1] != null && r.iv[5] != null);
+  const skewPts = skewRows.map((r) => ({ x: r.days, y: r.iv[5]! - r.iv[1]! }));
   const skewMean = skewPts.length ? skewPts.reduce((a, p) => a + p.y, 0) / skewPts.length : 0;
   const fmtK = (k: number) => (k >= 1000 ? `${(k / 1000).toFixed(k >= 10000 ? 0 : 1)}k` : String(+k.toPrecision(3)));
   const coin = vol.coin;
   const cards: React.ReactNode[] = [];
   if (ivrv.length > 0) cards.push(
     <Panel key="ivrv" title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
-      legend={[...(ivSeries ? [{ label: vol.dvolNow != null ? "DVOL (implied)" : "Implied", color: IV_C }] : []), { label: "Realised 30d", color: RV_C }]}
-      note="Last 30 days · annualised %">
+      legend={[...(ivSeries ? [{ label: `${vol.dvolNow != null ? "DVOL (implied)" : "Implied"}${ivLast != null ? ` ${ivLast.toFixed(1)}` : ""}`, color: IV_C }] : []), { label: `Realised 30d${rvLast != null ? ` ${rvLast.toFixed(1)}` : ""}`, color: RV_C }]}
+      note="Last 30 days · annualised %" read={ivrvRead}>
       <TimeChart series={ivrv} format={(v) => v.toFixed(0)} />
     </Panel>,
   );
   if (term.length >= 3) cards.push(
-    <Panel key="term" title={`${coin} Term Structure`} legend={[{ label: "ATM implied vol", color: IV_C }]} note="By days to expiry · expiries ≥2d">
+    <Panel key="term" title={`${coin} Term Structure`} legend={[{ label: "ATM implied vol", color: IV_C }]} note="By expiry · expiries ≥2d" read={termRead(term)}>
       <XYChart
         series={[{ label: "ATM IV", color: IV_C, pts: term.map((p) => ({ x: p.days, y: p.atmIv })) }]}
-        xFormat={(d) => `${Math.round(d)}d`} yFormat={(v) => v.toFixed(1)} vlines={[{ x: 30, label: "30d" }]} xLabel="Expiry in"
+        xFormat={(d) => expAt(term, d)} yFormat={(v) => v.toFixed(0)} xLabel="Expiry"
+        xScale="sqrt" xTicks={term.map((p) => ({ x: p.days, label: fmtExp(p.expiry) }))} minYSpan={8}
       />
     </Panel>,
   );
   if (skewPts.length >= 3) cards.push(
-    <Panel key="skew" title={`${coin} Skew by Expiry`} legend={[{ label: "25Δ call IV − put IV", color: skewMean < 0 ? PUT_C : CALL_C }]} note="Below 0 = puts bid · above 0 = calls bid">
+    <Panel key="skew" title={`${coin} Skew by Expiry`} legend={[{ label: "25Δ call IV − put IV", color: skewMean < 0 ? PUT_C : CALL_C }]} note="Below 0 = puts bid · above 0 = calls bid" read={skewRead(skewRows)}>
       <XYChart
         series={[{ label: "Skew", color: skewMean < 0 ? PUT_C : CALL_C, pts: skewPts }]}
-        xFormat={(d) => `${Math.round(d)}d`} yFormat={(v) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`} hlines={[{ y: 0 }]} vlines={[{ x: 30, label: "30d" }]} xLabel="Expiry in"
+        xFormat={(d) => expAt(skewRows, d)} yFormat={(v) => `${v > 0 ? "+" : ""}${v.toFixed(0)}`} xLabel="Expiry"
+        xScale="sqrt" xTicks={skewRows.map((r) => ({ x: r.days, label: fmtExp(r.expiry) }))} minYSpan={8}
+        // Zero line only when skew actually crosses or nears it; forcing it squashed the curve.
+        hlines={skewPts.some((p) => Math.abs(p.y) < 3) || (skewPts.some((p) => p.y > 0) && skewPts.some((p) => p.y < 0)) ? [{ y: 0 }] : []}
       />
     </Panel>,
   );
   if (s && spot) cards.push(
-    <Panel key="gex" title={`${coin} Gamma by Strike`} legend={[{ label: "Calls", color: CALL_C }, { label: "Puts", color: PUT_C }]} note="±10% of price · $ per 1% move · from open interest">
+    <Panel key="gex" title={`${coin} Gamma by Strike`} legend={[{ label: "Calls", color: CALL_C }, { label: "Puts", color: PUT_C }]} note="±10% of price · $ per 1% move · from open interest" read={gexRead(s.gex, spot)}>
       <GexBars vol={vol} spot={spot} />
     </Panel>,
   );
@@ -266,6 +275,54 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   return <div className="mt-3 grid gap-3 grid-cols-1 xl:grid-cols-2">{cards}</div>;
 }
 
+// ─── Chart read lines ───────────────────────────────────────────
+
+/** Expiry date for a days value (hover label on expiry axes). */
+function expAt(rows: { days: number; expiry: number }[], d: number): string {
+  const r = rows.reduce<{ days: number; expiry: number } | null>((b, p) => (!b || Math.abs(p.days - d) < Math.abs(b.days - d) ? p : b), null);
+  return r ? `${fmtExp(r.expiry)} · ${Math.round(r.days)}d` : `${Math.round(d)}d`;
+}
+
+function ivRvRead(iv: number | null, ivStart: number | null, rv: number | null, label: string): string | null {
+  if (iv == null || rv == null) return null;
+  const d = iv - rv;
+  const vs = d < -5 ? "options are pricing less movement than price is delivering." : d > 5 ? "options are pricing more movement than price is delivering." : "implied and realised roughly agree.";
+  const tr = ivStart != null && Math.abs(iv - ivStart) >= 5 ? `, ${iv > ivStart ? "up" : "down"} ${Math.abs(iv - ivStart).toFixed(0)} pts in 30 days` : "";
+  return `${label} ${iv.toFixed(0)}${tr}; realised ${rv.toFixed(0)}: ${vs}`;
+}
+
+function termRead(term: { days: number; expiry: number; atmIv: number }[]): string | null {
+  if (term.length < 3) return null;
+  const front = term[0], back = term[term.length - 1];
+  const diff = front.atmIv - back.atmIv;
+  const peak = term.slice(1, -1).reduce((b, p) => (p.atmIv > b.atmIv ? p : b), term[1]);
+  const hump = peak.atmIv > Math.max(front.atmIv, back.atmIv) + 1 ? ` Hump at ${fmtExp(peak.expiry)} (${peak.atmIv.toFixed(1)}), likely an event priced there.` : "";
+  const shape = diff > 2 ? `Inverted: near-term vol ${diff.toFixed(1)} pts above ${fmtExp(back.expiry)}, so the market is paying up for the next few days.`
+    : diff < -2 ? `Upward sloping: near term ${Math.abs(diff).toFixed(1)} pts below ${fmtExp(back.expiry)}, a calm front.`
+      : "Flat: no near-term premium.";
+  return shape + hump;
+}
+
+function skewRead(rows: { expiry: number; iv: (number | null)[] }[]): string | null {
+  const pts = rows.map((r) => ({ e: r.expiry, v: r.iv[5]! - r.iv[1]! }));
+  if (pts.length < 3) return null;
+  const neg = pts.filter((p) => p.v < -1).length, pos = pts.filter((p) => p.v > 1).length;
+  const most = pts.reduce((b, p) => (Math.abs(p.v) > Math.abs(b.v) ? p : b), pts[0]);
+  if (neg === pts.length) return `Puts bid at every expiry; downside protection is priciest at ${fmtExp(most.e)} (${most.v.toFixed(1)}).`;
+  if (pos === pts.length) return `Calls bid at every expiry; upside demand is strongest at ${fmtExp(most.e)} (+${most.v.toFixed(1)}).`;
+  const flip = pts.findIndex((p, i) => i > 0 && Math.sign(p.v) !== Math.sign(pts[i - 1].v));
+  if (flip > 0) return `${pts[0].v < 0 ? "Puts" : "Calls"} bid near term, ${pts[flip].v < 0 ? "puts" : "calls"} from ${fmtExp(pts[flip].e)} out.`;
+  return "Mostly balanced: no strong lean to puts or calls.";
+}
+
+function gexRead(gex: { strike: number; abs: number }[], spot: number): string | null {
+  const near = gex.filter((g) => Math.abs(g.strike - spot) / spot <= 0.1 && g.abs > 0).sort((a, b) => b.abs - a.abs);
+  if (!near.length) return null;
+  const at = (k: number) => { const d = ((k - spot) / spot) * 100; return Math.abs(d) < 0.05 ? "at price" : `${d > 0 ? "+" : ""}${d.toFixed(1)}%`; };
+  const a = near[0], b = near[1];
+  return `Most gamma at ${fmtStrike(a.strike)} (${at(a.strike)})${b ? `, then ${fmtStrike(b.strike)} (${at(b.strike)})` : ""}: hedging flows are heaviest there.`;
+}
+
 function CoverageLine({ vol }: { vol: VolState }) {
   const txt = vol.error ? "Couldn't reach Deribit from this network"
     : vol.coverage === "full" ? `${vol.coin} options · full chain`
@@ -291,7 +348,8 @@ function GexBars({ vol, spot }: { vol: VolState; spot: number }) {
 
   const L = 8, R = 52, T = 10, B = 22;
   const pw = Math.max(1, w - L - R), ph = Math.max(1, h - T - B);
-  const max = Math.max(...rows.map((r) => r.total)) * 1.08;
+  const ns = niceScale(0, Math.max(...rows.map((r) => r.total)));
+  const max = ns.hi;
   const band = pw / rows.length, bw = Math.max(2, band * 0.68);
   const X = (i: number) => L + band * i + (band - bw) / 2;
   const Y = (v: number) => T + ph - (v / max) * ph;
@@ -299,7 +357,7 @@ function GexBars({ vol, spot }: { vol: VolState; spot: number }) {
   const k = rows.findIndex((r) => r.strike >= spot);
   const pxX = k <= 0 ? L + (k === 0 ? 0 : pw)
     : L + band * (k - 1) + band / 2 + ((spot - rows[k - 1].strike) / (rows[k].strike - rows[k - 1].strike)) * band;
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => (max / 1.08) * f);
+  const yTicks = ns.ticks.filter((v) => v >= 0);
   const every = Math.max(1, Math.ceil(rows.length / 7));
   const fmtK = (x: number) => (x >= 1000 ? `${(x / 1000).toFixed(x % 1000 ? 1 : 0)}k` : String(+x.toPrecision(3)));
   const hov = hi != null ? rows[hi] : null;
