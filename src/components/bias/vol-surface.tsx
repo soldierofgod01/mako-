@@ -141,7 +141,8 @@ export function SurfaceHeatmap({ grid, selected, onSelect }: { grid: SurfaceRow[
 // gridlines on the back walls, labels on the near edges, auto-fit to the tile.
 
 const SUB = 4;
-const ZH = 1.15; // surface height in world units (x, y span −1..1)
+const ZH = 1.0; // surface height in world units (x, y span −1..1)
+const XS = 1.55; // stretch the delta axis so the surface uses the wide tile
 
 /** Fill nulls along each column (same delta) from neighbouring expiries, then along the row. */
 function filled(grid: SurfaceRow[]): number[][] {
@@ -177,7 +178,7 @@ function niceTicks(lo: number, hi: number, n = 4): number[] {
   return out;
 }
 
-const DEFAULT_ROT = { yaw: -0.55, pitch: 0.52 };
+const DEFAULT_ROT = { yaw: -0.5, pitch: 0.42 };
 
 export function Surface3D({ grid }: { grid: SurfaceRow[] }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
@@ -217,16 +218,16 @@ export function Surface3D({ grid }: { grid: SurfaceRow[] }) {
     // Camera
     const cy = Math.cos(rot.yaw), sy = Math.sin(rot.yaw), cp = Math.cos(rot.pitch), sp = Math.sin(rot.pitch);
     const raw = (x: number, y: number, z: number) => {
-      const xr = x * cy - y * sy, yr = x * sy + y * cy, zc = z - ZH / 2;
+      const xs = x * XS, xr = xs * cy - y * sy, yr = xs * sy + y * cy, zc = z - ZH / 2;
       return { u: xr, v: -(zc * cp + yr * sp), d: yr * cp - zc * sp };
     };
     // Fit the box (+ label margin) into the tile
     const corners: [number, number, number][] = [];
-    for (const x of [-1.25, 1.25]) for (const y of [-1.25, 1.25]) for (const z of [0, ZH]) corners.push([x, y, z]);
+    for (const x of [-1.12, 1.12]) for (const y of [-1.18, 1.18]) for (const z of [0, ZH]) corners.push([x, y, z]);
     const pr = corners.map(([x, y, z]) => raw(x, y, z));
     const u0 = Math.min(...pr.map((p) => p.u)), u1 = Math.max(...pr.map((p) => p.u));
     const v0 = Math.min(...pr.map((p) => p.v)), v1 = Math.max(...pr.map((p) => p.v));
-    const pad = 28;
+    const pad = 18;
     const S = Math.min((w - pad * 2) / (u1 - u0), (h - pad * 2 - 16) / (v1 - v0));
     const ox = w / 2 - ((u0 + u1) / 2) * S, oy = (h - 16) / 2 - ((v0 + v1) / 2) * S;
     const P = (x: number, y: number, z: number) => { const p = raw(x, y, z); return { sx: ox + p.u * S, sy: oy + p.v * S, d: p.d }; };
@@ -278,22 +279,23 @@ export function Surface3D({ grid }: { grid: SurfaceRow[] }) {
       let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
       const nl = Math.hypot(...n) || 1; n = n.map((x) => x / nl);
       if (n[2] < 0) n = n.map((x) => -x);
-      const shade = 0.62 + 0.38 * Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]);
+      const shade = 0.78 + 0.42 * Math.max(0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2]);
       const p = [P(a.x, a.y, a.z), P(b.x, b.y, b.z), P(c2.x, c2.y, c2.z), P(d.x, d.y, d.z)];
       quads.push({ p, v: (fine[i][j] + fine[i][j + 1] + fine[i + 1][j + 1] + fine[i + 1][j]) / 4, d: p.reduce((m, q) => m + q.d, 0) / 4, shade, i, j });
     }
     quads.sort((a, b) => b.d - a.d);
     const rgb = (t: number) => ivColor(t).match(/\d+/g)!.map(Number);
     for (const q of quads) {
-      const [r0, g0, b0] = rgb((q.v - lo0) / (hi0 - lo0));
-      const col = `rgb(${Math.round(r0 * q.shade)},${Math.round(g0 * q.shade)},${Math.round(b0 * q.shade)})`;
+      const [r0, g0, b0] = rgb(0.32 + 0.68 * ((q.v - lo0) / (hi0 - lo0)));
+      const k = (x: number) => Math.min(255, Math.round(x * q.shade));
+      const col = `rgb(${k(r0)},${k(g0)},${k(b0)})`;
       g.beginPath();
       q.p.forEach((p, k) => (k ? g.lineTo(p.sx, p.sy) : g.moveTo(p.sx, p.sy)));
       g.closePath();
       g.fillStyle = col; g.strokeStyle = col; g.lineWidth = 0.6;
       g.fill(); g.stroke(); // stroke in fill colour hides seams
       // Real grid lines (expiries / deltas) drawn with their quad so they hide correctly
-      g.strokeStyle = "rgba(10,8,16,0.45)"; g.lineWidth = 1;
+      g.strokeStyle = "rgba(12,10,20,0.35)"; g.lineWidth = 1;
       if (q.i % SUB === 0) line(q.p[0], q.p[1]);
       if (q.j % SUB === 0) line(q.p[0], q.p[3]);
       if (q.i === fr - 2) line(q.p[3], q.p[2]);
