@@ -336,3 +336,6 @@ html[data-mako-booting] .mako-rise { animation-play-state: paused; }
 .mako-grow-x { transform-origin: 100% 50%; animation: makoGrowX 650ms cubic-bezier(.22, .8, .3, 1) both; }
 @media (prefers-reduced-motion: reduce) { .mako-grow-x { animation: none; } }
 html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
+
+/* Analytics: a view you've already seen this page load doesn't replay its draw-in. */
+[data-mako-still] :is(.mako-reveal, .mako-grow, .mako-grow-x, .mako-fade, .mako-rise) { animation: none; }

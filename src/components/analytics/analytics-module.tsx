@@ -64,6 +64,10 @@ const fmtSigned = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v)}`;
 
 const C = { mint: "#33FFA3", blue: "#4C8DFF", violet: "#B26BFF", amber: "#F5B83D", cyan: "#2BD4D9", orange: "#F0643C", silver: "#E4E4E7", pos: "#1FB880", neg: "#EF4444" };
 
+// Views already visited this page load: their draw-in animations play once, not on every tab switch.
+// A view is marked when you leave it, so the first visit always animates in full.
+const seenViews = new Set<string>();
+
 export function AnalyticsModule() {
   const { biasCoin, setBiasCoin } = useAppStore();
   const [range, setRange] = useState<Range>("1W");
@@ -152,11 +156,13 @@ export function AnalyticsModule() {
   const ctx = ctxData?.ctx;
   const nowHour = new Date().getUTCHours();
   const today = (new Date().getUTCDay() + 6) % 7;
+  useEffect(() => () => { seenViews.add(view); }, [view]);
   const oiSpan = data?.hours.oiSpanH ?? 0;
   const cohortN = data?.cohort.length ?? 0;
 
+  const still = seenViews.has(view);
   return (
-    <div className="flex-1 overflow-y-auto bg-bg-base">
+    <div className="flex-1 overflow-y-auto bg-bg-base" data-mako-still={still ? "" : undefined}>
       {/* Header */}
       <div className="sticky top-0 z-20 bg-bg-base/95 backdrop-blur border-b border-border">
         <div className="h-14 px-4 flex items-center gap-4">

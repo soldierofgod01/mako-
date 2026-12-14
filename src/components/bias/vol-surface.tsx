@@ -197,6 +197,8 @@ function niceTicks(lo: number, hi: number, n = 4): number[] {
 
 const DEFAULT_ROT = { yaw: -0.5, pitch: 0.42 };
 
+let surfaceIntroPlayed = false;
+
 export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceRow[]; selected?: number | null; onSelect?: (expiry: number) => void; onPeek?: (expiry: number | null) => void }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
   const cv = useRef<HTMLCanvasElement>(null);
@@ -262,13 +264,15 @@ export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceR
   const [rise, setRise] = useState(0);
   const introOver = useRef(false); // set when the user grabs the surface
   useEffect(() => {
-    const instant = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    // The rise + quarter turn plays once per page load, not every time the 3D view reopens.
+    const instant = surfaceIntroPlayed || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     const t0 = performance.now();
     let id = 0;
     const TURN = 0.9, TURN_MS = 2200; // ~a quarter turn into the default angle
     const step = (t: number) => {
       const p = instant ? 1 : Math.min(1, (t - t0) / 1000);
       setRise(1 - Math.pow(1 - p, 3));
+      if (p >= 1) surfaceIntroPlayed = true;
       const q = instant ? 1 : Math.min(1, (t - t0) / TURN_MS);
       if (!introOver.current) setRot((r) => ({ ...r, yaw: DEFAULT_ROT.yaw - TURN * Math.pow(1 - q, 3) }));
       if (p < 1 || (q < 1 && !introOver.current)) id = requestAnimationFrame(step);
