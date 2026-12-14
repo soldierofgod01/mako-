@@ -37,6 +37,15 @@ export function ivColor(t: number): string {
 }
 const RAMP_CSS = `linear-gradient(90deg, ${STOPS.map(([t]) => `${ivColor(t)} ${t * 100}%`).join(", ")})`;
 
+/** Colour range: 5th–85th percentile, so one rich wing doesn't flatten the rest. Cells past it saturate. */
+export function colorRange(grid: SurfaceRow[]): [number, number] {
+  const all = grid.flatMap((r) => r.iv.filter((v): v is number => v != null)).sort((a, b) => a - b);
+  if (all.length < 4) return surfaceRange(grid);
+  const q = (f: number) => all[Math.min(all.length - 1, Math.max(0, Math.round(f * (all.length - 1))))];
+  const lo = q(0.05), hi = q(0.85);
+  return hi > lo ? [lo, hi] : surfaceRange(grid);
+}
+
 export function surfaceRange(grid: SurfaceRow[]): [number, number] {
   const all = grid.flatMap((r) => r.iv.filter((v): v is number => v != null));
   if (!all.length) return [0, 1];
@@ -71,7 +80,7 @@ export function SurfaceToggle({ mode, setMode }: { mode: "heat" | "3d"; setMode:
 export function SurfaceHeatmap({ grid, selected, onSelect }: { grid: SurfaceRow[]; selected: number | null; onSelect: (expiry: number) => void }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
   const [hov, setHov] = useState<{ r: number; c: number } | null>(null);
-  const [lo, hi] = surfaceRange(grid);
+  const [lo, hi] = colorRange(grid);
   const LW = 110, RW = 80, HEAD = 20, FOOT = 24;
   const pw = Math.max(1, w - LW - RW), ph = Math.max(1, h - HEAD - FOOT);
   const cw = pw / SURFACE_COLS.length, rh = ph / grid.length;
@@ -120,9 +129,9 @@ export function SurfaceHeatmap({ grid, selected, onSelect }: { grid: SurfaceRow[
       )}
       {/* Scale */}
       <div className="absolute bottom-0.5 flex items-center gap-2 ds-num text-[11px] text-txt-muted" style={{ left: LW, width: pw }}>
-        <span>{lo.toFixed(0)}%</span>
+        <span>≤{lo.toFixed(0)}%</span>
         <span className="flex-1 h-[6px] rounded-full" style={{ background: RAMP_CSS }} />
-        <span>{hi.toFixed(0)}%</span>
+        <span>{hi.toFixed(0)}%+</span>
       </div>
       {tip && (
         <div className="pointer-events-none absolute top-6 right-3 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg">
@@ -166,8 +175,11 @@ function filled(grid: SurfaceRow[]): number[][] {
   return out as number[][];
 }
 
-const cr = (p0: number, p1: number, p2: number, p3: number, t: number) =>
-  0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+/** Catmull-Rom, clamped between the two middle points so it never ripples past the data. */
+const cr = (p0: number, p1: number, p2: number, p3: number, t: number) => {
+  const v = 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+  return Math.max(Math.min(p1, p2), Math.min(Math.max(p1, p2), v));
+};
 
 function niceTicks(lo: number, hi: number, n = 4): number[] {
   const raw = (hi - lo) / n;
@@ -180,12 +192,12 @@ function niceTicks(lo: number, hi: number, n = 4): number[] {
 
 const DEFAULT_ROT = { yaw: -0.5, pitch: 0.42 };
 
-export function Surface3D({ grid }: { grid: SurfaceRow[] }) {
+export function Surface3D({ grid, selected, onSelect }: { grid: SurfaceRow[]; selected?: number | null; onSelect?: (expiry: number) => void }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
   const cv = useRef<HTMLCanvasElement>(null);
   const [rot, setRot] = useState(DEFAULT_ROT);
   const [hover, setHover] = useState<{ r: number; c: number; x: number; y: number } | null>(null);
-  const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; lx: number; lt: number; v: number } | null>(null);
+  const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; lx: number; lt: number; v: number; moved: boolean } | null>(null);
   const spin = useRef<number | null>(null);
   const verts = useRef<{ r: number; c: number; sx: number; sy: number }[]>([]);
 
@@ -203,6 +215,7 @@ export function Surface3D({ grid }: { grid: SurfaceRow[] }) {
     const V = filled(grid);
     const nR = V.length, nC = SURFACE_COLS.length;
     const [lo0, hi0] = surfaceRange(grid);
+    const [clo, chi] = colorRange(grid);
     const ticks = niceTicks(lo0, hi0);
     const zlo = Math.min(lo0, ticks[0] ?? lo0), zhi = Math.max(hi0, ticks[ticks.length - 1] ?? hi0);
     const sd0 = Math.sqrt(grid[0].days), sd1 = Math.sqrt(grid[nR - 1].days);
@@ -286,7 +299,7 @@ export function Surface3D({ grid }: { grid: SurfaceRow[] }) {
     quads.sort((a, b) => b.d - a.d);
     const rgb = (t: number) => ivColor(t).match(/\d+/g)!.map(Number);
     for (const q of quads) {
-      const [r0, g0, b0] = rgb(0.32 + 0.68 * ((q.v - lo0) / (hi0 - lo0)));
+      const [r0, g0, b0] = rgb(0.32 + 0.68 * Math.max(0, Math.min(1, (q.v - clo) / (chi - clo))));
       const k = (x: number) => Math.min(255, Math.round(x * q.shade));
       const col = `rgb(${k(r0)},${k(g0)},${k(b0)})`;
       g.beginPath();
@@ -306,6 +319,13 @@ export function Surface3D({ grid }: { grid: SurfaceRow[] }) {
     const vs: typeof verts.current = [];
     for (let ri = 0; ri < nR; ri++) for (let ci = 0; ci < nC; ci++) { const p = P(Xc(ci), Yr(ri), Z(V[ri][ci])); vs.push({ r: ri, c: ci, sx: p.sx, sy: p.sy }); }
     verts.current = vs;
+    const selR = grid.findIndex((r) => r.expiry === selected);
+    if (selR >= 0 && (!hover || hover.r !== selR)) {
+      g.strokeStyle = "rgba(255,255,255,0.55)"; g.lineWidth = 1.25; g.setLineDash([4, 3]);
+      g.beginPath();
+      for (let j = 0; j < fc; j++) { const p = P(Xc(j / SUB), Yr(selR), Z(fine[selR * SUB][j])); if (j) g.lineTo(p.sx, p.sy); else g.moveTo(p.sx, p.sy); }
+      g.stroke(); g.setLineDash([]);
+    }
     if (hover) {
       g.strokeStyle = "rgba(255,255,255,0.9)"; g.lineWidth = 1.5;
       g.beginPath();
@@ -358,22 +378,23 @@ export function Surface3D({ grid }: { grid: SurfaceRow[] }) {
     const top = P(edge.x, edge.y, ZH);
     g.fillStyle = "#C2C2C8";
     g.fillText("IV %", top.sx + (leftSide ? -8 : 8), top.sy - 16);
-  }, [grid, w, h, rot, hover]);
+  }, [grid, w, h, rot, hover, selected]);
 
   const stopSpin = () => { if (spin.current) { cancelAnimationFrame(spin.current); spin.current = null; } };
   const tip = hover ? { row: grid[hover.r], col: SURFACE_COLS[hover.c], v: grid[hover.r].iv[hover.c] } : null;
 
   return (
-    <div ref={ref} className="relative h-full cursor-grab active:cursor-grabbing select-none touch-none"
+    <div ref={ref} className={cn("relative h-full select-none touch-none", hover ? "cursor-pointer" : "cursor-grab active:cursor-grabbing")}
       onPointerDown={(e) => {
         stopSpin();
-        drag.current = { x: e.clientX, y: e.clientY, ...rot, lx: e.clientX, lt: performance.now(), v: 0 };
+        drag.current = { x: e.clientX, y: e.clientY, ...rot, lx: e.clientX, lt: performance.now(), v: 0, moved: false };
         e.currentTarget.setPointerCapture(e.pointerId);
-        setHover(null);
       }}
       onPointerMove={(e) => {
         const d = drag.current;
         if (d) {
+          if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) { if (!d.moved) setHover(null); d.moved = true; }
+          if (!d.moved) return;
           const now = performance.now();
           d.v = ((e.clientX - d.lx) * 0.008) / Math.max(1, now - d.lt) * 16;
           d.lx = e.clientX; d.lt = now;
@@ -389,6 +410,7 @@ export function Surface3D({ grid }: { grid: SurfaceRow[] }) {
       onPointerUp={() => {
         const d = drag.current;
         drag.current = null;
+        if (d && !d.moved) { if (hover && onSelect) onSelect(grid[hover.r].expiry); return; }
         if (!d || Math.abs(d.v) < 0.002 || performance.now() - d.lt > 80) return;
         let v = d.v;
         const step = () => {

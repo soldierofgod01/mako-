@@ -179,8 +179,9 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   const grid = s?.grid.filter((r) => r.days <= 400) ?? [];
   const [pick, setPick] = useState<number | null>(null);
   const [mode, setMode] = useState<"heat" | "3d">("heat");
-  const picked = grid.find((r) => r.expiry === pick);
-  const smile = picked && picked.smile.length >= 4 ? { expiry: picked.expiry, fwd: picked.fwd, pts: picked.smile } : s?.smile;
+  // Top Smile panel always shows the ~30d expiry; the surface tile has its own smile that follows clicks.
+  const smile = s?.smile;
+  const sel = grid.find((r) => r.expiry === pick) ?? grid.find((r) => r.expiry === smile?.expiry) ?? null;
   const fmtK = (k: number) => (k >= 1000 ? `${(k / 1000).toFixed(k >= 10000 ? 0 : 1)}k` : String(+k.toPrecision(3)));
   const coin = vol.coin;
   const cards: React.ReactNode[] = [];
@@ -219,10 +220,35 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   if (grid.length >= 3) cards.push(
     <Panel key="surface" title={`${coin} Volatility Surface`} height={440} className="xl:col-span-2"
       action={<SurfaceToggle mode={mode} setMode={setMode} />}
-      note={`IV % by expiry × delta · ${mode === "heat" ? `${surfaceRead(grid) ?? ""} · click a row to see its smile` : "same grid in 3D"}`}>
-      {mode === "heat"
-        ? <SurfaceHeatmap grid={grid} selected={smile?.expiry ?? null} onSelect={setPick} />
-        : <Surface3D grid={grid} />}
+      note={`IV % by expiry × delta · ${surfaceRead(grid) ?? ""} · click ${mode === "heat" ? "a row" : "a point"} to see its smile`}>
+      <div className="flex h-full gap-4">
+        <div className="flex-1 min-w-0">
+          {mode === "heat"
+            ? <SurfaceHeatmap grid={grid} selected={sel?.expiry ?? null} onSelect={setPick} />
+            : <Surface3D grid={grid} selected={sel?.expiry ?? null} onSelect={setPick} />}
+        </div>
+        {sel && sel.smile.length >= 4 && (
+          <div className="hidden lg:flex w-[30%] min-w-[260px] flex-col border-l border-border pl-3">
+            <div className="flex items-baseline justify-between px-1 pt-0.5">
+              <span className="text-[12.5px] font-semibold text-txt-primary">Smile · {fmtExp(sel.expiry)}</span>
+              <span className="ds-num text-[11.5px] text-txt-muted">{sel.days < 1 ? `${Math.round(sel.days * 24)}h` : `${Math.round(sel.days)}d`}{sel.move != null ? ` · ±${sel.move.toFixed(1)}%` : ""}</span>
+            </div>
+            <div className="flex-1 min-h-0">
+              <XYChart
+                series={[
+                  { label: "Put IV", color: PUT_C, pts: sel.smile.filter((p) => p.put != null && p.strike <= sel.fwd).map((p) => ({ x: p.strike, y: p.put! })) },
+                  { label: "Call IV", color: CALL_C, pts: sel.smile.filter((p) => p.call != null && p.strike >= sel.fwd).map((p) => ({ x: p.strike, y: p.call! })) },
+                ]}
+                xFormat={fmtK} yFormat={(v) => v.toFixed(1)} vlines={[{ x: sel.fwd, label: "price" }]} xLabel="Strike"
+              />
+            </div>
+            <div className="flex justify-center gap-4 pb-1 text-[11.5px] text-txt-secondary">
+              <span className="flex items-center gap-1.5"><span className="w-3 h-[2px] rounded" style={{ background: PUT_C }} />OTM puts</span>
+              <span className="flex items-center gap-1.5"><span className="w-3 h-[2px] rounded" style={{ background: CALL_C }} />OTM calls</span>
+            </div>
+          </div>
+        )}
+      </div>
     </Panel>,
   );
   if (!cards.length) return null;
