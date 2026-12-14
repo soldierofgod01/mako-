@@ -258,6 +258,21 @@ export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceR
 
   useEffect(() => () => { if (spin.current) cancelAnimationFrame(spin.current); }, []);
 
+  // Rise from flat on open (skipped with reduced motion).
+  const [rise, setRise] = useState(0);
+  useEffect(() => {
+    const instant = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const t0 = performance.now();
+    let id = 0;
+    const step = (t: number) => {
+      const p = instant ? 1 : Math.min(1, (t - t0) / 1000);
+      setRise(1 - Math.pow(1 - p, 3));
+      if (p < 1) id = requestAnimationFrame(step);
+    };
+    id = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(id);
+  }, []);
+
   useEffect(() => {
     const c = cv.current;
     if (!c || w <= 0 || h <= 0 || grid.length < 2) return;
@@ -281,7 +296,7 @@ export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceR
       const sd = Math.sqrt(grid[i].days) * (1 - f) + Math.sqrt(grid[j].days) * f;
       return sd1 > sd0 ? ((sd - sd0) / (sd1 - sd0)) * 2 - 1 : 0;
     };
-    const Z = (v: number) => ((v - zlo) / (zhi - zlo || 1)) * ZH;
+    const Z = (v: number) => ((v - zlo) / (zhi - zlo || 1)) * ZH * rise;
 
     // Camera
     const cy = Math.cos(rot.yaw), sy = Math.sin(rot.yaw), cp = Math.cos(rot.pitch), sp = Math.sin(rot.pitch);
@@ -433,7 +448,7 @@ export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceR
     const top = P(edge.x, edge.y, ZH);
     g.fillStyle = "#C2C2C8";
     g.fillText("IV %", top.sx + (leftSide ? -8 : 8), top.sy - 16);
-  }, [grid, w, h, rot, hover, selected, view]);
+  }, [grid, w, h, rot, hover, selected, view, rise]);
 
   const stopSpin = () => { if (spin.current) { cancelAnimationFrame(spin.current); spin.current = null; } };
   const tip = hover ? { row: grid[hover.r], col: SURFACE_COLS[hover.c], v: grid[hover.r].iv[hover.c] } : null;

@@ -6,6 +6,7 @@ import { Panel, TimeChart, type SeriesSpec } from "@/components/analytics/charts
 import { useState } from "react";
 import { niceScale, useSize, XYChart } from "@/components/analytics/mini-chart";
 import { Surface3D, SurfaceHeatmap, SurfaceToggle, surfaceRead } from "@/components/bias/vol-surface";
+import { ExpectedCone, coneSigma, fmtPx, type ConeNode } from "@/components/bias/vol-cone";
 
 // ════════════════════════════════════════════════════════════════
 // Volatility tab — implied vs realised vol, skew, term structure and what
@@ -203,6 +204,34 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   const fmtK = shortK;
   const coin = vol.coin;
   const cards: React.ReactNode[] = [];
+
+  // Expected range cone: options-implied where there's a chain, else 30d realised (every coin).
+  // "Now" = when the chain was fetched (the grid's days are measured from it), else the latest candle.
+  const now = vol.updatedAt ?? vol.price?.[vol.price.length - 1]?.t ?? 0;
+  let cone: { nodes: ConeNode[]; source: "options" | "realised" } | null = null;
+  {
+    const opt = grid.filter((r) => r.days >= 0.5 && r.iv[3] != null);
+    const within = opt.filter((r) => r.days <= 110);
+    const use = within.length >= 2 ? within : opt.slice(0, Math.min(opt.length, 4));
+    if (use.length >= 2) cone = { source: "options", nodes: use.map((r) => ({ days: r.days, expiry: r.expiry, sigma: r.iv[3]! / 100, label: fmtExp(r.expiry) })) };
+    else if (vol.rv?.d30) cone = { source: "realised", nodes: [[1, "1d"], [7, "1w"], [30, "30d"], [90, "90d"]].map(([d, l]) => ({ days: d as number, expiry: now + (d as number) * 86_400_000, sigma: vol.rv!.d30! / 100, label: l as string })) };
+  }
+  if (cone && spot && vol.price && vol.price.length > 10) {
+    const n30 = cone.nodes.reduce((b, n) => (Math.abs(n.days - 30) < Math.abs(b.days - 30) ? n : b), cone.nodes[0]);
+    const last = cone.nodes[cone.nodes.length - 1];
+    const rng = (n: ConeNode) => { const s2 = coneSigma(cone!.nodes, n.days); return { lo: fmtPx(spot * Math.exp(-s2)), hi: fmtPx(spot * Math.exp(s2)), pct: (s2 * 100).toFixed(1) }; };
+    const a = rng(n30), b = rng(last);
+    const read = cone.source === "options"
+      ? `Options price ${coin} between ${a.lo} and ${a.hi} by ${n30.label} (±${a.pct}%)${last !== n30 ? `, and ${b.lo}–${b.hi} by ${last.label}` : ""}. That's 1σ: about a 68% chance of finishing inside.`
+      : `At its 30-day realised pace, 1σ by 30 days is ±${a.pct}% (${a.lo}–${a.hi}). ${coin} has no options, so this is past movement, not a market price.`;
+    cards.push(
+      <Panel key="cone" className="xl:col-span-2" title={`${coin} Expected Range`} height={300} read={read}
+        legend={[{ label: "Price", color: "#E4E4E7" }, { label: cone.source === "options" ? "±1σ priced by options" : "±1σ at 30d realised vol", color: "#B26BFF" }]}
+        note={cone.source === "options" ? "Last 30 days · then each expiry's ATM IV" : "Last 30 days · then realised vol projected"}>
+        <ExpectedCone price={vol.price} spot={spot} nodes={cone.nodes} now={now} source={cone.source} />
+      </Panel>,
+    );
+  }
   if (ivrv.length > 0) cards.push(
     <Panel key="ivrv" title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
       legend={[...(ivSeries ? [{ label: `${vol.dvolNow != null ? "DVOL (implied)" : "Implied"}${ivLast != null ? ` ${ivLast.toFixed(1)}` : ""}`, color: IV_C }] : []), { label: `Realised 30d${rvLast != null ? ` ${rvLast.toFixed(1)}` : ""}`, color: RV_C }]}
@@ -213,7 +242,7 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   if (term.length >= 3) cards.push(
     <Panel key="term" title={`${coin} Term Structure`} legend={[{ label: "ATM implied vol", color: IV_C }]} note="By expiry · expiries ≥2d" read={termRead(term)}>
       <XYChart
-        series={[{ label: "ATM IV", color: IV_C, pts: term.map((p) => ({ x: p.days, y: p.atmIv })) }]}
+        series={[{ label: "ATM IV", color: IV_C, area: true, pts: term.map((p) => ({ x: p.days, y: p.atmIv })) }]}
         xFormat={(d) => expAt(term, d)} yFormat={(v) => v.toFixed(0)} xLabel="Expiry"
         xScale="sqrt" xTicks={term.map((p) => ({ x: p.days, label: fmtExp(p.expiry) }))} minYSpan={8}
       />
@@ -222,7 +251,7 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   if (skewPts.length >= 3) cards.push(
     <Panel key="skew" title={`${coin} Skew by Expiry`} legend={[{ label: "25Δ call IV − put IV", color: skewMean < 0 ? PUT_C : CALL_C }]} note="Below 0 = puts bid · above 0 = calls bid" read={skewRead(skewRows)}>
       <XYChart
-        series={[{ label: "Skew", color: skewMean < 0 ? PUT_C : CALL_C, pts: skewPts }]}
+        series={[{ label: "Skew", color: skewMean < 0 ? PUT_C : CALL_C, area: true, pts: skewPts }]}
         xFormat={(d) => expAt(skewRows, d)} yFormat={(v) => (v === 0 ? "0" : `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(0)}`)} xLabel="Expiry"
         xScale="sqrt" xTicks={skewRows.map((r) => ({ x: r.days, label: fmtExp(r.expiry) }))} minYSpan={8}
         // Zero line only when skew actually crosses or nears it; forcing it squashed the curve.
@@ -260,8 +289,8 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
             <div className="flex-1 min-h-0">
               <XYChart
                 series={[
-                  { label: "Put IV", color: PUT_C, pts: sel.smile.filter((p) => p.put != null && p.strike <= sel.fwd).map((p) => ({ x: p.strike, y: p.put! })) },
-                  { label: "Call IV", color: CALL_C, pts: sel.smile.filter((p) => p.call != null && p.strike >= sel.fwd).map((p) => ({ x: p.strike, y: p.call! })) },
+                  { label: "Put IV", color: PUT_C, area: true, pts: sel.smile.filter((p) => p.put != null && p.strike <= sel.fwd).map((p) => ({ x: p.strike, y: p.put! })) },
+                  { label: "Call IV", color: CALL_C, area: true, pts: sel.smile.filter((p) => p.call != null && p.strike >= sel.fwd).map((p) => ({ x: p.strike, y: p.call! })) },
                 ]}
                 xFormat={fmtK} yFormat={(v) => (Number.isInteger(v) ? v.toFixed(0) : v.toFixed(1))} vlines={[{ x: sel.fwd, label: "price" }]} xLabel="Strike"
               />
@@ -388,8 +417,10 @@ function GexBars({ vol, spot }: { vol: VolState; spot: number }) {
           ))}
           {rows.map((r, i) => (
             <g key={r.strike} opacity={hi == null || hi === i ? 1 : 0.55}>
-              <rect x={X(i)} y={Y(r.puts)} width={bw} height={Math.max(0, T + ph - Y(r.puts))} fill={PUT_C} fillOpacity={0.8} rx={1.5} />
-              <rect x={X(i)} y={Y(r.puts + r.calls)} width={bw} height={Math.max(0, Y(r.puts) - Y(r.puts + r.calls))} fill={CALL_C} fillOpacity={0.8} rx={1.5} />
+              <g className="mako-grow" style={{ transformOrigin: `0 ${T + ph}px`, transformBox: "view-box", animationDelay: `${i * 22}ms` }}>
+                <rect x={X(i)} y={Y(r.puts)} width={bw} height={Math.max(0, T + ph - Y(r.puts))} fill={PUT_C} fillOpacity={0.82} rx={1.5} />
+                <rect x={X(i)} y={Y(r.puts + r.calls)} width={bw} height={Math.max(0, Y(r.puts) - Y(r.puts + r.calls) - (r.calls > 0 && r.puts > 0 ? 1.5 : 0))} fill={CALL_C} fillOpacity={0.82} rx={1.5} />
+              </g>
               {i % every === 0 && (
                 <text x={X(i) + bw / 2} y={h - 6} textAnchor="middle" className="fill-[#8A8A91]" fontSize={11} fontFamily="var(--font-mono, ui-monospace)">{fmtK(r.strike)}</text>
               )}

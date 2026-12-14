@@ -40,6 +40,8 @@ export interface VolState {
   rv: { d1: number | null; d7: number | null; d30: number | null } | null;
   /** Rolling 30-day realised vol (%) from daily closes, one point per day over the last ~30 days. */
   rvSeries: { t: number; v: number }[] | null;
+  /** Price, 4h closes over the last ~30 days (expected-range cone). */
+  price: { t: number; c: number }[] | null;
   loading: boolean;
   error: boolean;
   updatedAt: number | null;
@@ -92,13 +94,13 @@ export function useVol(coin: string, spot: number | null, chartIntervalMs: numbe
     queryKey: ["hl-rv-daily-v3", coin],
     queryFn: async () => {
       const now = Date.now();
-      const candles = (interval: "1h" | "1d", days: number) =>
+      const candles = (interval: "1h" | "4h" | "1d", days: number) =>
         getJson<{ t: number; c: string }[]>(HL_INFO, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ type: "candleSnapshot", req: { coin, interval, startTime: now - days * 24 * 3600_000, endTime: now } }),
         });
-      const [hourly, daily] = await Promise.all([candles("1h", 2), candles("1d", 75)]);
+      const [hourly, daily, h4] = await Promise.all([candles("1h", 2), candles("1d", 75), candles("4h", 30).catch(() => [])]);
       const dk = daily.map((k) => ({ t: k.t, c: +k.c }));
       const dc = dk.map((k) => k.c);
       const series = rollingRv(dk, 30, 365).filter((p) => p.t >= now - 31 * 24 * 3600_000);
@@ -107,6 +109,7 @@ export function useVol(coin: string, spot: number | null, chartIntervalMs: numbe
         d7: realizedVol(dc, 7, 365),
         d30: realizedVol(dc, 30, 365),
         series,
+        price: h4.map((k) => ({ t: k.t, c: +k.c })).filter((k) => k.c > 0),
       };
     },
     refetchInterval: 5 * 60_000,
@@ -129,6 +132,7 @@ export function useVol(coin: string, spot: number | null, chartIntervalMs: numbe
     dvolNow: dvol?.length ? dvol[dvol.length - 1].v : null,
     rv: rvQ.data ? { d1: rvQ.data.d1, d7: rvQ.data.d7, d30: rvQ.data.d30 } : null,
     rvSeries: rvQ.data?.series ?? null,
+    price: rvQ.data?.price?.length ? rvQ.data.price : null,
     loading: (!!src && chainQ.isLoading) || rvQ.isLoading,
     error: (!!src && chainQ.isError) || rvQ.isError,
     updatedAt: chainQ.data?.t ?? null,

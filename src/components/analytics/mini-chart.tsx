@@ -133,7 +133,7 @@ export function Sparkline({
 
 // ─── XY chart ───────────────────────────────────────────────────
 
-export interface XYSeries { label: string; color: string; pts: { x: number; y: number }[]; dashed?: boolean }
+export interface XYSeries { label: string; color: string; pts: { x: number; y: number }[]; dashed?: boolean; /** Gradient fill under the line. */ area?: boolean }
 
 /** Round axis ticks (1 / 2 / 2.5 / 5 × 10ⁿ) covering [lo, hi]. */
 export function niceScale(lo: number, hi: number, n = 4): { lo: number; hi: number; step: number; ticks: number[] } {
@@ -174,6 +174,7 @@ export function XYChart({
   const [ref, w, mh] = useSize<HTMLDivElement>();
   const height = fixedH ?? Math.max(160, mh);
   const [hx, setHx] = useState<number | null>(null);
+  const gid = useId().replace(/:/g, "");
   const all = series.flatMap((s) => s.pts);
   if (all.length < 2) return <div className={cn("flex items-center justify-center text-[13px] text-txt-secondary", className)} style={{ height }}>Not enough data.</div>;
 
@@ -241,16 +242,36 @@ export function XYChart({
                 <text x={X(v.x) + 4} y={T + 10} className="fill-[#D4D4D8]" fontSize={11}>{v.label}</text>
               </g>
             ))}
-            {series.map((s) => (
-              <g key={s.label}>
-                <path d={s.pts.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join("")} fill="none" stroke={s.color} strokeWidth={1.8} strokeLinejoin="round" strokeDasharray={s.dashed ? "4 3" : undefined} />
-                {s.pts.length <= 24 && s.pts.map((p) => <circle key={p.x} cx={X(p.x)} cy={Y(p.y)} r={2.6} fill={s.color} />)}
-              </g>
-            ))}
+            <defs>
+              {series.map((s, i) => (
+                <linearGradient key={i} id={`${gid}-a${i}`} x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor={s.color} stopOpacity={0.26} />
+                  <stop offset="100%" stopColor={s.color} stopOpacity={0} />
+                </linearGradient>
+              ))}
+            </defs>
+            {series.map((s, i) => {
+              const line = s.pts.map((p, j) => `${j ? "L" : "M"}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join("");
+              const base = T + ph;
+              return (
+                <g key={s.label} className="mako-reveal">
+                  {s.area && s.pts.length > 1 && (
+                    <path d={`${line}L${X(s.pts[s.pts.length - 1].x).toFixed(1)},${base}L${X(s.pts[0].x).toFixed(1)},${base}Z`} fill={`url(#${gid}-a${i})`} />
+                  )}
+                  <path d={line} fill="none" stroke={s.color} strokeWidth={1.9} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={s.dashed ? "4 3" : undefined} />
+                  {s.pts.length <= 24 && s.pts.map((p) => <circle key={p.x} cx={X(p.x)} cy={Y(p.y)} r={2.6} fill={s.color} />)}
+                </g>
+              );
+            })}
             {hx != null && (
               <>
                 <line x1={X(hx)} x2={X(hx)} y1={T} y2={T + ph} stroke="rgba(255,255,255,0.2)" />
-                {series.map((s) => { const p = nearest(s, hx); return <circle key={s.label} cx={X(p.x)} cy={Y(p.y)} r={4} fill={s.color} stroke="#0B0B0E" strokeWidth={2} />; })}
+                {series.map((s) => { const p = nearest(s, hx); return (
+                  <g key={s.label}>
+                    <circle cx={X(p.x)} cy={Y(p.y)} r={9} fill={s.color} opacity={0.18} />
+                    <circle cx={X(p.x)} cy={Y(p.y)} r={4} fill={s.color} stroke="#0B0B0E" strokeWidth={2} />
+                  </g>
+                ); })}
               </>
             )}
           </svg>

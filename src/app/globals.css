@@ -315,3 +315,12 @@ body {
   animation: makoSheen 2.5s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) { .mako-boot-star, .mako-boot-glow, .mako-boot-sheen { animation: none; } .mako-boot-sheen { opacity: 0; } }
+
+/* Chart draw-in, once per mount (Volatility charts). Lines/areas reveal left → right, bars grow up. */
+@keyframes makoReveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes makoGrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes makoFade { from { opacity: 0; } to { opacity: 1; } }
+.mako-reveal { animation: makoReveal 950ms cubic-bezier(.22, .8, .3, 1) both; }
+.mako-grow { transform-box: fill-box; transform-origin: 50% 100%; animation: makoGrow 700ms cubic-bezier(.22, .8, .3, 1) both; }
+.mako-fade { animation: makoFade 600ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .mako-reveal, .mako-grow, .mako-fade { animation: none; } }
