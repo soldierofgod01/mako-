@@ -182,7 +182,11 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   const [mode, setMode] = useState<"heat" | "3d">("heat");
   // Top Smile panel always shows the ~30d expiry; the surface tile has its own smile that follows clicks.
   const smile = s?.smile;
-  const pinned = grid.find((r) => r.expiry === pick) ?? grid.find((r) => r.expiry === smile?.expiry) ?? null;
+  const defaultRow = grid.find((r) => r.expiry === smile?.expiry) ?? null; // expiry nearest 30d
+  const pinned = grid.find((r) => r.expiry === pick) ?? defaultRow;
+  const isCustom = pinned != null && defaultRow != null && pinned.expiry !== defaultRow.expiry;
+  // Clicking the pinned expiry again unpins it (back to the default).
+  const togglePick = (e: number) => setPick((p) => (p === e ? null : e));
   const sel = grid.find((r) => r.expiry === peek) ?? pinned;
   // Skew by expiry: 25Δ call IV − 25Δ put IV per expiry (≥2d, same window as Term Structure).
   const skewPts = grid.filter((r) => r.days >= 2 && r.days <= 200 && r.iv[1] != null && r.iv[5] != null).map((r) => ({ x: r.days, y: r.iv[5]! - r.iv[1]! }));
@@ -225,14 +229,20 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
       <div className="flex h-full gap-4">
         <div className="flex-1 min-w-0">
           {mode === "heat"
-            ? <SurfaceHeatmap grid={grid} selected={pinned?.expiry ?? null} onSelect={setPick} onPeek={setPeek} />
-            : <Surface3D grid={grid} selected={pinned?.expiry ?? null} onSelect={setPick} onPeek={setPeek} />}
+            ? <SurfaceHeatmap grid={grid} selected={pinned?.expiry ?? null} onSelect={togglePick} onPeek={setPeek} />
+            : <Surface3D grid={grid} selected={pinned?.expiry ?? null} onSelect={togglePick} onPeek={setPeek} />}
         </div>
         {sel && sel.smile.length >= 4 && (
           <div className="hidden lg:flex w-[30%] min-w-[260px] flex-col border-l border-border pl-3">
-            <div className="flex items-baseline justify-between px-1 pt-0.5">
-              <span className="text-[12.5px] font-semibold text-txt-primary">Smile · {fmtExp(sel.expiry)}{peek != null && peek !== pinned?.expiry && <span className="ml-1.5 font-normal text-txt-muted">preview</span>}</span>
-              <span className="ds-num text-[11.5px] text-txt-muted">{sel.days < 1 ? `${Math.round(sel.days * 24)}h` : `${Math.round(sel.days)}d`}{sel.move != null ? ` · ±${sel.move.toFixed(1)}%` : ""}</span>
+            <div className="flex items-center gap-2 px-1 pt-0.5 min-h-[24px]">
+              <span className="text-[12.5px] font-semibold text-txt-primary whitespace-nowrap">Smile · {fmtExp(sel.expiry)}{peek != null && peek !== pinned?.expiry && <span className="ml-1.5 font-normal text-txt-muted">preview</span>}</span>
+              {isCustom && defaultRow && (
+                <button onClick={() => setPick(null)} title="Back to the expiry nearest 30 days"
+                  className="h-6 px-2 rounded-md border border-border-strong text-[11.5px] text-txt-secondary hover:text-txt-primary hover:bg-elevated-2 whitespace-nowrap">
+                  ↺ {fmtExp(defaultRow.expiry)}
+                </button>
+              )}
+              <span className="ml-auto ds-num text-[11.5px] text-txt-muted whitespace-nowrap">{sel.days < 1 ? `${Math.round(sel.days * 24)}h` : `${Math.round(sel.days)}d`}{sel.move != null ? ` · ±${sel.move.toFixed(1)}%` : ""}</span>
             </div>
             <div className="flex-1 min-h-0">
               <XYChart
