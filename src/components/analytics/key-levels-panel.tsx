@@ -100,10 +100,10 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
     <div className="p-3 h-full flex flex-col gap-3">
       {/* Summary — same card style as Market pulse */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 shrink-0">
-        <SummaryCard label="Nearest resistance" level={above[0]} loading={loading} />
-        <SummaryCard label="Nearest support" level={below[0]} loading={loading} />
-        <SummaryCard label="Strongest level" level={strongest} loading={loading} />
-        <div className={cn(CARD, "px-4 py-3 flex items-center justify-between gap-3")}>
+        <SummaryCard label="Nearest resistance" level={above[0]} loading={loading} rise={0} />
+        <SummaryCard label="Nearest support" level={below[0]} loading={loading} rise={1} />
+        <SummaryCard label="Strongest level" level={strongest} loading={loading} rise={2} />
+        <div className={cn(CARD, "px-4 py-3 flex items-center justify-between gap-3 mako-rise")} style={{ animationDelay: "180ms" }}>
           <div className="min-w-0">
             <div className="text-[12px] text-txt-muted">Levels within 15%</div>
             <div className="text-[16px] font-semibold text-txt-primary mt-0.5">
@@ -116,7 +116,7 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
 
       <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-3 gap-3">
         {/* Chart — Overview style */}
-        <section className={cn(CARD, "xl:col-span-2 flex flex-col min-w-0 min-h-[360px]")}>
+        <section className={cn(CARD, "xl:col-span-2 flex flex-col min-w-0 min-h-[360px] mako-rise")} style={{ animationDelay: "240ms" }}>
           <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} Price &amp; Key Levels</h3>
           <div className="flex-1 min-h-0 px-2 pt-2">
             {loading ? <div className="h-full skeleton rounded" /> : <TimeChart series={series} format={fmtPrice} />}
@@ -141,13 +141,14 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
               <div className="text-[13px] text-txt-secondary text-center pt-6">No levels within 15% of price.</div>
             ) : (
               <>
-                {[...above].reverse().map((l) => <LevelTile key={l.px} l={l} />)}
+                {/* Tiles rise in outward from price: nearest first. */}
+                {[...above].reverse().map((l, i, arr) => <LevelTile key={l.px} l={l} rise={arr.length - 1 - i} />)}
                 <div className="flex items-center gap-2 py-1">
                   <span className="flex-1 border-t border-dashed border-border" />
                   <span className="ds-num text-[12.5px] text-txt-primary">Price {fmtPrice(px!)}</span>
                   <span className="flex-1 border-t border-dashed border-border" />
                 </div>
-                {below.map((l) => <LevelTile key={l.px} l={l} />)}
+                {below.map((l, i) => <LevelTile key={l.px} l={l} rise={i} />)}
               </>
             )}
           </div>
@@ -182,9 +183,9 @@ function StrengthTag({ s }: { s: Strength }) {
   );
 }
 
-function SummaryCard({ label, level, loading }: { label: string; level: KeyLevel | null | undefined; loading: boolean }) {
+function SummaryCard({ label, level, loading, rise }: { label: string; level: KeyLevel | null | undefined; loading: boolean; rise?: number }) {
   return (
-    <div className={cn(CARD, "px-4 py-3 flex items-center justify-between gap-3")}>
+    <div className={cn(CARD, "px-4 py-3 flex items-center justify-between gap-3", rise != null && "mako-rise")} style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
       <div className="min-w-0">
         <div className="text-[12px] text-txt-muted">{label}</div>
         <div className="text-[16px] font-semibold text-txt-primary mt-0.5 ds-num">
@@ -198,11 +199,11 @@ function SummaryCard({ label, level, loading }: { label: string; level: KeyLevel
 }
 
 /** One row per level: price block | sources | strength — no dead middle. */
-function LevelTile({ l }: { l: KeyLevel }) {
+function LevelTile({ l, rise }: { l: KeyLevel; rise?: number }) {
   const side = l.distPct > 0 ? "Resistance" : "Support";
   const weak = l.strength === "Weak";
   return (
-    <div className={cn(CARD, "px-4 py-2.5 shrink-0 flex items-start gap-4")}>
+    <div className={cn(CARD, "px-4 py-2.5 shrink-0 flex items-start gap-4", rise != null && "mako-rise")} style={rise != null ? { animationDelay: `${300 + Math.min(rise, 10) * 55}ms` } : undefined}>
       <div className="w-[118px] shrink-0">
         <div className={cn("ds-num text-[16px] font-semibold leading-[1.35]", weak ? "text-txt-secondary" : "text-txt-primary")}>{fmtPrice(l.px)}</div>
         <div className="text-[11.5px] text-txt-muted mt-0.5">{side} <span className="ds-num">{pct(l.distPct)}</span></div>

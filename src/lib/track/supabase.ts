@@ -29,9 +29,10 @@ function logKeyOnce() {
   console.log(`supabase: using ${process.env.SUPABASE_SECRET_KEY ? "secret" : "anon"} key`);
 }
 
-export async function supabaseRpc<T = unknown>(fn: string, args: object): Promise<T> {
+export async function supabaseRpc<T = unknown>(fn: string, args: object, query = ""): Promise<T> {
   logKeyOnce();
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, {
+  // `query` = PostgREST params on the result set (order / limit / offset); responses are capped at 1000 rows.
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}${query ? `?${query}` : ""}`, {
     method: "POST",
     headers: { ...headers(), "Content-Type": "application/json" },
     body: JSON.stringify(args),

@@ -1,7 +1,9 @@
 "use client";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { niceScale, useSize } from "./mini-chart";
 import {
   AreaSeries,
+  BaselineSeries,
   createChart,
   ColorType,
   HistogramSeries,
@@ -18,10 +20,12 @@ import { cn } from "@/lib/utils";
 
 const FONT = "Inter, -apple-system, BlinkMacSystemFont, sans-serif";
 
-export function Panel({ title, note, legend, children, height = 230, action, className, read }: {
+export function Panel({ title, note, legend, children, height = 230, action, className, read, rise }: {
   title: string; note?: string; legend?: { label: string; color: string }[]; children: React.ReactNode;
   /** One plain-English line on what the chart says right now. */
   read?: string | null;
+  /** Stagger index: the card rises in, delayed by this × 60ms. */
+  rise?: number;
   /** Chart body height in px (default 230). */
   height?: number;
   /** Small control pinned top-right (e.g. a view toggle). */
@@ -29,7 +33,8 @@ export function Panel({ title, note, legend, children, height = 230, action, cla
   className?: string;
 }) {
   return (
-    <section className={`relative rounded-lg border border-border bg-tile flex flex-col min-w-0 ${className ?? ""}`}>
+    <section className={`relative rounded-lg border border-border bg-tile flex flex-col min-w-0 ${rise != null ? "mako-rise" : ""} ${className ?? ""}`}
+      style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
       <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{title}</h3>
       {action && <div className="absolute right-2.5 top-2">{action}</div>}
       <div className="px-2 pt-2" style={{ height }}>{children}</div>
@@ -48,12 +53,14 @@ export function Panel({ title, note, legend, children, height = 230, action, cla
 }
 
 export interface SeriesSpec {
-  kind: "area" | "line" | "histogram";
+  /** baseline = line + fill split at 0: `color` above, `negColor` below (funding, divergence). */
+  kind: "area" | "line" | "histogram" | "baseline";
+  negColor?: string;
   data: { t: number; v: number; color?: string }[];
   color: string;
   scaleId?: string;
   /** Horizontal lines with a price tag on the axis (e.g. key levels). Included in auto-scaling. */
-  priceLines?: { price: number; color: string; width?: 1 | 2 | 3; dashed?: boolean; title?: string; labelBg?: string; labelText?: string }[];
+  priceLines?: { price: number; color: string; width?: 1 | 2 | 3; dashed?: boolean; title?: string; labelBg?: string; labelText?: string; axisLabel?: boolean }[];
   /** Area only: line width and fill alphas (hex, appended to color). Defaults 2 / "55" / "05". */
   lineWidth?: 1 | 2;
   fill?: [string, string];
@@ -109,6 +116,13 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
         ser = c.addSeries(AreaSeries, {
           ...common, ...keepLines, lineColor: s.color, lineWidth: s.lineWidth ?? 2, topColor: s.color + (s.fill?.[0] ?? "55"), bottomColor: s.color + (s.fill?.[1] ?? "05"),
         });
+      } else if (s.kind === "baseline") {
+        const neg = s.negColor ?? "#EF4444";
+        ser = c.addSeries(BaselineSeries, {
+          ...common, ...keepLines, baseValue: { type: "price", price: 0 }, lineWidth: 2,
+          topLineColor: s.color, topFillColor1: s.color + "55", topFillColor2: s.color + "08",
+          bottomLineColor: neg, bottomFillColor1: neg + "08", bottomFillColor2: neg + "55",
+        });
       } else if (s.kind === "line") {
         ser = c.addSeries(LineSeries, { ...common, ...keepLines, color: s.color, lineWidth: 2, crosshairMarkerRadius: 3 });
         if (zeroLine) ser.createPriceLine({ price: 0, color: "rgba(237,237,239,0.18)", lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: "" });
@@ -117,7 +131,7 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
       }
       ser.setData(data);
       for (const l of lines) {
-        ser.createPriceLine({ price: l.price, color: l.color, lineWidth: l.width ?? 1, lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: true, title: l.title ?? "", ...(l.labelBg ? { axisLabelColor: l.labelBg } : {}), ...(l.labelText ? { axisLabelTextColor: l.labelText } : {}) });
+        ser.createPriceLine({ price: l.price, color: l.color, lineWidth: l.width ?? 1, lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: l.axisLabel ?? true, title: l.title ?? "", ...(l.labelBg ? { axisLabelColor: l.labelBg } : {}), ...(l.labelText ? { axisLabelTextColor: l.labelText } : {}) });
       }
     }
     c.timeScale().fitContent();
@@ -126,42 +140,70 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
   }, [series, format, zeroLine, hasData]);
 
   if (!hasData) return <div className="h-full flex items-center justify-center text-[12px] text-txt-muted text-center px-6">{empty ?? "No data yet"}</div>;
-  return <div ref={el} className="w-full h-full" />;
+  // Draw-in once per mount (paused while the loading screen is up; see globals.css).
+  return <div ref={el} className="w-full h-full mako-reveal" />;
 }
 
-/** Simple signed bar chart (SVG): green above zero, orange-red below. */
+/**
+ * Signed bar chart in real pixels (the old viewBox + preserveAspectRatio="none" stretched the text):
+ * green above zero, orange below, round axis numbers, rounded bar ends, bars grow from zero once
+ * on mount, hover readout.
+ */
 export function BarChart({ data, format, highlight, xEvery = 1 }: { data: { label: string; value: number }[]; format: (v: number) => string; highlight?: number; xEvery?: number }) {
-  const W = 600, H = 210, padR = 46, padB = 22, padT = 8;
-  const max = Math.max(...data.map((d) => Math.abs(d.value)), 1e-9);
-  const plotW = W - padR;
-  const plotH = H - padB - padT;
-  const zeroY = padT + plotH / 2;
-  const bw = plotW / data.length;
-  const ticks = [max, max / 2, 0, -max / 2, -max];
+  const [ref, w, h] = useSize<HTMLDivElement>();
+  const [hi, setHi] = useState<number | null>(null);
+  const L = 6, R = 56, T = 10, B = 22;
+  const pw = Math.max(1, w - L - R), ph = Math.max(1, h - T - B);
+  const m = Math.max(...data.map((d) => Math.abs(d.value)), 1e-9);
+  const ns = niceScale(-m, m, 4);
+  const top = Math.max(Math.abs(ns.lo), Math.abs(ns.hi));
+  const Y = (v: number) => T + ph / 2 - (v / top) * (ph / 2);
+  const ticks = ns.ticks.filter((v) => Math.abs(v) <= top + 1e-12);
+  const band = pw / data.length, bw = Math.max(2, Math.min(band * 0.62, 46));
+  const zeroY = Y(0);
+  const hov = hi != null ? data[hi] : null;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-full" preserveAspectRatio="none">
-      {highlight != null && highlight >= 0 && highlight < data.length && (
-        <rect x={highlight * bw + 1} y={padT} width={bw - 2} height={plotH} fill="rgba(255,255,255,0.04)" />
+    <div ref={ref} className="relative h-full" onMouseLeave={() => setHi(null)}
+      onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.floor((e.clientX - r.left - L) / band); setHi(i >= 0 && i < data.length ? i : null); }}>
+      {w > 0 && h > 0 && (
+        <svg width={w} height={h} className="block absolute inset-0">
+          {ticks.map((v) => (
+            <g key={v}>
+              <line x1={L} x2={L + pw} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? "rgba(237,237,239,0.2)" : "rgba(255,255,255,0.05)"} />
+              <text x={L + pw + 6} y={Y(v) + 4} fontSize={11} fill="#8A8A91" fontFamily="var(--font-mono, ui-monospace)">{format(v)}</text>
+            </g>
+          ))}
+          {highlight != null && highlight >= 0 && highlight < data.length && (
+            <rect x={L + highlight * band + 1} y={T} width={band - 2} height={ph} rx={4} fill="rgba(255,255,255,0.045)" />
+          )}
+          {data.map((d, i) => {
+            const x = L + i * band + (band - bw) / 2;
+            const y1 = Y(d.value), hgt = Math.max(1.5, Math.abs(y1 - zeroY));
+            const pos = d.value >= 0;
+            const r = Math.min(4, bw / 2, hgt);
+            // rounded at the bar's far end only
+            const path = pos
+              ? `M${x},${zeroY}V${zeroY - hgt + r}Q${x},${zeroY - hgt} ${x + r},${zeroY - hgt}H${x + bw - r}Q${x + bw},${zeroY - hgt} ${x + bw},${zeroY - hgt + r}V${zeroY}Z`
+              : `M${x},${zeroY}V${zeroY + hgt - r}Q${x},${zeroY + hgt} ${x + r},${zeroY + hgt}H${x + bw - r}Q${x + bw},${zeroY + hgt} ${x + bw},${zeroY + hgt - r}V${zeroY}Z`;
+            return (
+              <g key={d.label} className="mako-grow" style={{ transformOrigin: `0 ${zeroY}px`, transformBox: "view-box", animationDelay: `${i * 18}ms` }}>
+                <path d={path} fill={pos ? "#1FB880" : "#F0643C"} opacity={hi == null || hi === i ? 0.92 : 0.5} />
+              </g>
+            );
+          })}
+          {data.map((d, i) => i % xEvery === 0 && (
+            <text key={`l${i}`} x={L + i * band + band / 2} y={h - 6} textAnchor="middle" fontSize={11} fill={i === highlight ? "#D4D4D8" : "#8A8A91"} fontFamily="var(--font-mono, ui-monospace)">{d.label}</text>
+          ))}
+        </svg>
       )}
-      <line x1={0} x2={plotW} y1={zeroY} y2={zeroY} stroke="rgba(237,237,239,0.18)" strokeWidth={1} />
-      {data.map((d, i) => {
-        const h = (Math.abs(d.value) / max) * (plotH / 2);
-        const y = d.value >= 0 ? zeroY - h : zeroY;
-        return (
-          <g key={d.label}>
-            <rect x={i * bw + bw * 0.18} y={y} width={bw * 0.64} height={Math.max(1, h)} fill={d.value >= 0 ? "#1FB880" : "#F0643C"} rx={1}>
-              <title>{`${d.label}: ${format(d.value)}`}</title>
-            </rect>
-            {i % xEvery === 0 && (
-              <text x={i * bw + bw / 2} y={H - 6} textAnchor="middle" fontSize={10.5} fill="#8A8A91" fontFamily={FONT}>{d.label}</text>
-            )}
-          </g>
-        );
-      })}
-      {ticks.map((v, i) => (
-        <text key={i} x={W - 4} y={padT + (i * plotH) / 4 + 3.5} textAnchor="end" fontSize={10.5} fill="#8A8A91" fontFamily={FONT}>{format(v)}</text>
-      ))}
-    </svg>
+      {hov && (
+        <div className="pointer-events-none absolute top-1 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap"
+          style={{ left: Math.max(4, Math.min(L + (hi! + 1) * band + 6, w - 120)) }}>
+          <div className="text-txt-secondary">{hov.label}</div>
+          <div style={{ color: hov.value >= 0 ? "#1FB880" : "#F0643C" }}>{format(hov.value)}</div>
+        </div>
+      )}
+    </div>
   );
 }
 

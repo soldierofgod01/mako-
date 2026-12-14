@@ -60,10 +60,9 @@ const usd = (x: number) => {
 const pct = (d: number) => (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(d)}%`;
 const fmtPct2 = pct(2);
 const fmtPct1 = pct(1);
-const fmtPct3 = pct(3);
 const fmtSigned = (v: number) => `${v > 0 ? "+" : ""}${Math.round(v)}`;
 
-const C = { mint: "#33FFA3", blue: "#4C8DFF", violet: "#B26BFF", amber: "#F5B83D", cyan: "#2BD4D9", orange: "#F0643C" };
+const C = { mint: "#33FFA3", blue: "#4C8DFF", violet: "#B26BFF", amber: "#F5B83D", cyan: "#2BD4D9", orange: "#F0643C", silver: "#E4E4E7", pos: "#1FB880", neg: "#EF4444" };
 
 export function AnalyticsModule() {
   const { biasCoin, setBiasCoin } = useAppStore();
@@ -132,12 +131,14 @@ export function AnalyticsModule() {
     const newest = Math.max(data.hourly[data.hourly.length - 1]?.t ?? 0, data.funding[data.funding.length - 1]?.t ?? 0);
     const since = newest - RANGES[range] * 86_400_000;
     const cut = <T extends { t: number }>(a: T[]) => a.filter((x) => x.t >= since);
-    const price: SeriesSpec[] = [{ kind: "area", color: C.blue, data: cut(data.hourly).map((x) => ({ t: x.t, v: x.c })) }];
+    // One colour system: price silver (as in Volatility's cone), volume blue, OI violet,
+    // funding / divergence split green-red at zero, sessions three distinct hues.
+    const price: SeriesSpec[] = [{ kind: "area", color: C.silver, fill: ["30", "02"], data: cut(data.hourly).map((x) => ({ t: x.t, v: x.c })) }];
     const volume: SeriesSpec[] = [{ kind: "histogram", color: C.blue, data: cut(data.hourly).map((x) => ({ t: x.t, v: x.v })) }];
-    const funding: SeriesSpec[] = [{ kind: "line", color: C.amber, data: cut(data.funding).map((x) => ({ t: x.t, v: x.apr })) }];
+    const funding: SeriesSpec[] = [{ kind: "baseline", color: C.pos, negColor: C.neg, data: cut(data.funding).map((x) => ({ t: x.t, v: x.apr })) }];
     const oi: SeriesSpec[] = [{ kind: "area", color: C.violet, data: cut(data.oi).map((x) => ({ t: x.t, v: x.oiUsd })) }];
     const cohort: SeriesSpec[] = [
-      { kind: "line", color: C.mint, data: cut(data.cohort).map((x) => ({ t: x.t, v: x.divergence })) },
+      { kind: "baseline", color: C.pos, negColor: C.neg, data: cut(data.cohort).map((x) => ({ t: x.t, v: x.divergence })) },
       { kind: "line", color: C.violet, data: cut(data.cohort).filter((x) => x.relative != null).map((x) => ({ t: x.t, v: x.relative as number })) },
     ];
     const sessions: SeriesSpec[] = [
@@ -145,8 +146,8 @@ export function AnalyticsModule() {
       { kind: "line", color: C.violet, data: data.sessions.eu.map((x) => ({ t: x.t, v: x.v })) },
       { kind: "line", color: C.amber, data: data.sessions.asia.map((x) => ({ t: x.t, v: x.v })) },
     ];
-    return { price, volume, funding, oi, cohort, sessions };
-  }, [data, range]);
+    return { price, volume, funding, oi, cohort, sessions, reads: overviewReads(data, cut, biasCoin, range) };
+  }, [data, range, biasCoin]);
 
   const ctx = ctxData?.ctx;
   const nowHour = new Date().getUTCHours();
@@ -200,38 +201,36 @@ export function AnalyticsModule() {
           </div>
         ) : (
           <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-            <Panel title={`${biasCoin} Price`}>
+            <Panel rise={0} title={`${biasCoin} Price`} read={S.reads.price}>
               <TimeChart series={S.price} format={(v) => fmtPrice(v)} />
             </Panel>
-            <Panel title={`${biasCoin} Open Interest`} note={oiSpan < RANGES[range] * 24 ? `Mako has tracked OI for ${oiSpan < 1 ? `${Math.round(oiSpan * 60)} min` : `${oiSpan.toFixed(1)} h`} (builds to 7 days)` : undefined}>
+            <Panel rise={1} read={S.reads.oi} title={`${biasCoin} Open Interest`} note={oiSpan < RANGES[range] * 24 ? `Mako has tracked OI for ${oiSpan < 1 ? `${Math.round(oiSpan * 60)} min` : `${oiSpan.toFixed(1)} h`} (builds to 7 days)` : undefined}>
               <TimeChart series={S.oi} format={usd} empty="OI history is building — Hyperliquid has no OI history, so Mako records its own every 5 minutes." />
             </Panel>
-            <Panel title={`${biasCoin} Funding Rate (APR)`}>
+            <Panel rise={2} title={`${biasCoin} Funding Rate (APR)`} read={S.reads.funding} legend={[{ label: "Longs pay", color: C.pos }, { label: "Shorts pay", color: C.neg }]}>
               <TimeChart series={S.funding} format={fmtPct1} zeroLine />
             </Panel>
-            <Panel title={`${biasCoin} Volume`} note="Hourly, Hyperliquid">
+            <Panel rise={3} title={`${biasCoin} Volume`} note="Hourly, Hyperliquid" read={S.reads.volume}>
               <TimeChart series={S.volume} format={usd} />
             </Panel>
             <Panel
+              rise={4}
               title={`${biasCoin} Sharps vs Donors`}
-              legend={[{ label: "Divergence", color: C.mint }, { label: "vs market", color: C.violet }]}
+              read={S.reads.cohort}
+              legend={[{ label: "Divergence (+ = sharps longer)", color: C.pos }, { label: "vs market", color: C.violet }]}
               note={cohortN < 20 ? `${cohortN} reads logged so far` : undefined}
             >
               <TimeChart series={S.cohort} format={fmtSigned} zeroLine empty="Logged every 15 minutes when tracked wallets hold this coin. Check back soon." />
             </Panel>
-            <Panel title={`${biasCoin} Cumulative Return by Session`} legend={[{ label: "US", color: C.blue }, { label: "Europe", color: C.violet }, { label: "Asia", color: C.amber }]} note="30d · UTC hours: Asia 0–8, EU 8–14, US 14–24">
+            <Panel rise={5} read={S.reads.sessions} title={`${biasCoin} Cumulative Return by Session`} legend={[{ label: "US", color: C.blue }, { label: "Europe", color: C.violet }, { label: "Asia", color: C.amber }]} note="30d · UTC hours: Asia 0–8, EU 8–14, US 14–24">
               <TimeChart series={S.sessions} format={fmtPct1} zeroLine />
             </Panel>
-            <Panel title={`${biasCoin} Average Return by Hour (UTC)`} note={`1h candles, last 30 days · current hour highlighted`}>
-              <BarChart data={data.byHour.map((h) => ({ label: String(h.hour), value: h.avg }))} format={fmtPct3} highlight={nowHour} xEvery={3} />
+            <Panel rise={6} className="xl:col-span-2" title={`${biasCoin} Average Return by Hour (UTC)`} note={`1h candles, last 30 days · current hour highlighted`} read={S.reads.hour}>
+              <BarChart data={data.byHour.map((h) => ({ label: String(h.hour).padStart(2, "0"), value: h.avg }))} format={fmtPct2} highlight={nowHour} xEvery={2} />
             </Panel>
-            <div className="xl:col-span-2 min-w-0 flex">
-              <div className="flex-1 min-w-0 [&>section]:h-full">
-                <Panel title={`${biasCoin} Average Return by Day (UTC)`} note={`Daily candles, last ${data.hours.days} days · today highlighted`}>
-                  <BarChart data={data.byWeekday.map((d) => ({ label: d.label, value: d.avg }))} format={fmtPct2} highlight={today} />
-                </Panel>
-              </div>
-            </div>
+            <Panel rise={7} title={`${biasCoin} Average Return by Day (UTC)`} note={`Daily candles, last ${data.hours.days} days · today highlighted`} read={S.reads.day}>
+              <BarChart data={data.byWeekday.map((d) => ({ label: d.label, value: d.avg }))} format={fmtPct1} highlight={today} />
+            </Panel>
           </div>
         )}
       </div>
@@ -276,4 +275,74 @@ function MaybeLocked({ locked, view, className, children }: { locked: boolean; v
       {children}
     </ProLock>
   );
+}
+
+// ─── Overview read lines ────────────────────────────────────────
+
+type OvData = {
+  hourly: { t: number; c: number; v: number }[]; funding: { t: number; apr: number }[]; oi: { t: number; oiUsd: number }[];
+  cohort: { t: number; divergence: number; relative: number | null }[];
+  sessions: { us: { t: number; v: number }[]; eu: { t: number; v: number }[]; asia: { t: number; v: number }[] };
+  byHour: { hour: number; avg: number }[]; byWeekday: { label: string; avg: number }[]; hours: { days: number };
+};
+const sgnPct = (v: number, d = 1) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}%`;
+const shortPx = (v: number) => (v >= 10000 ? `${+(v / 1000).toFixed(1)}k` : fmtPrice(v));
+
+function overviewReads(data: OvData, cut: <T extends { t: number }>(a: T[]) => T[], coin: string, range: string) {
+  const span = range === "1W" ? "this week" : "this month";
+  const px = cut(data.hourly);
+  const r: Record<string, string | null> = {};
+  let pxChg: number | null = null;
+  if (px.length > 2) {
+    const a = px[0].c, z = px[px.length - 1].c;
+    const lo = Math.min(...px.map((x) => x.c)), hi = Math.max(...px.map((x) => x.c));
+    pxChg = (z / a - 1) * 100;
+    const pos = hi > lo ? (z - lo) / (hi - lo) : 0.5;
+    const where = pos < 0.25 ? "near the bottom of it" : pos > 0.75 ? "near the top of it" : "mid-range";
+    r.price = `${coin} ${sgnPct(pxChg)} ${span}. Range ${shortPx(lo)}–${shortPx(hi)}; price is ${where}.`;
+  }
+  const oi = cut(data.oi);
+  if (oi.length > 2 && pxChg != null) {
+    const oc = (oi[oi.length - 1].oiUsd / oi[0].oiUsd - 1) * 100;
+    const who = Math.abs(oc) < 1 ? "positioning roughly unchanged"
+      : oc > 0 ? (pxChg >= 0 ? "new longs behind the move" : "new shorts pressing it")
+        : (pxChg >= 0 ? "shorts covering, not fresh buying" : "longs closing out, not new shorts");
+    r.oi = `OI ${sgnPct(oc)} while price ${pxChg >= 0 ? "rose" : "fell"} ${Math.abs(pxChg).toFixed(1)}%: ${who}.`;
+  }
+  const f = cut(data.funding);
+  if (f.length > 2) {
+    const now = f[f.length - 1].apr, avg = f.reduce((s, x) => s + x.apr, 0) / f.length;
+    const posShare = Math.round((f.filter((x) => x.apr > 0).length / f.length) * 100);
+    r.funding = `${sgnPct(now)} APR now, ${sgnPct(avg)} on average ${span}. Longs paid shorts ${posShare}% of the time.`;
+  }
+  if (px.length > 48) {
+    const last24 = px.slice(-24).reduce((s, x) => s + x.v, 0);
+    const days = px.length / 24, perDay = px.reduce((s, x) => s + x.v, 0) / days;
+    const x = last24 / perDay;
+    r.volume = `Last 24h ${usd(last24)}, ${x.toFixed(1)}× the daily average ${span}${x > 1.5 ? ": busy" : x < 0.7 ? ": quiet" : ""}.`;
+  }
+  const co = cut(data.cohort);
+  if (co.length) {
+    const last = co[co.length - 1];
+    const d = last.divergence;
+    const lean = Math.abs(d) < 10 ? "sharps and donors are positioned alike" : d > 0 ? "sharps are longer than donors" : "sharps are shorter than donors";
+    r.cohort = `Divergence ${d > 0 ? "+" : ""}${d}: ${lean}${last.relative != null && Math.abs(last.relative) >= 10 ? ` (${last.relative > 0 ? "+" : ""}${last.relative} vs the market average)` : ""}.`;
+  }
+  const ses = (["us", "eu", "asia"] as const).map((k) => ({ k, v: data.sessions[k][data.sessions[k].length - 1]?.v })).filter((x) => x.v != null) as { k: string; v: number }[];
+  if (ses.length === 3) {
+    const name = { us: "US", eu: "Europe", asia: "Asia" } as Record<string, string>;
+    const sorted = [...ses].sort((a, b) => a.v - b.v);
+    const total = ses.reduce((s, x) => s + x.v, 0);
+    const lead = total < 0 ? `most of the drop came in ${name[sorted[0].k]} hours` : `most of the gain came in ${name[sorted[2].k]} hours`;
+    r.sessions = `Over 30 days: ${ses.map((x) => `${name[x.k]} ${sgnPct(x.v)}`).join(", ")}. ${lead[0].toUpperCase()}${lead.slice(1)}.`;
+  }
+  if (data.byHour.length) {
+    const b = data.byHour.reduce((m, x) => (x.avg > m.avg ? x : m)), w = data.byHour.reduce((m, x) => (x.avg < m.avg ? x : m));
+    r.hour = `Strongest hour ${String(b.hour).padStart(2, "0")}:00 UTC (${sgnPct(b.avg, 2)}), weakest ${String(w.hour).padStart(2, "0")}:00 (${sgnPct(w.avg, 2)}). About 30 samples each: a tendency, not a rule.`;
+  }
+  if (data.byWeekday.length) {
+    const b = data.byWeekday.reduce((m, x) => (x.avg > m.avg ? x : m)), w = data.byWeekday.reduce((m, x) => (x.avg < m.avg ? x : m));
+    r.day = `Best ${b.label} (${sgnPct(b.avg)}), worst ${w.label} (${sgnPct(w.avg)}). Only ~${Math.round(data.hours.days / 7)} days each, so mostly noise.`;
+  }
+  return r;
 }

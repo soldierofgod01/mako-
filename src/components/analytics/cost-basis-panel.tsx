@@ -129,10 +129,10 @@ export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number
   return (
     <div className="p-3 flex flex-col gap-3 h-full">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 shrink-0">
-        <SideCard label="Tracked longs" s={view.longs} long px={px} />
-        <SideCard label="Tracked shorts" s={view.shorts} long={false} px={px} />
+        <SideCard label="Tracked longs" s={view.longs} long px={px} rise={0} />
+        <SideCard label="Tracked shorts" s={view.shorts} long={false} px={px} rise={1} />
       </div>
-      <section className={cn(CARD, "flex-1 min-h-[360px] flex flex-col min-w-0")}>
+      <section className={cn(CARD, "flex-1 min-h-[360px] flex flex-col min-w-0 mako-rise")} style={{ animationDelay: "120ms" }}>
         <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} Price &amp; Entry Profile</h3>
         <div className="flex-1 min-h-0 px-2 pt-2">
           <ProfileChart candles={week} view={view} />
@@ -157,11 +157,11 @@ export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number
   );
 }
 
-function SideCard({ label, s, long, px }: { label: string; s: Side; long: boolean; px: number }) {
+function SideCard({ label, s, long, px, rise }: { label: string; s: Side; long: boolean; px: number; rise?: number }) {
   const c = s.cluster;
   const d = c ? (((c.lo + c.hi) / 2) / px - 1) * 100 : 0;
   return (
-    <div className={cn(CARD, "px-4 py-3")}>
+    <div className={cn(CARD, "px-4 py-3", rise != null && "mako-rise")} style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
       <div className="flex items-baseline justify-between">
         <span className={cn("text-[13px] font-medium", long ? "text-positive" : "text-negative")}>{label}</span>
         <span className="ds-num text-[12px] text-txt-secondary">{s.n} wallets · {usdShort(s.usd)}</span>
@@ -272,14 +272,14 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
       {rows && (
         <div className="absolute inset-0 pointer-events-none">
           {rows.rows.map((r, i) => (
-            <div key={i} className="absolute flex" style={{ top: r.y, height: r.h, left: rows.plotW - r.wLong - r.wShort, opacity: hover === r ? 0.75 : 0.42 }}>
+            <div key={i} className="absolute flex mako-grow-x" style={{ top: r.y, height: r.h, left: rows.plotW - r.wLong - r.wShort, opacity: hover === r ? 0.75 : 0.42, animationDelay: `${350 + i * 14}ms` }}>
               {r.wShort > 0 && <div className="h-full rounded-l-[2px]" style={{ width: r.wShort, background: SHORT_C }} />}
               {r.wLong > 0 && <div className={cn("h-full", r.wShort > 0 ? "" : "rounded-l-[2px]")} style={{ width: r.wLong, background: LONG_C }} />}
             </div>
           ))}
         </div>
       )}
-      <div ref={el} className="absolute inset-0" />
+      <div ref={el} className="absolute inset-0 mako-reveal" />
       {rows && (
         <div className="absolute inset-0 pointer-events-none">
           {hover && (

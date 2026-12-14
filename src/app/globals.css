@@ -326,3 +326,13 @@ body {
 @media (prefers-reduced-motion: reduce) { .mako-reveal, .mako-grow, .mako-fade { animation: none; } }
 /* Hold chart draw-ins while the loading screen covers the page (BootSplash sets the attribute). */
 html[data-mako-booting] .mako-reveal, html[data-mako-booting] .mako-grow, html[data-mako-booting] .mako-fade { animation-play-state: paused; }
+/* Cards rise in, staggered via animation-delay (Analytics). */
+@keyframes makoRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.mako-rise { animation: makoRise 520ms cubic-bezier(.22, .8, .3, 1) both; }
+@media (prefers-reduced-motion: reduce) { .mako-rise { animation: none; } }
+html[data-mako-booting] .mako-rise { animation-play-state: paused; }
+/* Horizontal bars growing out from the right edge (Cost basis entry profile). */
+@keyframes makoGrowX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.mako-grow-x { transform-origin: 100% 50%; animation: makoGrowX 650ms cubic-bezier(.22, .8, .3, 1) both; }
+@media (prefers-reduced-motion: reduce) { .mako-grow-x { animation: none; } }
+html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
