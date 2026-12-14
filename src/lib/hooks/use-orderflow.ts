@@ -56,6 +56,9 @@ export interface CohortsResponse {
   updatedAt: number;
   tracked: { sharps: number; donors: number };
   data: CoinCohorts | null;
+  /** Entry prices from the ~10k-wallet recorder [px, signed USD, 1]; preferred over data.entries when present. */
+  entries?: [number, number, 0 | 1][] | null;
+  entriesFrom?: { positions: number; t: number } | null;
 }
 
 // ════════════════════════════════════════════════════════════════

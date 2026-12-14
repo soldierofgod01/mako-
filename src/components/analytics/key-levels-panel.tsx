@@ -54,7 +54,7 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
     () => (px ? buildKeyLevels({
       px,
       gex: vol.surface?.gex ?? null,
-      entries: cohorts?.data?.entries ?? null,
+      entries: cohorts?.entries ?? cohorts?.data?.entries ?? null,
       liqs: cohorts?.data?.liqLevels ?? null,
       candles: candles ?? null,
     }) : []),

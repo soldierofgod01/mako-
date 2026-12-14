@@ -113,8 +113,9 @@ function readFor(s: Side, long: boolean, px: number): string {
 }
 
 export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number | null; cohorts: CohortsResponse | null | undefined }) {
-  const entries = cohorts?.data?.entries ?? null;
+  const entries = cohorts?.entries ?? cohorts?.data?.entries ?? null;
   const tracked = cohorts ? cohorts.tracked.sharps + cohorts.tracked.donors : 0;
+  const from10k = cohorts?.entriesFrom ?? null;
   const { data: candles } = use1hCandles(coin);
   const week = useMemo(() => (candles ?? []).slice(-24 * 7), [candles]);
   const view = useMemo(() => {
@@ -141,7 +142,7 @@ export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number
           <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: LONG_C }} />Long entries</span>
           <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: SHORT_C }} />Short entries</span>
           <span className="text-[11px] text-txt-muted">
-            Last 7 days, 1h · {tracked} tracked wallets · bars = $ entered per price zone · hover for wallets
+            Last 7 days, 1h · {from10k ? `${from10k.positions.toLocaleString("en-US")} positions from Mako's ~10k tracked wallets` : `${tracked} tracked wallets`} · bars = $ entered per price zone · hover for wallets
           </span>
           {(edgeText(view.beyond.above) || edgeText(view.beyond.below)) && (
             <span className="text-[11px] text-txt-secondary">

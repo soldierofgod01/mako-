@@ -563,6 +563,32 @@ function buildMaps(): LiqMapCoin[] {
   return out;
 }
 
+// ── Cost basis: entry prices of every tracked position (Analytics → Cost basis, Key levels) ──
+// One extra liq_map row per coin, keyed "e:<COIN>", so /api/liqmap never carries this weight.
+// Market-maker / bot wallets are left out: their entries are inventory, not trades.
+const ENTRY_CAP = 2500; // biggest positions per coin
+const ENTRY_MIN = 5;    // skip coins with fewer tracked positions
+const sig = (x: number) => +x.toPrecision(6);
+function buildEntryRows(t: string) {
+  const by = new Map<string, [number, number][]>();
+  for (const w of W.values()) {
+    if (w.mm || w.readAt === 0) continue;
+    for (const p of w.positions) {
+      if (!p.entry || !p.usd) continue;
+      const arr = by.get(p.coin) ?? [];
+      arr.push([sig(p.entry), Math.round(p.usd)]);
+      by.set(p.coin, arr);
+    }
+  }
+  const rows: { coin: string; t: string; data: unknown }[] = [];
+  for (const [coin, arr] of by) {
+    if (arr.length < ENTRY_MIN) continue;
+    arr.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    rows.push({ coin: `e:${coin}`, t, data: { t: Date.parse(t), positions: arr.length, entries: arr.slice(0, ENTRY_CAP) } });
+  }
+  return rows;
+}
+
 function meta(): LiqMapMeta {
   const now = Date.now();
   reads = reads.filter((t) => now - t < 5 * 60_000);
@@ -608,6 +634,11 @@ async function write() {
     } else {
       await supabaseRpc("liq_ingest", { p_token: TOKEN, p_rows: rows, p_hist: hist });
       if (hist) lastHistSlot = slot;
+      // Separate call, so a failure here never blocks the liquidation map itself.
+      if (lastSweepMin !== null) {
+        try { await supabaseRpc("liq_ingest", { p_token: TOKEN, p_rows: buildEntryRows(new Date(m.t).toISOString()), p_hist: null }); }
+        catch (e) { log("entries write failed", String(e).slice(0, 160)); }
+      }
     }
     writes++;
   } catch (e) { log("write failed", String(e).slice(0, 160)); }
