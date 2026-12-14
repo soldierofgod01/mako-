@@ -217,7 +217,7 @@ export function AnalyticsModule() {
               rise={4}
               title={`${biasCoin} Sharps vs Donors`}
               read={S.reads.cohort}
-              legend={[{ label: "Divergence (+ = sharps longer)", color: C.pos }, { label: "vs market", color: C.violet }]}
+              legend={[{ label: "Sharps longer", color: C.pos }, { label: "Sharps shorter", color: C.neg }, { label: "vs market", color: C.violet }]}
               note={cohortN < 20 ? `${cohortN} reads logged so far` : undefined}
             >
               <TimeChart series={S.cohort} format={fmtSigned} zeroLine empty="Logged every 15 minutes when tracked wallets hold this coin. Check back soon." />
