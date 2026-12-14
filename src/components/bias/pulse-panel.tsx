@@ -84,11 +84,20 @@ export function PulsePanel({ vol, coin, oiUsd }: { vol: VolState; coin: string; 
     <div className="px-3 pt-3">
       <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
         {charted.map((m, i) => <PulseCard key={m.id} m={m} coin={coin} rise={i} />)}
-        {compact.length > 0 && (
+        {compact.length > 0 && (charted.length % 3 === 0 ? (
+          // Chart rows are full: compact readings share one full-width row.
+          <div className="xl:col-span-3 md:col-span-2 grid gap-3 grid-cols-1 md:grid-cols-2">
+            {compact.map((m, i) => <PulseCard key={m.id} m={m} coin={coin} rise={charted.length + i} compact />)}
+          </div>
+        ) : charted.length % 3 === 1 ? (
+          // Two cells left in the last row: one reading per cell (extras stack in the last).
+          compact.map((m, i) => <PulseCard key={m.id} m={m} coin={coin} rise={charted.length + i} />)
+        ) : (
+          // One cell left: stack them in it.
           <div className="flex flex-col gap-3 min-w-0">
             {compact.map((m, i) => <PulseCard key={m.id} m={m} coin={coin} rise={charted.length + i} compact />)}
           </div>
-        )}
+        ))}
       </div>
       <p className="px-1 pt-4 pb-6 text-[11.5px] text-txt-muted max-w-[900px] leading-[1.55]">
         Dashed lines mark this coin&rsquo;s normal range (20th–80th percentile of its own history); p-numbers say where today sits in it.

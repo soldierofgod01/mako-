@@ -326,7 +326,8 @@ function overviewReads(data: OvData, cut: <T extends { t: number }>(a: T[]) => T
     const last = co[co.length - 1];
     const d = last.divergence;
     const lean = Math.abs(d) < 10 ? "sharps and donors are positioned alike" : d > 0 ? "sharps are longer than donors" : "sharps are shorter than donors";
-    r.cohort = `Divergence ${d > 0 ? "+" : ""}${d}: ${lean}${last.relative != null && Math.abs(last.relative) >= 10 ? ` (${last.relative > 0 ? "+" : ""}${last.relative} vs the market average)` : ""}.`;
+    const sn = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v)}`;
+    r.cohort = `Divergence ${sn(d)}: ${lean}${last.relative != null && Math.abs(last.relative) >= 10 ? ` (${sn(last.relative)} vs the market average)` : ""}.`;
   }
   const ses = (["us", "eu", "asia"] as const).map((k) => ({ k, v: data.sessions[k][data.sessions[k].length - 1]?.v })).filter((x) => x.v != null) as { k: string; v: number }[];
   if (ses.length === 3) {
