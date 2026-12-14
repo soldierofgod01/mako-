@@ -42,24 +42,17 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
 
   // Implied
   if (iv != null) {
+    // Past-year context (BTC/ETH). Percentile, not rank: one spike stretches the range and makes rank look "mid".
+    const r = vol.dvolNow != null ? vol.ivRank : null;
+    const pctRead = !r ? "" : r.pct >= 80 ? ` Higher than ${Math.round(r.pct)}% of days this year: options are expensive, the market is braced for movement.`
+      : r.pct <= 20 ? ` Lower than ${Math.round(100 - r.pct)}% of days this year: options are cheap, no big move priced.`
+        : ` Mid-range for the year.`;
     tiles.push({
       label: ivLabel,
       value: iv.toFixed(1),
-      sub: vol.dvolNow != null ? "Deribit 30-day implied vol index" : "Interpolated from the chain",
-      read: `Options price a ~${(iv / Math.sqrt(365)).toFixed(1)}% daily move (1σ).`,
-    });
-  }
-  // IV rank: where DVOL sits in its past year (BTC/ETH)
-  if (vol.ivRank) {
-    const r = vol.ivRank;
-    tiles.push({
-      label: "IV rank · 1y",
-      value: r.rank.toFixed(0),
-      sub: `${ordinal(Math.round(r.pct))} percentile`,
-      meter: { at: r.rank, lo: r.lo.toFixed(0), hi: r.hi.toFixed(0) },
-      read: r.rank < 25 ? "Cheap for the year: options aren't pricing big moves right now."
-        : r.rank > 75 ? "Expensive for the year: the market is braced for big moves."
-          : "Mid-range for the year.",
+      sub: r ? `${ordinal(Math.round(r.pct))} percentile · 1y` : vol.dvolNow != null ? "Deribit 30-day implied vol index" : "Interpolated from the chain",
+      meter: r ? { at: r.rank, lo: r.lo.toFixed(0), hi: r.hi.toFixed(0) } : undefined,
+      read: `Options price a ~${(iv / Math.sqrt(365)).toFixed(1)}% daily move (1σ).${pctRead}`,
     });
   }
   // Realised
