@@ -7,6 +7,7 @@ import { useState } from "react";
 import { niceScale, useSize, XYChart } from "@/components/analytics/mini-chart";
 import { Surface3D, SurfaceHeatmap, SurfaceToggle, surfaceRead } from "@/components/bias/vol-surface";
 import { ExpectedCone, coneSigma, fmtPx, type ConeNode } from "@/components/bias/vol-cone";
+import { CenterBar, DistanceTrack, RangeMeter, SplitBar, TermSpark, WindowBars } from "@/components/bias/vol-tile-viz";
 
 // ════════════════════════════════════════════════════════════════
 // Volatility tab — implied vs realised vol, skew, term structure and what
@@ -38,20 +39,21 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
     return <div className="p-4 grid grid-cols-4 gap-2">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-[72px] skeleton" />)}</div>;
   }
 
-  const tiles: { label: string; value: string; sub?: string; read: string; tone?: Tone; meter?: { at: number; lo: string; hi: string } }[] = [];
+  const tiles: { label: string; value: string; sub?: string; read: string; tone?: Tone; viz?: React.ReactNode }[] = [];
 
   // Implied
   if (iv != null) {
     // Past-year context (BTC/ETH). Percentile, not rank: one spike stretches the range and makes rank look "mid".
     const r = vol.dvolNow != null ? vol.ivRank : null;
-    const pctRead = !r ? "" : r.pct >= 80 ? ` Higher than ${Math.round(r.pct)}% of days this year: options are expensive, the market is braced for movement.`
-      : r.pct <= 20 ? ` Lower than ${Math.round(100 - r.pct)}% of days this year: options are cheap, no big move priced.`
+    // "High/low for the year" — deliberately not "expensive/cheap", which the IV − RV tile uses for implied vs realised.
+    const pctRead = !r ? "" : r.pct >= 80 ? ` Higher than ${Math.round(r.pct)}% of days this year: the market is braced for movement.`
+      : r.pct <= 20 ? ` Lower than ${Math.round(100 - r.pct)}% of days this year: no big move priced.`
         : ` Mid-range for the year.`;
     tiles.push({
       label: ivLabel,
       value: iv.toFixed(1),
       sub: r ? `${ordinal(Math.round(r.pct))} percentile · 1y` : vol.dvolNow != null ? "Deribit 30-day implied vol index" : "Interpolated from the chain",
-      meter: r ? { at: r.rank, lo: r.lo.toFixed(0), hi: r.hi.toFixed(0) } : undefined,
+      viz: r ? <RangeMeter at={r.rank} lo={r.lo.toFixed(0)} hi={r.hi.toFixed(0)} /> : undefined,
       read: `Options price a ~${(iv / Math.sqrt(365)).toFixed(1)}% daily move (1σ).${pctRead}`,
     });
   }
@@ -60,7 +62,8 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
     tiles.push({
       label: "Realised vol",
       value: rv30 != null ? rv30.toFixed(1) : "—",
-      sub: `24h ${vol.rv.d1?.toFixed(1) ?? "—"} · 7d ${vol.rv.d7?.toFixed(1) ?? "—"} · 30d`,
+      sub: "30d, annualised",
+      viz: <WindowBars items={[{ label: "24h", v: vol.rv.d1 ?? null }, { label: "7d", v: vol.rv.d7 ?? null }, { label: "30d", v: rv30 }]} mark={iv != null ? { label: ivLabel, v: iv } : null} />,
       read: realisedRead(vol.rv.d1, vol.rv.d7, rv30) ?? (
           "Hyperliquid 1h candles, annualised."),
     });
@@ -72,7 +75,8 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
       label: "IV − RV",
       value: pts(sp),
       sub: `${ivLabel} vs 30d realised`,
-      read: sp > 5 ? "Options price more movement than is being delivered — vol is rich." : sp < -5 ? "Options are cheap vs what price is actually doing." : "Implied ≈ realised — vol fairly priced.",
+      viz: <CenterBar v={sp} span={30} neg="#4C8DFF" pos="#B26BFF" negLabel="realised higher" posLabel="implied higher" />,
+      read: sp > 5 ? "Options are pricing in more movement than price is delivering." : sp < -5 ? "Price is moving more than options are pricing in." : "Options are pricing roughly what price is delivering.",
     });
   }
   if (s) {
@@ -81,6 +85,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
         label: "25Δ skew · 30d",
         value: pts(s.skew25),
         sub: "Call IV − put IV, vol points",
+        viz: <CenterBar v={s.skew25} span={20} neg="#F0643C" pos="#2BD4D9" negLabel="puts bid" posLabel="calls bid" />,
         tone: s.skew25 < -3 ? "puts" : s.skew25 > 3 ? "calls" : undefined,
         read: s.skew25 < -3 ? "Puts bid over calls — the market is paying for downside protection." : s.skew25 > 3 ? "Calls bid over puts — demand for upside." : "Balanced — no strong hedging lean either way.",
       });
@@ -91,6 +96,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
         label: "Term structure",
         value: `${s.front.atmIv.toFixed(1)} → ${s.back.atmIv.toFixed(1)}`,
         sub: `${fmtExp(s.front.expiry)} → ${fmtExp(s.back.expiry)} ATM IV`,
+        viz: <TermSpark pts={s.term.filter((p) => p.days >= 2 && p.days <= 200).map((p) => ({ days: p.days, iv: p.atmIv }))} />,
         read: inv > 2 ? "Inverted — near-term stress or an event being priced." : inv < -2 ? "Upward sloping — calm near term." : "Flat — no near-term premium.",
       });
     }
@@ -99,6 +105,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
         label: "Put / call OI",
         value: s.putCallOi.toFixed(2),
         sub: `${usd(s.totalOi * (spot ?? s.spot))} open interest`,
+        viz: <SplitBar puts={s.putCallOi} calls={1} />,
         read: s.putCallOi > 1.1 ? "More puts than calls open — positioned defensively." : s.putCallOi < 0.7 ? "Call-heavy — positioned for upside." : "Roughly balanced positioning.",
       });
     }
@@ -115,6 +122,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
           label: "Gamma concentration",
           value: fmtStrike(top.strike),
           sub: `${usd(top.abs)} per 1% · ${fromPrice(dist)}`,
+          viz: <DistanceTrack pct={dist} color="#2BD4D9" />,
           read: "Strike with the most option gamma near price — where hedging flows are heaviest.",
         });
       }
@@ -125,6 +133,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
         label: `Max pain · ${fmtExp(s.maxPain.expiry)}`,
         value: fmtStrike(s.maxPain.strike),
         sub: fromPrice(dist),
+        viz: <DistanceTrack pct={dist} />,
         read: "Strike where most options expire worthless. Pull matters most in the final day.",
       });
     }
@@ -135,8 +144,8 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
       <CoverageLine vol={vol} />
       {/* Compact stat strip — value + one read line, no stretched boxes. */}
       <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        {tiles.map((t) => (
-          <div key={t.label} className="rounded-lg border border-border bg-tile px-4 py-3">
+        {tiles.map((t, i) => (
+          <div key={t.label} className="rounded-lg border border-border bg-tile px-4 py-3 flex flex-col mako-rise" style={{ animationDelay: `${i * 50}ms` }}>
             <div className="text-[12px] text-txt-muted truncate">{t.label}</div>
             <div className="mt-0.5 flex items-baseline gap-2 min-w-0">
               <span className={cn("ds-num text-[16px] font-semibold whitespace-nowrap", t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>
@@ -144,16 +153,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
               </span>
               {t.sub && <span className="ds-num text-[12px] text-txt-muted truncate">{t.sub}</span>}
             </div>
-            {t.meter && (
-              <div className="mt-2 flex items-center gap-2 ds-num text-[11px] text-txt-muted">
-                <span>{t.meter.lo}</span>
-                <span className="relative flex-1 h-[4px] rounded-full bg-white/[0.08]">
-                  <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${t.meter.at}%`, background: "linear-gradient(90deg, rgba(178,107,255,0.25), rgba(178,107,255,0.8))" }} />
-                  <span className="absolute top-1/2 h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E8DAFF] shadow-[0_0_8px_rgba(178,107,255,0.8)]" style={{ left: `${t.meter.at}%` }} />
-                </span>
-                <span>{t.meter.hi}</span>
-              </div>
-            )}
+            {t.viz && <div className="mt-2.5 min-h-[26px] flex flex-col justify-center">{t.viz}</div>}
             <p className="text-[12.5px] text-[#C2C2C8] leading-[1.45] mt-1.5">{t.read}</p>
           </div>
         ))}
