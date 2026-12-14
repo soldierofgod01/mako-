@@ -263,7 +263,7 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
                   { label: "Put IV", color: PUT_C, pts: sel.smile.filter((p) => p.put != null && p.strike <= sel.fwd).map((p) => ({ x: p.strike, y: p.put! })) },
                   { label: "Call IV", color: CALL_C, pts: sel.smile.filter((p) => p.call != null && p.strike >= sel.fwd).map((p) => ({ x: p.strike, y: p.call! })) },
                 ]}
-                xFormat={fmtK} yFormat={(v) => v.toFixed(1)} vlines={[{ x: sel.fwd, label: "price" }]} xLabel="Strike"
+                xFormat={fmtK} yFormat={(v) => (Number.isInteger(v) ? v.toFixed(0) : v.toFixed(1))} vlines={[{ x: sel.fwd, label: "price" }]} xLabel="Strike"
               />
             </div>
             <div className="flex justify-center gap-4 pb-1 text-[11.5px] text-txt-secondary">
