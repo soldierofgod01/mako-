@@ -18,11 +18,19 @@ import { cn } from "@/lib/utils";
 
 const FONT = "Inter, -apple-system, BlinkMacSystemFont, sans-serif";
 
-export function Panel({ title, note, legend, children }: { title: string; note?: string; legend?: { label: string; color: string }[]; children: React.ReactNode }) {
+export function Panel({ title, note, legend, children, height = 230, action, className }: {
+  title: string; note?: string; legend?: { label: string; color: string }[]; children: React.ReactNode;
+  /** Chart body height in px (default 230). */
+  height?: number;
+  /** Small control pinned top-right (e.g. a view toggle). */
+  action?: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <section className="rounded-lg border border-border bg-tile flex flex-col min-w-0">
+    <section className={`relative rounded-lg border border-border bg-tile flex flex-col min-w-0 ${className ?? ""}`}>
       <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{title}</h3>
-      <div className="h-[230px] px-2 pt-2">{children}</div>
+      {action && <div className="absolute right-2.5 top-2">{action}</div>}
+      <div className="px-2 pt-2" style={{ height }}>{children}</div>
       <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
         {legend?.map((l) => (
           <span key={l.label} className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary">

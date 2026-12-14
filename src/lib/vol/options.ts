@@ -99,7 +99,43 @@ export interface VolSurface {
   maxPain: { expiry: number; strike: number } | null;
   totalOi: number;
   /** IV by strike (%) for the expiry nearest 30d, within ±30% of its forward. */
-  smile: { expiry: number; days: number; fwd: number; pts: { strike: number; call: number | null; put: number | null }[] } | null;
+  smile: { expiry: number; days: number; fwd: number; pts: SmilePt[] } | null;
+  /** Full surface: one row per expiry, IV (%) at fixed deltas + that expiry's smile. */
+  grid: SurfaceRow[];
+}
+
+export interface SmilePt { strike: number; call: number | null; put: number | null }
+
+/** Surface columns, put wing → ATM → call wing. */
+export const SURFACE_COLS: { label: string; type: "C" | "P" | null; d: number }[] = [
+  { label: "10Δ P", type: "P", d: -0.1 },
+  { label: "25Δ P", type: "P", d: -0.25 },
+  { label: "40Δ P", type: "P", d: -0.4 },
+  { label: "ATM", type: null, d: 0 },
+  { label: "40Δ C", type: "C", d: 0.4 },
+  { label: "25Δ C", type: "C", d: 0.25 },
+  { label: "10Δ C", type: "C", d: 0.1 },
+];
+
+export interface SurfaceRow {
+  expiry: number;
+  days: number;
+  fwd: number;
+  iv: (number | null)[]; // % per SURFACE_COLS
+  /** 1σ move priced to expiry, % of forward (ATM IV × √T). */
+  move: number | null;
+  smile: SmilePt[];
+}
+
+function smileFor(rs: OptionRow[], fwd: number): SmilePt[] {
+  const byK = new Map<number, SmilePt>();
+  for (const q of rs) {
+    if (q.strike < fwd * 0.7 || q.strike > fwd * 1.3) continue;
+    const cur = byK.get(q.strike) ?? { strike: q.strike, call: null, put: null };
+    if (q.type === "C") cur.call = q.iv * 100; else cur.put = q.iv * 100;
+    byK.set(q.strike, cur);
+  }
+  return [...byK.values()].sort((a, b) => a.strike - b.strike);
 }
 
 const MIN_T = 1 / (365 * 24); // ignore options with < 1h left
@@ -188,6 +224,7 @@ export function buildSurface(rows: OptionRow[], spotIn: number | null, now = Dat
 
   // Term structure (skip expiries under 12h — their IV is mostly noise).
   const term: (ExpiryPoint & { rr: number | null })[] = [];
+  const grid: SurfaceRow[] = [];
   for (const e of exps) {
     const rs = byExp.get(e)!;
     const days = (e - now) / DAY_MS;
@@ -204,6 +241,15 @@ export function buildSurface(rows: OptionRow[], spotIn: number | null, now = Dat
       oi: rs.reduce((s, r) => s + r.oi, 0),
       rr: c25 != null && p25 != null ? (c25 - p25) * 100 : null,
     });
+    const iv = SURFACE_COLS.map((c) => {
+      const v = c.type == null ? atm : c.type === "C" ? (c.d === 0.25 ? c25 : ivAtDelta(rs, T, "C", c.d)) : c.d === -0.25 ? p25 : ivAtDelta(rs, T, "P", c.d);
+      return v != null ? v * 100 : null;
+    });
+    // Keep rows with at least the ATM and one point on each wing.
+    if (iv.filter((v) => v != null).length >= 3) {
+      const fwd = rs[0].fwd;
+      grid.push({ expiry: e, days, fwd, iv, move: atm * Math.sqrt(T) * 100, smile: smileFor(rs, fwd) });
+    }
   }
   const atm30 = interpAt(term, 30, (p) => p.atmIv / 100, true);
   const skew25 = interpAt(term, 30, (p) => p.rr);
@@ -263,28 +309,17 @@ export function buildSurface(rows: OptionRow[], spotIn: number | null, now = Dat
     if (bestK > 0) maxPain = { expiry: e, strike: bestK };
   }
 
-  // Smile for the expiry closest to 30 days.
+  // Smile for the expiry closest to 30 days (default selection).
   let smile: VolSurface["smile"] = null;
   {
-    const t30 = term.reduce<(typeof term)[number] | null>((b, p) => (!b || Math.abs(p.days - 30) < Math.abs(b.days - 30) ? p : b), null);
-    if (t30) {
-      const rs = byExp.get(t30.expiry)!;
-      const fwd = rs[0].fwd;
-      const byK = new Map<number, { call: number | null; put: number | null }>();
-      for (const q of rs) {
-        if (q.strike < fwd * 0.7 || q.strike > fwd * 1.3) continue;
-        const cur = byK.get(q.strike) ?? { call: null, put: null };
-        if (q.type === "C") cur.call = q.iv * 100; else cur.put = q.iv * 100;
-        byK.set(q.strike, cur);
-      }
-      const pts = [...byK.entries()].map(([strike, v]) => ({ strike, ...v })).sort((a, b) => a.strike - b.strike);
-      if (pts.length >= 4) smile = { expiry: t30.expiry, days: t30.days, fwd, pts };
-    }
+    const g30 = grid.reduce<SurfaceRow | null>((b, p) => (!b || Math.abs(p.days - 30) < Math.abs(b.days - 30) ? p : b), null);
+    if (g30 && g30.smile.length >= 4) smile = { expiry: g30.expiry, days: g30.days, fwd: g30.fwd, pts: g30.smile };
   }
 
   return {
     spot,
     smile,
+    grid,
     term: term.map(({ rr: _rr, ...p }) => p),
     atm30: atm30 != null ? atm30 * 100 : null,
     front,
