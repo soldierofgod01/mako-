@@ -72,10 +72,10 @@ export function SurfaceHeatmap({ grid, selected, onSelect }: { grid: SurfaceRow[
   const [ref, w, h] = useSize<HTMLDivElement>();
   const [hov, setHov] = useState<{ r: number; c: number } | null>(null);
   const [lo, hi] = surfaceRange(grid);
-  const LW = 92, RW = 62, HEAD = 20, FOOT = 24;
+  const LW = 110, RW = 80, HEAD = 20, FOOT = 24;
   const pw = Math.max(1, w - LW - RW), ph = Math.max(1, h - HEAD - FOOT);
   const cw = pw / SURFACE_COLS.length, rh = ph / grid.length;
-  const fs = Math.min(12, Math.max(9.5, rh * 0.55));
+  const fs = Math.min(13, Math.max(9.5, rh * 0.45));
   const tip = hov ? { row: grid[hov.r], v: grid[hov.r].iv[hov.c], col: SURFACE_COLS[hov.c] } : null;
 
   return (

@@ -184,27 +184,6 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
   const fmtK = (k: number) => (k >= 1000 ? `${(k / 1000).toFixed(k >= 10000 ? 0 : 1)}k` : String(+k.toPrecision(3)));
   const coin = vol.coin;
   const cards: React.ReactNode[] = [];
-  if (grid.length >= 3) cards.push(
-    <Panel key="surface" title={`${coin} Volatility Surface`} height={300}
-      action={<SurfaceToggle mode={mode} setMode={setMode} />}
-      note={`IV % by expiry × delta · ${mode === "heat" ? `${surfaceRead(grid) ?? ""} · click a row to see its smile` : "same grid in 3D"}`}>
-      {mode === "heat"
-        ? <SurfaceHeatmap grid={grid} selected={smile?.expiry ?? null} onSelect={setPick} />
-        : <Surface3D grid={grid} />}
-    </Panel>,
-  );
-  if (smile) cards.push(
-    <Panel key="smile" title={`${coin} Volatility Smile`} height={300} legend={[{ label: "OTM puts", color: PUT_C }, { label: "OTM calls", color: CALL_C }]} note={`IV by strike · ${fmtExp(smile.expiry)} expiry`}>
-      <XYChart
-        series={[
-          // Out-of-the-money side only (puts below price, calls above) — the standard smile.
-          { label: "Put IV", color: PUT_C, pts: smile.pts.filter((p) => p.put != null && p.strike <= smile.fwd).map((p) => ({ x: p.strike, y: p.put! })) },
-          { label: "Call IV", color: CALL_C, pts: smile.pts.filter((p) => p.call != null && p.strike >= smile.fwd).map((p) => ({ x: p.strike, y: p.call! })) },
-        ]}
-        xFormat={fmtK} yFormat={(v) => v.toFixed(1)} vlines={[{ x: smile.fwd, label: "price" }]} xLabel="Strike"
-      />
-    </Panel>,
-  );
   if (ivrv.length > 0) cards.push(
     <Panel key="ivrv" title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
       legend={[...(ivSeries ? [{ label: vol.dvolNow != null ? "DVOL (implied)" : "Implied", color: IV_C }] : []), { label: "Realised 30d", color: RV_C }]}
@@ -220,9 +199,30 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
       />
     </Panel>,
   );
+  if (smile) cards.push(
+    <Panel key="smile" title={`${coin} Volatility Smile`} legend={[{ label: "OTM puts", color: PUT_C }, { label: "OTM calls", color: CALL_C }]} note={`IV by strike · ${fmtExp(smile.expiry)} expiry`}>
+      <XYChart
+        series={[
+          // Out-of-the-money side only (puts below price, calls above) — the standard smile.
+          { label: "Put IV", color: PUT_C, pts: smile.pts.filter((p) => p.put != null && p.strike <= smile.fwd).map((p) => ({ x: p.strike, y: p.put! })) },
+          { label: "Call IV", color: CALL_C, pts: smile.pts.filter((p) => p.call != null && p.strike >= smile.fwd).map((p) => ({ x: p.strike, y: p.call! })) },
+        ]}
+        xFormat={fmtK} yFormat={(v) => v.toFixed(1)} vlines={[{ x: smile.fwd, label: "price" }]} xLabel="Strike"
+      />
+    </Panel>,
+  );
   if (s && spot) cards.push(
-    <Panel key="gex" className="xl:col-span-2" title={`${coin} Gamma by Strike`} legend={[{ label: "Calls", color: CALL_C }, { label: "Puts", color: PUT_C }]} note="±10% of price · $ per 1% move · from open interest">
+    <Panel key="gex" title={`${coin} Gamma by Strike`} legend={[{ label: "Calls", color: CALL_C }, { label: "Puts", color: PUT_C }]} note="±10% of price · $ per 1% move · from open interest">
       <GexBars vol={vol} spot={spot} />
+    </Panel>,
+  );
+  if (grid.length >= 3) cards.push(
+    <Panel key="surface" title={`${coin} Volatility Surface`} height={440} className="xl:col-span-2"
+      action={<SurfaceToggle mode={mode} setMode={setMode} />}
+      note={`IV % by expiry × delta · ${mode === "heat" ? `${surfaceRead(grid) ?? ""} · click a row to see its smile` : "same grid in 3D"}`}>
+      {mode === "heat"
+        ? <SurfaceHeatmap grid={grid} selected={smile?.expiry ?? null} onSelect={setPick} />
+        : <Surface3D grid={grid} />}
     </Panel>,
   );
   if (!cards.length) return null;
