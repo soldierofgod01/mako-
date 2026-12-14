@@ -75,7 +75,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
       label: "IV − RV",
       value: pts(sp),
       sub: `${ivLabel} vs 30d realised`,
-      viz: <CenterBar v={sp} span={30} neg="#4C8DFF" pos="#B26BFF" negLabel="realised higher" posLabel="implied higher" />,
+      viz: <CenterBar v={sp} span={30} neg="#4C8DFF" pos="#B26BFF" negLabel="realised" posLabel="implied" />,
       read: sp > 5 ? "Options are pricing in more movement than price is delivering." : sp < -5 ? "Price is moving more than options are pricing in." : "Options are pricing roughly what price is delivering.",
     });
   }

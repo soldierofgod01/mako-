@@ -45,12 +45,12 @@ export function CenterBar({ v, span, neg, pos, negLabel, posLabel }: { v: number
   const c = v < 0 ? neg : pos;
   return (
     <div className={`flex items-center gap-2 ${MONO}`}>
-      <span className="w-[62px] text-left truncate">{negLabel}</span>
+      <span className="whitespace-nowrap">{negLabel}</span>
       <span className="relative flex-1 h-[4px] rounded-full bg-white/[0.08]">
         <span className="absolute top-[-3px] left-1/2 h-[10px] w-px bg-white/30" />
         <span className="absolute inset-y-0 rounded-full" style={{ background: c, left: v < 0 ? `${50 - f}%` : "50%", width: `${f}%`, boxShadow: `0 0 8px ${c}80` }} />
       </span>
-      <span className="w-[62px] text-right truncate">{posLabel}</span>
+      <span className="whitespace-nowrap">{posLabel}</span>
     </div>
   );
 }
