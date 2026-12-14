@@ -134,7 +134,12 @@ export function SurfaceHeatmap({ grid, selected, onSelect }: { grid: SurfaceRow[
         <span>{hi.toFixed(0)}%+</span>
       </div>
       {tip && (
-        <div className="pointer-events-none absolute top-6 right-3 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg">
+        <div className="pointer-events-none absolute ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap"
+          style={{
+            // Beside the hovered cell: right of it, or left when near the right edge; never over it.
+            ...(LW + cw * (hov!.c + 1) + 200 < w ? { left: LW + cw * (hov!.c + 1) + 6 } : { right: w - (LW + cw * hov!.c) + 6 }),
+            top: Math.max(0, Math.min(h - 70, HEAD + rh * hov!.r + rh / 2 - 30)),
+          }}>
           <div className="text-txt-secondary">{fmtExp(tip.row.expiry)} · {fmtDays(tip.row.days)} · {tip.col.label}</div>
           <div className="text-txt-primary">IV {tip.v != null ? `${tip.v.toFixed(1)}%` : "no quote"}</div>
           {tip.row.move != null && <div className="text-txt-muted">±{tip.row.move.toFixed(1)}% priced to expiry</div>}
