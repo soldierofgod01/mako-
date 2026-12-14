@@ -233,7 +233,7 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
     );
   }
   if (ivrv.length > 0) cards.push(
-    <Panel key="ivrv" title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
+    <Panel key="ivrv" className={!s ? "xl:col-span-2" : undefined} title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
       legend={[...(ivSeries ? [{ label: `${vol.dvolNow != null ? "DVOL (implied)" : "Implied"}${ivLast != null ? ` ${ivLast.toFixed(1)}` : ""}`, color: IV_C }] : []), { label: `Realised 30d${rvLast != null ? ` ${rvLast.toFixed(1)}` : ""}`, color: RV_C }]}
       note="Last 30 days · annualised %" read={ivrvRead}>
       <TimeChart series={ivrv} format={(v) => v.toFixed(0)} />
