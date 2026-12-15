@@ -161,7 +161,7 @@ function ProfileTab() {
 type HandleStatus = "ok" | "mine" | "invalid" | "reserved" | "taken" | "cooldown";
 const HANDLE_MSG: Record<HandleStatus, { text: string; tone: string }> = {
   ok: { text: "Available", tone: "text-[#1FB880]" },
-  mine: { text: "This is your handle", tone: "text-[#8E8E96]" },
+  mine: { text: "This is your username", tone: "text-[#8E8E96]" },
   invalid: { text: "3–20 letters, numbers or _", tone: "text-[#F87171]" },
   reserved: { text: "Reserved", tone: "text-[#F87171]" },
   taken: { text: "Taken", tone: "text-[#F87171]" },
@@ -239,14 +239,14 @@ function HandleField({ current, onSaved }: { current: string; onSaved: (h: strin
   ) : null;
   return (
     <Row
-      label="Handle"
-      hint={mode === "off" ? "Handles turn on once account sync is live" : "Unique on Mako. Letters, numbers and _"}
+      label="Username"
+      hint={mode === "off" ? "Usernames turn on once account sync is live" : "Unique on Mako. Letters, numbers and _"}
     >
       <div className="relative">
         <TextInput
           value={draft}
           prefix="@"
-          placeholder={mode === "loading" ? "…" : "yourhandle"}
+          placeholder={mode === "loading" ? "…" : "yourusername"}
           max={20}
           disabled={mode !== "on"}
           onChange={(v) => setDraft(cleanHandle(v))}
