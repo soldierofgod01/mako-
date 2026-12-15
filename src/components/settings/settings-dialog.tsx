@@ -50,8 +50,8 @@ export function SettingsDialog() {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onMouseDown={close}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(860px,calc(100vw-48px))] max-h-[calc(100vh-48px)] flex flex-col rounded-2xl border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden">
-        {/* Title + pill tabs (no side rail: the window fits each tab) */}
+      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(860px,calc(100vw-48px))] h-[min(720px,calc(100vh-48px))] flex flex-col rounded-2xl border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden">
+        {/* Title + pill tabs. Fixed window size so switching tabs never resizes it */}
         <div className="shrink-0 px-7 pt-6 pb-4">
           <div className="flex items-center justify-between">
             <span className="text-[20px] font-semibold tracking-[-0.01em] text-white">Settings</span>
@@ -76,7 +76,7 @@ export function SettingsDialog() {
         </div>
         <div className="h-px shrink-0 bg-white/[0.06]" />
         {/* Content: shared controls render a size up here (LargeSettings) */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-7 py-5">
+        <div className="flex-1 min-h-0 overflow-y-auto [scrollbar-gutter:stable] px-7 py-5">
           <LargeSettings.Provider value>
             {open === "profile" && <ProfileTab />}
             {open === "plan" && <PlanTab />}
