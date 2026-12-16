@@ -7,6 +7,7 @@ import { useState } from "react";
 import { niceScale, useSize, XYChart } from "@/components/analytics/mini-chart";
 import { Surface3D, SurfaceHeatmap, SurfaceToggle, surfaceRead } from "@/components/bias/vol-surface";
 import { ExpectedCone, coneSigma, fmtPx, type ConeNode } from "@/components/bias/vol-cone";
+import { OptionsLevelsCard } from "@/components/bias/vol-levels";
 import { CenterBar, DistanceTrack, RangeMeter, SplitBar, TermSpark, WindowBars } from "@/components/bias/vol-tile-viz";
 
 // ════════════════════════════════════════════════════════════════
@@ -127,11 +128,13 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
         });
       }
     }
-    if (s.maxPain && spot) {
-      const dist = ((s.maxPain.strike - spot) / spot) * 100;
+    // Next Friday (weekly) expiry, same as the Options levels card and chart; the nearest daily's max pain was noise.
+    const pain = s.weeklyPain ?? s.maxPain;
+    if (pain && spot) {
+      const dist = ((pain.strike - spot) / spot) * 100;
       tiles.push({
-        label: `Max pain · ${fmtExp(s.maxPain.expiry)}`,
-        value: fmtStrike(s.maxPain.strike),
+        label: `Max pain · ${fmtExp(pain.expiry)}`,
+        value: fmtStrike(pain.strike),
         sub: fromPrice(dist),
         viz: <DistanceTrack pct={dist} />,
         read: "Strike where most options expire worthless. Pull matters most in the final day.",
@@ -250,6 +253,8 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
       </Panel>,
     );
   }
+  // Options levels: walls, max pain, ±1σ ranges — same numbers as the Terminal chart indicator.
+  if (spot) cards.push(<OptionsLevelsCard key="levels" vol={vol} spot={spot} />);
   if (ivrv.length > 0) cards.push(
     <Panel key="ivrv" className={!s ? "xl:col-span-2" : undefined} title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
       legend={[...(ivSeries ? [{ label: `${vol.dvolNow != null ? "DVOL (implied)" : "Implied"}${ivLast != null ? ` ${ivLast.toFixed(1)}` : ""}`, color: IV_C }] : []), { label: `Realised 30d${rvLast != null ? ` ${rvLast.toFixed(1)}` : ""}`, color: RV_C }]}

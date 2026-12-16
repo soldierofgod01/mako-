@@ -102,6 +102,117 @@ export interface VolSurface {
   smile: { expiry: number; days: number; fwd: number; pts: SmilePt[] } | null;
   /** Full surface: one row per expiry, IV (%) at fixed deltas + that expiry's smile. */
   grid: SurfaceRow[];
+  /** Call / put walls per expiry scope + max pain for the next Friday expiry (Options levels). */
+  walls: Record<WallScope, Walls>;
+  weeklyPain: { expiry: number; strike: number } | null;
+}
+
+// ─── Options levels (Dec 2026) ──────────────────────────────────
+// Call wall = strike above price holding the most CALL gamma; put wall = strike
+// below price holding the most PUT gamma. Gamma ($ per 1% move) weights strikes
+// near price and near expiry, so far-dated quarterly OI doesn't dominate.
+// No dealer direction is assumed (see "Dealer gamma direction — DROPPED").
+
+export type WallScope = "near" | "30d" | "all";
+export const WALL_SCOPES: { v: WallScope; label: string; sub: string }[] = [
+  { v: "30d", label: "Next 30 days", sub: "Every expiry within 30 days, weighted by gamma" },
+  { v: "near", label: "Next expiry", sub: "Only the nearest expiry with 12h+ left" },
+  { v: "all", label: "All expiries", sub: "Includes quarterlies and longer" },
+];
+
+export interface Wall {
+  strike: number;
+  gamma: number; // $ per 1% move at this strike (calls for the call wall, puts for the put wall)
+  share: number; // % of that side's gamma within ±30% of price
+  oiUsd: number; // open interest at this strike (that side), in USD
+}
+export interface Walls { call: Wall | null; put: Wall | null }
+
+export interface ExpectedMove {
+  key: "1d" | "1w" | "1m";
+  label: string;
+  days: number;
+  iv: number; // % annualised vol used
+  pct: number; // 1σ as % of price (log move)
+  lo: number;
+  hi: number;
+}
+
+const WALL_RANGE = 0.3;
+const SCOPE_MIN_DAYS = 0.5;
+
+export function wallsFor(rows: OptionRow[], spot: number, now: number, scope: WallScope): Walls {
+  const live = rows.filter((r) => (r.expiry - now) / YEAR_MS >= MIN_T && r.oi > 0);
+  let keep: (r: OptionRow) => boolean;
+  if (scope === "near") {
+    const next = live.map((r) => r.expiry).filter((e) => (e - now) / DAY_MS >= SCOPE_MIN_DAYS).sort((a, b) => a - b)[0];
+    keep = (r) => r.expiry === next;
+  } else if (scope === "30d") keep = (r) => (r.expiry - now) / DAY_MS <= 30;
+  else keep = () => true;
+  const calls = new Map<number, { g: number; oi: number }>();
+  const puts = new Map<number, { g: number; oi: number }>();
+  let callTot = 0, putTot = 0;
+  for (const r of live) {
+    if (!keep(r)) continue;
+    if (Math.abs(r.strike - spot) / spot > WALL_RANGE) continue;
+    const T = (r.expiry - now) / YEAR_MS;
+    const g = bsGamma(spot, r.strike, r.iv, T) * r.oi * spot * spot * 0.01;
+    const m = r.type === "C" ? calls : puts;
+    const cur = m.get(r.strike) ?? { g: 0, oi: 0 };
+    cur.g += g;
+    cur.oi += r.oi;
+    m.set(r.strike, cur);
+    if (r.type === "C") callTot += g; else putTot += g;
+  }
+  const pick = (m: Map<number, { g: number; oi: number }>, tot: number, above: boolean): Wall | null => {
+    let best: Wall | null = null;
+    for (const [strike, v] of m) {
+      if (above ? strike <= spot : strike >= spot) continue;
+      if (!best || v.g > best.gamma) best = { strike, gamma: v.g, share: tot > 0 ? (v.g / tot) * 100 : 0, oiUsd: v.oi * spot };
+    }
+    return best;
+  };
+  return { call: pick(calls, callTot, true), put: pick(puts, putTot, false) };
+}
+
+/** Max pain for the next Friday (weekly) expiry; falls back to the nearest 12h+ expiry. */
+export function weeklyMaxPain(rows: OptionRow[], now: number): { expiry: number; strike: number } | null {
+  const exps = [...new Set(rows.map((r) => r.expiry))].filter((e) => (e - now) / DAY_MS >= SCOPE_MIN_DAYS).sort((a, b) => a - b);
+  const e = exps.find((x) => new Date(x).getUTCDay() === 5) ?? exps[0];
+  if (e == null) return null;
+  const rs = rows.filter((r) => r.expiry === e);
+  const ks = [...new Set(rs.map((r) => r.strike))].sort((a, b) => a - b);
+  let bestK = 0, bestPay = Infinity;
+  for (const k of ks) {
+    let pay = 0;
+    for (const r of rs) pay += r.oi * (r.type === "C" ? Math.max(0, k - r.strike) : Math.max(0, r.strike - k));
+    if (pay < bestPay) { bestPay = pay; bestK = k; }
+  }
+  return bestK > 0 ? { expiry: e, strike: bestK } : null;
+}
+
+export const MOVE_HORIZONS: { key: ExpectedMove["key"]; label: string; days: number }[] = [
+  { key: "1d", label: "1 day", days: 1 },
+  { key: "1w", label: "1 week", days: 7 },
+  { key: "1m", label: "1 month", days: 30 },
+];
+
+/** ±1σ ranges, log-normal around price: spot·e^(±σ√T). `ivAt(days)` returns vol in %. */
+export function expectedMoves(spot: number, ivAt: (days: number) => number | null): ExpectedMove[] {
+  const out: ExpectedMove[] = [];
+  for (const h of MOVE_HORIZONS) {
+    const iv = ivAt(h.days);
+    if (iv == null || !(iv > 0) || !(spot > 0)) continue;
+    const s = (iv / 100) * Math.sqrt(h.days / 365);
+    out.push({ ...h, iv, pct: s * 100, lo: spot * Math.exp(-s), hi: spot * Math.exp(s) });
+  }
+  return out;
+}
+
+/** ATM IV (%) at any horizon from the term structure (total-variance interpolation). */
+export function ivAtDays(term: ExpiryPoint[], days: number): number | null {
+  const v = interpAt(term, days, (p) => p.atmIv / 100, true);
+  return v != null ? v * 100 : null;
 }
 
 export interface SmilePt { strike: number; call: number | null; put: number | null }
@@ -316,10 +427,18 @@ export function buildSurface(rows: OptionRow[], spotIn: number | null, now = Dat
     if (g30 && g30.smile.length >= 4) smile = { expiry: g30.expiry, days: g30.days, fwd: g30.fwd, pts: g30.smile };
   }
 
+  const walls = {
+    near: wallsFor(live, spot, now, "near"),
+    "30d": wallsFor(live, spot, now, "30d"),
+    all: wallsFor(live, spot, now, "all"),
+  };
+
   return {
     spot,
     smile,
     grid,
+    walls,
+    weeklyPain: weeklyMaxPain(live, now),
     term: term.map(({ rr: _rr, ...p }) => p),
     atm30: atm30 != null ? atm30 * 100 : null,
     front,

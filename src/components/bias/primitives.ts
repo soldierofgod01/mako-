@@ -1213,3 +1213,97 @@ function fmtLeft(ms: number): string {
   if (h > 0) return `${p(h)}:${p(m)}:${p(sec)}`;
   return `${p(m)}:${p(sec)}`;
 }
+
+// ─── Options levels (Dec 2026) ───────────────────────────────────
+// Call / put walls, max pain and ±1σ expected-move lines. Lines are strongest at
+// the right edge (where price is) and fade to the left so candles stay clean.
+// The 1-day range is softly filled. Labels sit just left of the price axis and
+// never overlap (pushed apart vertically). Axis pills are separate price lines.
+export interface OptLine {
+  price: number;
+  rgb: string; // "43,212,217"
+  dash: number[]; // [] solid
+  width: number;
+  label: string;
+  sub: string;
+  strong: boolean; // walls: brighter line + label
+}
+export class OptLevelsLayer extends Layer {
+  lines: OptLine[] = [];
+  /** ±1σ 1-day range, filled. */
+  band: { lo: number; hi: number; rgb: string } | null = null;
+  private view = new View("bottom", (target) => this.drawLevels(target));
+  paneViews() { return this.enabled ? [this.view] : []; }
+
+  private drawLevels(target: Target) {
+    const s = this.series;
+    if (!s || (!this.lines.length && !this.band)) return;
+    target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+      const W = mediaSize.width, H = mediaSize.height;
+      const fade = (rgb: string, a: number) => {
+        const g = ctx.createLinearGradient(0, 0, W, 0);
+        g.addColorStop(0, `rgba(${rgb},0)`);
+        g.addColorStop(0.45, `rgba(${rgb},${a * 0.35})`);
+        g.addColorStop(1, `rgba(${rgb},${a})`);
+        return g;
+      };
+      if (this.band) {
+        const ya = s.priceToCoordinate(this.band.hi), yb = s.priceToCoordinate(this.band.lo);
+        if (ya != null && yb != null) {
+          const top = Math.max(0, Math.min(ya, yb)), bot = Math.min(H, Math.max(ya, yb));
+          if (bot > top) { ctx.fillStyle = fade(this.band.rgb, 0.09); ctx.fillRect(0, top, W, bot - top); }
+        }
+      }
+      const placed: { y: number; l: OptLine }[] = [];
+      for (const l of this.lines) {
+        const y = s.priceToCoordinate(l.price);
+        if (y == null || y < -2 || y > H + 2) continue;
+        ctx.beginPath();
+        ctx.setLineDash(l.dash);
+        ctx.lineWidth = l.width;
+        ctx.strokeStyle = fade(l.rgb, l.strong ? 0.95 : 0.6);
+        const yy = Math.round(y) + (l.width % 2 ? 0.5 : 0);
+        ctx.moveTo(0, yy);
+        ctx.lineTo(W, yy);
+        ctx.stroke();
+        placed.push({ y, l });
+      }
+      ctx.setLineDash([]);
+      // Labels: right-aligned, 8px from the axis, above their line; pushed apart when close.
+      placed.sort((a, b) => a.y - b.y);
+      const GAP = 15;
+      const ys: number[] = [];
+      for (let i = 0; i < placed.length; i++) {
+        let y = placed[i].y - 4;
+        if (i && y - ys[i - 1] < GAP) y = ys[i - 1] + GAP;
+        ys.push(y);
+      }
+      // If the stack ran off the bottom, shift it up.
+      const over = ys.length ? ys[ys.length - 1] - (H - 4) : 0;
+      if (over > 0) for (let i = ys.length - 1; i >= 0; i--) { ys[i] -= over; if (i && ys[i] - ys[i - 1] >= GAP) break; }
+      ctx.textAlign = "right";
+      ctx.textBaseline = "alphabetic";
+      for (let i = 0; i < placed.length; i++) {
+        const { l } = placed[i];
+        const x = W - 8;
+        ctx.font = "500 11px Inter, system-ui, sans-serif";
+        const subW = l.sub ? ctx.measureText(l.sub).width + 6 : 0;
+        ctx.font = `${l.strong ? 600 : 500} 11px Inter, system-ui, sans-serif`;
+        const mainW = ctx.measureText(l.label).width;
+        // Soft backing so text reads over candles.
+        ctx.fillStyle = "rgba(8,8,10,0.72)";
+        const bw = mainW + subW + 10;
+        ctx.beginPath();
+        ctx.roundRect(x - bw + 3, ys[i] - 11, bw, 15, 4);
+        ctx.fill();
+        ctx.fillStyle = `rgba(${l.rgb},${l.strong ? 1 : 0.85})`;
+        ctx.fillText(l.label, x - subW, ys[i]);
+        if (l.sub) {
+          ctx.font = "500 11px Inter, system-ui, sans-serif";
+          ctx.fillStyle = "rgba(237,237,239,0.55)";
+          ctx.fillText(l.sub, x, ys[i]);
+        }
+      }
+    });
+  }
+}

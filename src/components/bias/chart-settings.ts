@@ -4,6 +4,7 @@
 // or stale value falls back to its default instead of breaking the chart.
 import type { ChartInterval } from "@/lib/hooks/use-orderflow";
 import type { IndicatorId } from "./orderflow-chart";
+import { WALL_SCOPES } from "@/lib/vol/options";
 
 export type FieldType = "select" | "number" | "toggle" | "color" | "width" | "line";
 export type FieldValue = string | number | boolean;
@@ -43,6 +44,7 @@ export interface ChartSettings {
   rv: { length: number; color: string; width: number };
   dvol: { color: string; width: number };
   gex: { count: number; range: number; color: string };
+  optlvl: { scope: "30d" | "near" | "all"; walls: boolean; d1: boolean; w1: boolean; m1: boolean; fill: boolean; pain: boolean; axis: boolean; callColor: string; putColor: string; moveColor: string; painColor: string };
   liqs: { count: number; range: number; width: number; side: "auto" | "right" | "left"; minShare: number; longColor: string; shortColor: string };
   heatmap: { upper: number; lower: number; dim: number; scope: "view" | "recent"; tone: "bookmap" | "two"; magnifier: boolean; steady: boolean };
   liqheat: { upper: number; lower: number; dim: number; magnifier: boolean };
@@ -66,6 +68,7 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   rv: { length: 30, color: "#38BDF8", width: 1 },
   dvol: { color: "#A78BFA", width: 2 },
   gex: { count: 4, range: 10, color: "#A78BFA" },
+  optlvl: { scope: "30d", walls: true, d1: true, w1: true, m1: false, fill: true, pain: false, axis: true, callColor: "#2BD4D9", putColor: "#F0643C", moveColor: "#B26BFF", painColor: "#9B9BA0" },
   liqs: { count: 6, range: 10, width: 18, side: "auto", minShare: 10, longColor: "#F59E0B", shortColor: "#60A5FA" },
   heatmap: { upper: 99, lower: 55, dim: 0, scope: "view", tone: "bookmap", magnifier: true, steady: true },
   liqheat: { upper: 98, lower: 35, dim: 10, magnifier: true },
@@ -215,6 +218,20 @@ export const SETTING_FIELDS: Partial<Record<IndicatorId, SettingField[]>> = {
     { key: "count", label: "Strikes shown", type: "number", min: 1, max: 12, step: 1 },
     { key: "range", label: "Within", type: "number", min: 2, max: 30, step: 1, suffix: "% of price" },
     color("color", "Lines"),
+  ],
+  optlvl: [
+    { key: "walls", label: "Call & put walls", type: "toggle", section: "Walls", hint: "BTC and ETH only. Other coins' option chains are too thin to trust" },
+    { key: "scope", label: "Expiries", type: "select", section: "Walls", when: (v) => !!v.walls, options: WALL_SCOPES.map((o) => ({ v: o.v, label: o.label, sub: o.sub })) },
+    { key: "pain", label: "Max pain", type: "toggle", section: "Walls", hint: "Next Friday expiry: the strike where option buyers collect least" },
+    { key: "d1", label: "1 day", type: "toggle", section: "Expected move (±1σ)" },
+    { key: "w1", label: "1 week", type: "toggle", section: "Expected move (±1σ)" },
+    { key: "m1", label: "1 month", type: "toggle", section: "Expected move (±1σ)" },
+    { key: "fill", label: "Fill the 1-day range", type: "toggle", section: "Expected move (±1σ)", when: (v) => !!v.d1 },
+    { key: "axis", label: "Price-axis labels", type: "toggle", section: "Display" },
+    color("callColor", "Call wall", "Colours"),
+    color("putColor", "Put wall", "Colours"),
+    color("moveColor", "Expected move", "Colours"),
+    color("painColor", "Max pain", "Colours"),
   ],
   liqs: [
     { key: "range", label: "Nearest cluster within", type: "number", min: 1, max: 30, step: 1, suffix: "% of price", hint: "How far the legend looks for the next big cluster each side" },

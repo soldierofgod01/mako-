@@ -593,7 +593,7 @@ const INDICATOR_GROUPS: { key: string; label: string; short: string; ids: Indica
   { key: "price", label: "Price & volume", short: "Price & vol", ids: ["volume", "vwap", "vpvr", "profile"] },
   { key: "flow", label: "Order flow", short: "Order flow", ids: ["heatmap", "delta", "cvd", "absorption", "barstats", "bubbles"] },
   { key: "pos", label: "Positioning", short: "Positioning", ids: ["oi", "regimes", "funding", "liqs", "liqheat"] },
-  { key: "vol", label: "Volatility & options", short: "Volatility", ids: ["rv", "dvol", "gex"] },
+  { key: "vol", label: "Volatility & options", short: "Volatility", ids: ["optlvl", "gex", "dvol", "rv"] },
 ];
 /** Standard TA studies: their own pill, and listed after the order-flow tools in All. */
 const TECH_GROUP = { key: "tech", label: "Technicals", short: "Technicals" };
