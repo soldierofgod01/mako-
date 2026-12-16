@@ -105,6 +105,8 @@ export interface VolSurface {
   /** Call / put walls per expiry scope + max pain for the next Friday expiry (Options levels). */
   walls: Record<WallScope, Walls>;
   weeklyPain: { expiry: number; strike: number } | null;
+  /** Open interest per expiry, calls and puts, in underlying units (all live expiries). */
+  expiries: { expiry: number; days: number; call: number; put: number }[];
 }
 
 // ─── Options levels (Dec 2026) ──────────────────────────────────
@@ -433,11 +435,18 @@ export function buildSurface(rows: OptionRow[], spotIn: number | null, now = Dat
     all: wallsFor(live, spot, now, "all"),
   };
 
+  const expiries = exps.map((e) => {
+    let call = 0, put = 0;
+    for (const r of byExp.get(e)!) (r.type === "C" ? (call += r.oi) : (put += r.oi));
+    return { expiry: e, days: (e - now) / DAY_MS, call, put };
+  });
+
   return {
     spot,
     smile,
     grid,
     walls,
+    expiries,
     weeklyPain: weeklyMaxPain(live, now),
     term: term.map(({ rr: _rr, ...p }) => p),
     atm30: atm30 != null ? atm30 * 100 : null,
