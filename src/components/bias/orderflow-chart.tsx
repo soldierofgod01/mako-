@@ -37,7 +37,7 @@ import type { LiqLevel } from "@/lib/cohorts/cohorts";
 import type { VolState } from "@/lib/vol/use-vol";
 import { rollingRv } from "@/lib/vol/options";
 import { barEnd, CHART_INTERVALS, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
-import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqHeatLayer, LiqMapLayer, OptLevelsLayer, ProfileLayer, type MagGrid, type OptLine } from "./primitives";
+import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqHeatLayer, LiqMapLayer, OptLevelsLayer, ProfileLayer, type MagGrid, type OptBox, type OptLine } from "./primitives";
 import { fmtExpiry, fmtPct, levelsView, pctFrom } from "@/lib/vol/levels";
 import { dropTraded, nearestClusters } from "@/lib/liqmap/liqmap";
 import type { LiqHeatResponse, LiqMapResponse } from "@/lib/liqmap/use-liqmap";
@@ -1101,42 +1101,52 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const o = settings.optlvl;
     const v = optView;
     const lines: OptLine[] = [];
-    let band: OptLevelsLayer["band"] = null;
+    const boxes: OptBox[] = [];
+    const pxFmt = (p: number) => { const d = precisionFor(p); return p.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); };
     if (v) {
       const mv = rgbOf(o.moveColor);
-      const tag = v.source === "rv" ? " RV" : "";
-      for (const m of v.moves) {
-        if ((m.key === "1d" && !o.d1) || (m.key === "1w" && !o.w1) || (m.key === "1m" && !o.m1)) continue;
-        const short = m.key.toUpperCase();
-        const dash = m.key === "1d" ? [2, 3] : m.key === "1w" ? [6, 4] : [10, 6];
-        lines.push({ price: m.hi, rgb: mv, dash, width: 1, label: `+1σ ${short}${tag}`, sub: fmtPct(pctFrom(m.hi, v.spot)), strong: false });
-        lines.push({ price: m.lo, rgb: mv, dash, width: 1, label: `−1σ ${short}${tag}`, sub: fmtPct(pctFrom(m.lo, v.spot)), strong: false });
-        if (m.key === "1d" && o.fill) band = { lo: m.lo, hi: m.hi, rgb: mv };
+      const tag = v.source === "rv" ? " (RV)" : "";
+      // Today / this week: boxes fixed at the expiry cycle start, so a break shows.
+      for (const r of v.ranges) {
+        if ((r.key === "1d" && !o.d1) || (r.key === "1w" && !o.w1)) continue;
+        boxes.push({
+          start: r.start, end: r.end, lo: r.lo, hi: r.hi, rgb: mv, fill: r.key === "1d" && o.fill, dash: r.key === "1d" ? [3, 3] : [7, 4],
+          label: `${r.label}${tag}`, hiSub: `${pxFmt(r.hi)} · ${fmtPct(pctFrom(r.hi, v.spot))}`, loSub: `${pxFmt(r.lo)} · ${fmtPct(pctFrom(r.lo, v.spot))}`,
+        });
       }
-      if (o.walls && v.call) lines.push({ price: v.call.strike, rgb: rgbOf(o.callColor), dash: [], width: 1.5, label: "Call wall", sub: fmtPct(pctFrom(v.call.strike, v.spot)), strong: true });
-      if (o.walls && v.put) lines.push({ price: v.put.strike, rgb: rgbOf(o.putColor), dash: [], width: 1.5, label: "Put wall", sub: fmtPct(pctFrom(v.put.strike, v.spot)), strong: true });
-      if (o.pain && v.pain) lines.push({ price: v.pain.strike, rgb: rgbOf(o.painColor), dash: [1, 3], width: 1, label: `Max pain ${fmtExpiry(v.pain.expiry)}`, sub: fmtPct(pctFrom(v.pain.strike, v.spot)), strong: false });
+      // Next 30 days from now: lines (no expiry cycle to anchor to).
+      const m = v.moves.find((x) => x.key === "1m");
+      if (m && o.m1) {
+        lines.push({ price: m.hi, rgb: mv, dash: [10, 6], width: 1, label: `+1σ 30D${tag}`, sub: fmtPct(pctFrom(m.hi, v.spot)), strong: false });
+        lines.push({ price: m.lo, rgb: mv, dash: [10, 6], width: 1, label: `−1σ 30D${tag}`, sub: fmtPct(pctFrom(m.lo, v.spot)), strong: false });
+      }
+      if (o.walls && v.call) lines.push({ price: v.call.strike, rgb: rgbOf(o.callColor), dash: [], width: 1.5, label: "Call wall", sub: fmtPct(pctFrom(v.call.strike, v.spot)), strong: true, edge: pxFmt(v.call.strike) });
+      if (o.walls && v.put) lines.push({ price: v.put.strike, rgb: rgbOf(o.putColor), dash: [], width: 1.5, label: "Put wall", sub: fmtPct(pctFrom(v.put.strike, v.spot)), strong: true, edge: pxFmt(v.put.strike) });
+      if (o.pain && v.pain) lines.push({ price: v.pain.strike, rgb: rgbOf(o.painColor), dash: [1, 3], width: 1, label: `Max pain ${fmtExpiry(v.pain.expiry)}`, sub: fmtPct(pctFrom(v.pain.strike, v.spot)), strong: false, edge: pxFmt(v.pain.strike) });
     }
-    // Moves follow live price; redraw when any level moves by ~0.02% (not every tick).
-    const key = JSON.stringify([lines.map((l) => [Math.round(l.price * 5000 / (v?.spot || 1)), l.label, l.sub, l.rgb]), band && Math.round(band.lo), o.axis]);
-    layer.enabled = lines.length > 0 || !!band;
+    if (chart?.candles.length) { layer.times = chart.candles.map((c) => c.t); layer.iv = CHART_INTERVALS[chart.interval]; }
+    layer.enabled = lines.length > 0 || boxes.length > 0;
     layer.lines = lines;
-    layer.band = band;
+    layer.boxes = boxes;
     layer.refresh();
+    // Axis pills: walls, max pain, today's box edges (the rest stays off the axis to keep it calm).
+    const pills = [
+      ...lines.filter((l) => l.strong || l.label.startsWith("Max")).map((l) => ({ price: l.price, rgb: l.rgb, strong: l.strong })),
+      ...boxes.filter((b) => b.fill || b.dash[0] === 3).flatMap((b) => [{ price: b.hi, rgb: b.rgb, strong: false }, { price: b.lo, rgb: b.rgb, strong: false }]),
+    ];
+    const key = JSON.stringify([pills.map((p) => [+p.price.toPrecision(6), p.rgb]), o.axis]);
     if (key === optKeyRef.current) return;
     optKeyRef.current = key;
     for (const l of optAxisRef.current) { try { cs.removePriceLine(l); } catch { /* ignore */ } }
     optAxisRef.current = [];
     if (!o.axis) return;
-    // Axis pills only (the layer draws the lines and labels).
-    for (const l of lines) {
-      if (!l.strong && !l.label.includes("1D") && !l.label.startsWith("Max")) continue; // keep the axis calm: walls, pain, 1D only
+    for (const p of pills) {
       optAxisRef.current.push(cs.createPriceLine({
-        price: l.price, color: `rgba(${l.rgb},1)`, lineVisible: false, axisLabelVisible: true, title: "",
-        axisLabelColor: `rgba(${l.rgb},${l.strong ? 0.9 : 0.35})`, axisLabelTextColor: l.strong ? "#08080A" : "#EDEDEF",
+        price: p.price, color: `rgba(${p.rgb},1)`, lineVisible: false, axisLabelVisible: true, title: "",
+        axisLabelColor: `rgba(${p.rgb},${p.strong ? 0.9 : 0.35})`, axisLabelTextColor: p.strong ? "#08080A" : "#EDEDEF",
       }));
     }
-  }, [optView, settings.optlvl]);
+  }, [optView, settings.optlvl, chart]);
 
   // ── Chart type: bars / line / area get their own series on the price pane ──
   useEffect(() => {
@@ -1799,8 +1809,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
           if (v.call || v.put) parts.push(`C ${v.call ? fmtPct(pctFrom(v.call.strike, v.spot)) : "—"} · P ${v.put ? fmtPct(pctFrom(v.put.strike, v.spot)) : "—"}`);
           else if (v.wallsWhy) parts.push(`walls: ${v.wallsWhy}`);
         }
-        const d = v.moves.find((m) => m.key === "1d");
-        if (d) parts.push(`1D ±${d.pct.toFixed(1)}%${v.source === "rv" ? " (realised)" : ""}`);
+        const d = v.ranges.find((m) => m.key === "1d") ?? v.moves.find((m) => m.key === "1d");
+        if (d) parts.push(`today ±${d.pct.toFixed(1)}%${v.source === "rv" ? " (realised)" : ""}`);
         return parts.join("  ·  ");
       }
       case "gex": {

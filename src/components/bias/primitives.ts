@@ -1215,10 +1215,11 @@ function fmtLeft(ms: number): string {
 }
 
 // ─── Options levels (Dec 2026) ───────────────────────────────────
-// Call / put walls, max pain and ±1σ expected-move lines. Lines are strongest at
-// the right edge (where price is) and fade to the left so candles stay clean.
-// The 1-day range is softly filled. Labels sit just left of the price axis and
-// never overlap (pushed apart vertically). Axis pills are separate price lines.
+// Walls / max pain / 30-day ±1σ: full-width lines, strongest at the right edge and
+// fading left so candles stay clean. Today / this week: ±1σ BOXES anchored at the
+// expiry cycle start (08:00 UTC; Friday for the week), so price can be seen breaking
+// them. Labels sit just left of the price axis and are pushed apart vertically.
+// Walls and max pain that are off screen get a tag on the top / bottom edge.
 export interface OptLine {
   price: number;
   rgb: string; // "43,212,217"
@@ -1227,17 +1228,31 @@ export interface OptLine {
   label: string;
   sub: string;
   strong: boolean; // walls: brighter line + label
+  /** Price text for the off-screen edge tag (walls / max pain only). */
+  edge?: string;
+}
+export interface OptBox {
+  start: number;
+  end: number;
+  lo: number;
+  hi: number;
+  rgb: string;
+  fill: boolean;
+  dash: number[];
+  label: string; // e.g. "Today"
+  hiSub: string;
+  loSub: string;
 }
 export class OptLevelsLayer extends Layer {
   lines: OptLine[] = [];
-  /** ±1σ 1-day range, filled. */
-  band: { lo: number; hi: number; rgb: string } | null = null;
+  boxes: OptBox[] = [];
   private view = new View("bottom", (target) => this.drawLevels(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
   private drawLevels(target: Target) {
     const s = this.series;
-    if (!s || (!this.lines.length && !this.band)) return;
+    if (!s || (!this.lines.length && !this.boxes.length)) return;
+    const tm = this.timeMap();
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const W = mediaSize.width, H = mediaSize.height;
       const fade = (rgb: string, a: number) => {
@@ -1247,17 +1262,47 @@ export class OptLevelsLayer extends Layer {
         g.addColorStop(1, `rgba(${rgb},${a})`);
         return g;
       };
-      if (this.band) {
-        const ya = s.priceToCoordinate(this.band.hi), yb = s.priceToCoordinate(this.band.lo);
-        if (ya != null && yb != null) {
-          const top = Math.max(0, Math.min(ya, yb)), bot = Math.min(H, Math.max(ya, yb));
-          if (bot > top) { ctx.fillStyle = fade(this.band.rgb, 0.09); ctx.fillRect(0, top, W, bot - top); }
+      type Lab = { y: number; x: number; label: string; sub: string; rgb: string; strong: boolean };
+      const labs: Lab[] = [];
+      // Boxes (behind lines).
+      for (const b of this.boxes) {
+        if (!tm) break;
+        const x0 = tm.x(b.start), x1 = tm.x(b.end);
+        const ya = s.priceToCoordinate(b.hi), yb = s.priceToCoordinate(b.lo);
+        if (x0 == null || x1 == null || ya == null || yb == null) continue;
+        const L = Math.max(0, x0), R = Math.min(W, x1);
+        if (R <= L) continue;
+        const top = Math.min(ya, yb), bot = Math.max(ya, yb);
+        if (b.fill) {
+          const g = ctx.createLinearGradient(0, top, 0, bot);
+          g.addColorStop(0, `rgba(${b.rgb},0.10)`);
+          g.addColorStop(0.5, `rgba(${b.rgb},0.035)`);
+          g.addColorStop(1, `rgba(${b.rgb},0.10)`);
+          ctx.fillStyle = g;
+          ctx.fillRect(L, top, R - L, bot - top);
         }
+        ctx.strokeStyle = `rgba(${b.rgb},0.75)`;
+        ctx.lineWidth = 1;
+        ctx.setLineDash(b.dash);
+        ctx.beginPath();
+        for (const y of [top, bot]) { const yy = Math.round(y) + 0.5; ctx.moveTo(L, yy); ctx.lineTo(R, yy); }
+        ctx.stroke();
+        // Start edge: the cycle opened here.
+        if (x0 >= 0 && x0 <= W) {
+          ctx.setLineDash([]);
+          ctx.strokeStyle = `rgba(${b.rgb},0.35)`;
+          ctx.beginPath(); ctx.moveTo(Math.round(x0) + 0.5, top); ctx.lineTo(Math.round(x0) + 0.5, bot); ctx.stroke();
+        }
+        ctx.setLineDash([]);
+        const lx = Math.min(W - 8, R - 6);
+        labs.push({ y: top, x: lx, label: `${b.label} +1σ`, sub: b.hiSub, rgb: b.rgb, strong: false });
+        labs.push({ y: bot, x: lx, label: `${b.label} −1σ`, sub: b.loSub, rgb: b.rgb, strong: false });
       }
-      const placed: { y: number; l: OptLine }[] = [];
+      const above: OptLine[] = [], below: OptLine[] = [];
       for (const l of this.lines) {
         const y = s.priceToCoordinate(l.price);
-        if (y == null || y < -2 || y > H + 2) continue;
+        if (y == null) continue;
+        if (y < 0 || y > H) { if (l.edge) (y < 0 ? above : below).push(l); continue; }
         ctx.beginPath();
         ctx.setLineDash(l.dash);
         ctx.lineWidth = l.width;
@@ -1266,44 +1311,64 @@ export class OptLevelsLayer extends Layer {
         ctx.moveTo(0, yy);
         ctx.lineTo(W, yy);
         ctx.stroke();
-        placed.push({ y, l });
+        labs.push({ y, x: W - 8, label: l.label, sub: l.sub, rgb: l.rgb, strong: l.strong });
       }
       ctx.setLineDash([]);
-      // Labels: right-aligned, 8px from the axis, above their line; pushed apart when close.
-      placed.sort((a, b) => a.y - b.y);
+      // Labels above their level; pushed apart when close.
+      labs.sort((a, b) => a.y - b.y);
       const GAP = 15;
       const ys: number[] = [];
-      for (let i = 0; i < placed.length; i++) {
-        let y = placed[i].y - 4;
+      for (let i = 0; i < labs.length; i++) {
+        let y = labs[i].y - 4;
         if (i && y - ys[i - 1] < GAP) y = ys[i - 1] + GAP;
         ys.push(y);
       }
-      // If the stack ran off the bottom, shift it up.
       const over = ys.length ? ys[ys.length - 1] - (H - 4) : 0;
       if (over > 0) for (let i = ys.length - 1; i >= 0; i--) { ys[i] -= over; if (i && ys[i] - ys[i - 1] >= GAP) break; }
-      ctx.textAlign = "right";
-      ctx.textBaseline = "alphabetic";
-      for (let i = 0; i < placed.length; i++) {
-        const { l } = placed[i];
-        const x = W - 8;
+      const pill = (x: number, y: number, label: string, sub: string, rgb: string, strong: boolean) => {
+        ctx.textAlign = "right";
+        ctx.textBaseline = "alphabetic";
         ctx.font = "500 11px Inter, system-ui, sans-serif";
-        const subW = l.sub ? ctx.measureText(l.sub).width + 6 : 0;
-        ctx.font = `${l.strong ? 600 : 500} 11px Inter, system-ui, sans-serif`;
-        const mainW = ctx.measureText(l.label).width;
-        // Soft backing so text reads over candles.
-        ctx.fillStyle = "rgba(8,8,10,0.72)";
+        const subW = sub ? ctx.measureText(sub).width + 6 : 0;
+        ctx.font = `${strong ? 600 : 500} 11px Inter, system-ui, sans-serif`;
+        const mainW = ctx.measureText(label).width;
+        ctx.fillStyle = "rgba(8,8,10,0.78)";
         const bw = mainW + subW + 10;
         ctx.beginPath();
-        ctx.roundRect(x - bw + 3, ys[i] - 11, bw, 15, 4);
+        ctx.roundRect(x - bw + 3, y - 11, bw, 15, 4);
         ctx.fill();
-        ctx.fillStyle = `rgba(${l.rgb},${l.strong ? 1 : 0.85})`;
-        ctx.fillText(l.label, x - subW, ys[i]);
-        if (l.sub) {
+        ctx.fillStyle = `rgba(${rgb},${strong ? 1 : 0.85})`;
+        ctx.fillText(label, x - subW, y);
+        if (sub) {
           ctx.font = "500 11px Inter, system-ui, sans-serif";
           ctx.fillStyle = "rgba(237,237,239,0.55)";
-          ctx.fillText(l.sub, x, ys[i]);
+          ctx.fillText(sub, x, y);
         }
-      }
+      };
+      labs.forEach((l, i) => pill(l.x, ys[i], l.label, l.sub, l.rgb, l.strong));
+      // Off-screen walls / max pain: tags pinned to the top / bottom edge, nearest first.
+      const tag = (l: OptLine, y: number, up: boolean) => {
+        const x = W - 8;
+        ctx.font = "600 11px Inter, system-ui, sans-serif";
+        const text = `${up ? "↑" : "↓"} ${l.label} ${l.edge}`;
+        const subW = ctx.measureText(l.sub).width + 6;
+        const bw = ctx.measureText(text).width + subW + 12;
+        ctx.fillStyle = "rgba(8,8,10,0.85)";
+        ctx.strokeStyle = `rgba(${l.rgb},0.55)`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(x - bw + 3, y - 12, bw, 17, 5);
+        ctx.fill();
+        ctx.stroke();
+        ctx.textAlign = "right";
+        ctx.fillStyle = `rgba(${l.rgb},1)`;
+        ctx.fillText(text, x - subW - 2, y);
+        ctx.font = "500 11px Inter, system-ui, sans-serif";
+        ctx.fillStyle = "rgba(237,237,239,0.6)";
+        ctx.fillText(l.sub, x - 2, y);
+      };
+      above.sort((a, b) => a.price - b.price).forEach((l, i) => tag(l, 18 + i * 20, true));
+      below.sort((a, b) => b.price - a.price).forEach((l, i) => tag(l, H - 8 - i * 20, false));
     });
   }
 }

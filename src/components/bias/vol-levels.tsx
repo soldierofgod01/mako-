@@ -27,11 +27,11 @@ const usd = (x: number) => fmtUsd(x).replace("+", "");
 export function OptionsLevelsCard({ vol, spot }: { vol: VolState; spot: number | null }) {
   const [scope, setScope] = useState<WallScope>("30d");
   const v = levelsView(vol, spot, scope);
-  if (!v || !v.moves.length) return null;
+  if (!v || (!v.moves.length && !v.ranges.length)) return null;
   const coin = vol.coin;
   const showWalls = !v.wallsWhy;
   return (
-    <Panel className="xl:col-span-2" title={`${coin} Options Levels`} height={showWalls ? 236 : 196}
+    <Panel className="xl:col-span-2" title={`${coin} Options Levels`} height={showWalls ? 222 : 204}
       action={showWalls ? <ScopeToggle scope={scope} setScope={setScope} /> : undefined}
       read={levelsRead(v, coin)}
       legend={[
@@ -63,20 +63,23 @@ function ScopeToggle({ scope, setScope }: { scope: WallScope; setScope: (s: Wall
   );
 }
 
-/** Horizontal price ladder: nested ±1σ ranges, walls, max pain, price. */
+/** Horizontal price ladder: nested ±1σ ranges (30 days, this week, today), walls, max pain, price.
+ *  Fitted to the ranges and walls; a level beyond them (often max pain) gets an arrow at the edge. */
 function Ladder({ v, showWalls }: { v: LevelsView; showWalls: boolean }) {
   const [ref, W] = useSize<HTMLDivElement>();
   const H = 96;
-  const pts = [v.spot, ...v.moves.flatMap((m) => [m.lo, m.hi])];
+  const m30 = v.moves.find((m) => m.key === "1m");
+  const bands = [
+    ...(m30 ? [{ key: "1m", lo: m30.lo, hi: m30.hi }] : []),
+    ...[...v.ranges].sort((a, b) => b.pct - a.pct).map((r) => ({ key: r.key, lo: r.lo, hi: r.hi })),
+  ];
+  const pts = [v.spot, ...bands.flatMap((b) => [b.lo, b.hi])];
   if (showWalls && v.call) pts.push(v.call.strike);
   if (showWalls && v.put) pts.push(v.put.strike);
-  if (v.pain) pts.push(v.pain.strike);
   const sc = niceScale(Math.min(...pts), Math.max(...pts), 6);
-  const padL = 16, padR = 16;
+  const padL = 22, padR = 22;
   const x = (p: number) => padL + ((p - sc.lo) / (sc.hi - sc.lo)) * (W - padL - padR);
   const trackY = 46;
-  // Widest range first so the narrower ones sit on top.
-  const moves = [...v.moves].sort((a, b) => b.days - a.days);
   const alpha: Record<string, number> = { "1m": 0.16, "1w": 0.3, "1d": 0.55 };
   const thick: Record<string, number> = { "1m": 22, "1w": 14, "1d": 7 };
   const wall = (p: number, color: string, label: string, i: number) => {
@@ -90,11 +93,12 @@ function Ladder({ v, showWalls }: { v: LevelsView; showWalls: boolean }) {
       </g>
     );
   };
+  const pain = v.pain;
+  const painIn = pain && pain.strike >= sc.lo && pain.strike <= sc.hi;
   return (
     <div ref={ref} className="w-full" style={{ height: H }}>
       {W > 0 && (
         <svg width={W} height={H} className="block overflow-visible">
-          {/* axis */}
           <line x1={padL} x2={W - padR} y1={trackY} y2={trackY} stroke="rgba(255,255,255,0.08)" />
           {sc.ticks.map((t) => (
             <g key={t}>
@@ -102,23 +106,30 @@ function Ladder({ v, showWalls }: { v: LevelsView; showWalls: boolean }) {
               <text x={x(t)} y={H - 2} textAnchor="middle" fontSize={10.5} className="ds-num" fill="#77777E">{fmtPx(t)}</text>
             </g>
           ))}
-          {/* nested ranges */}
-          {moves.map((m, i) => (
-            <rect key={m.key} x={x(m.lo)} y={trackY - thick[m.key] / 2} width={Math.max(1, x(m.hi) - x(m.lo))} height={thick[m.key]} rx={thick[m.key] / 2}
-              fill={`rgba(${MOVE_C},${alpha[m.key]})`} className="mako-grow-x" style={{ transformOrigin: `${x(v.spot)}px 50%`, animationDelay: `${i * 80}ms` }} />
+          {bands.map((b, i) => (
+            <rect key={b.key} x={x(b.lo)} y={trackY - thick[b.key] / 2} width={Math.max(1, x(b.hi) - x(b.lo))} height={thick[b.key]} rx={thick[b.key] / 2}
+              fill={`rgba(${MOVE_C},${alpha[b.key]})`} className="mako-grow-x" style={{ transformOrigin: `${x(v.spot)}px 50%`, animationDelay: `${i * 80}ms` }} />
           ))}
-          {v.pain && (
+          {pain && painIn && (
             <g className="mako-fade" style={{ animationDelay: "420ms" }}>
-              <line x1={x(v.pain.strike)} x2={x(v.pain.strike)} y1={trackY - 14} y2={trackY + 14} stroke={PAIN_C} strokeWidth={1.5} strokeDasharray="2 3" />
+              <line x1={x(pain.strike)} x2={x(pain.strike)} y1={trackY - 14} y2={trackY + 14} stroke={PAIN_C} strokeWidth={1.5} strokeDasharray="2 3" />
             </g>
           )}
+          {pain && !painIn && (() => {
+            const right = pain.strike > sc.hi;
+            const X = right ? W - 2 : 2;
+            return (
+              <g className="mako-fade" style={{ animationDelay: "420ms" }}>
+                <text x={X} y={trackY + 4} textAnchor={right ? "end" : "start"} fontSize={11} className="ds-num" fill={PAIN_C}>
+                  {right ? "" : "← "}max pain {fmtPx(pain.strike)}{right ? " →" : ""}
+                </text>
+              </g>
+            );
+          })()}
           {showWalls && v.put && wall(v.put.strike, PUT_C, "Put wall", 0)}
           {showWalls && v.call && wall(v.call.strike, CALL_C, "Call wall", 1)}
-          {/* price */}
-          <g>
-            <circle cx={x(v.spot)} cy={trackY} r={4.5} fill="#EDEDEF" stroke="#08080A" strokeWidth={2} />
-            {!(showWalls && (v.call || v.put)) && <text x={x(v.spot)} y={trackY - 18} textAnchor="middle" fontSize={11} className="ds-num" fill="#EDEDEF">{fmtPx(v.spot)}</text>}
-          </g>
+          <circle cx={x(v.spot)} cy={trackY} r={4.5} fill="#EDEDEF" stroke="#08080A" strokeWidth={2} />
+          {!(showWalls && (v.call || v.put)) && <text x={x(v.spot)} y={trackY - 18} textAnchor="middle" fontSize={11} className="ds-num" fill="#EDEDEF">{fmtPx(v.spot)}</text>}
         </svg>
       )}
     </div>
@@ -127,29 +138,34 @@ function Ladder({ v, showWalls }: { v: LevelsView; showWalls: boolean }) {
 
 function LevelRows({ v, showWalls }: { v: LevelsView; showWalls: boolean }) {
   const cell = "rounded-md bg-white/[0.025] px-3 py-2 min-w-0";
+  const m30 = v.moves.find((m) => m.key === "1m");
+  const sub: Record<string, string> = { "1d": "08:00 → 08:00 UTC", "1w": "Fri → Fri, 08:00 UTC" };
+  const range = (key: string, label: string, lo: number, hi: number, pct: number, note: string) => {
+    const outside = v.spot > hi ? "above" : v.spot < lo ? "below" : null;
+    return (
+      <div key={key} className="flex items-baseline gap-2 py-[3px] text-[12.5px]">
+        <span className="w-[86px] shrink-0 text-txt-secondary truncate" title={note}>{label}</span>
+        <span className="ds-num text-txt-primary whitespace-nowrap">{fmtPx(lo)} – {fmtPx(hi)}</span>
+        <span className="ml-auto ds-num whitespace-nowrap text-txt-muted">
+          {outside ? <span className="text-txt-primary">price {outside}</span> : `±${pct.toFixed(1)}%`}
+        </span>
+      </div>
+    );
+  };
   return (
-    <div className={cn("mt-3 grid gap-2", showWalls ? "grid-cols-1 md:grid-cols-3" : "grid-cols-1 md:grid-cols-2")}>
+    <div className={cn("mt-3 grid gap-2", showWalls ? "grid-cols-1 md:grid-cols-2" : "grid-cols-1")}>
       {showWalls && (
         <div className={cell}>
           <Row dot={CALL_C} name="Call wall" px={v.call?.strike} spot={v.spot} sub={v.call ? `${usd(v.call.oiUsd)} OI · ${v.call.share.toFixed(0)}% of call gamma` : "none above price"} />
           <Row dot={PUT_C} name="Put wall" px={v.put?.strike} spot={v.spot} sub={v.put ? `${usd(v.put.oiUsd)} OI · ${v.put.share.toFixed(0)}% of put gamma` : "none below price"} />
         </div>
       )}
-      <div className={cn(cell, "md:col-span-1")}>
-        {v.moves.map((m) => (
-          <div key={m.key} className="flex items-baseline gap-2 py-[3px] text-[12.5px]">
-            <span className="w-[54px] shrink-0 text-txt-secondary">{m.label}</span>
-            <span className="ds-num text-txt-primary whitespace-nowrap">{fmtPx(m.lo)} – {fmtPx(m.hi)}</span>
-            <span className="ml-auto ds-num text-txt-muted whitespace-nowrap">±{m.pct.toFixed(1)}%</span>
-          </div>
-        ))}
-      </div>
       <div className={cell}>
-        {v.pain
-          ? <Row dot={PAIN_C} name={`Max pain · ${fmtExpiry(v.pain.expiry)}`} px={v.pain.strike} spot={v.spot} sub="Strike where option buyers collect least at that expiry" />
-          : <p className="text-[12px] leading-[1.45] text-txt-muted py-[3px]">{v.source === "rv"
-            ? "No listed options, so the range is 30-day realised vol projected forward: past movement, not a market price."
-            : "Ranges come from at-the-money IV across the chain."}</p>}
+        {v.ranges.map((r) => range(r.key, r.label, r.lo, r.hi, r.pct, `${sub[r.key]}, from ${fmtPx(r.anchor)}`))}
+        {m30 && range("1m", "Next 30 days", m30.lo, m30.hi, m30.pct, "From the current price")}
+        <div className="pt-1 text-[11px] text-txt-muted">
+          Today and this week start at Deribit&rsquo;s 08:00 UTC expiry and stay fixed, so a break shows.{v.pain ? ` Max pain ${fmtExpiry(v.pain.expiry)}: ${fmtPx(v.pain.strike)} (${fmtPct(pctFrom(v.pain.strike, v.spot))}).` : ""}
+        </div>
       </div>
     </div>
   );
@@ -169,21 +185,21 @@ function Row({ dot, name, px, spot, sub }: { dot: string; name: string; px?: num
   );
 }
 
-/** One plain-English line: where price sits between the walls, and which range reaches them. */
+/** One plain-English line: where price sits between the walls, which range reaches them, and any break. */
 export function levelsRead(v: LevelsView, coin: string): string {
-  const d = v.moves.find((m) => m.key === "1d"), w = v.moves.find((m) => m.key === "1w"), mo = v.moves.find((m) => m.key === "1m");
+  const d = v.ranges.find((m) => m.key === "1d"), w = v.ranges.find((m) => m.key === "1w"), mo = v.moves.find((m) => m.key === "1m");
+  const brk = d && v.spot > d.hi ? ` ${coin} is above today's +1σ: a bigger move up than options priced at 08:00.`
+    : d && v.spot < d.lo ? ` ${coin} is below today's −1σ: a bigger move down than options priced at 08:00.` : "";
   const reach = (p: number) => {
     const inside = (m?: { lo: number; hi: number }) => !!m && p >= m.lo && p <= m.hi;
-    return inside(d) ? "inside today's range" : inside(w) ? "inside the 1-week range" : inside(mo) ? "inside the 1-month range" : "outside even the 1-month range";
+    return inside(d) ? "inside today's range" : inside(w) ? "inside this week's range" : inside(mo) ? "inside the 30-day range" : "outside even the 30-day range";
   };
   if (!v.wallsWhy && (v.call || v.put)) {
     const parts: string[] = [];
     if (v.put) parts.push(`put wall ${fmtPx(v.put.strike)} (${fmtPct(pctFrom(v.put.strike, v.spot))}, ${reach(v.put.strike)})`);
     if (v.call) parts.push(`call wall ${fmtPx(v.call.strike)} (${fmtPct(pctFrom(v.call.strike, v.spot))}, ${reach(v.call.strike)})`);
-    return `${coin} sits between the ${parts.join(" and the ")}. Walls show where open interest is concentrated, not which way dealers hedge.`;
+    return `${coin} sits between the ${parts.join(" and the ")}.${brk} Walls show where open interest is concentrated, not which way dealers hedge.`;
   }
-  if (!d) return "";
-  return v.source === "iv"
-    ? `Options price ±${d.pct.toFixed(1)}% for ${coin} today (${fmtPx(d.lo)}–${fmtPx(d.hi)}) and ±${w?.pct.toFixed(1) ?? "—"}% over a week. 1σ: about a 68% chance of staying inside.`
-    : `At its 30-day realised pace, ${coin}'s 1σ is ±${d.pct.toFixed(1)}% a day and ±${w?.pct.toFixed(1) ?? "—"}% a week.`;
+  if (!d) return brk.trim();
+  return `Options priced ±${d.pct.toFixed(1)}% for ${coin} today (${fmtPx(d.lo)}–${fmtPx(d.hi)})${w ? ` and ±${w.pct.toFixed(1)}% this week` : ""}. 1σ: about a 68% chance of staying inside.${brk}`;
 }

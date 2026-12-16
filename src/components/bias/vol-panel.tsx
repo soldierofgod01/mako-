@@ -8,7 +8,7 @@ import { niceScale, useSize, XYChart } from "@/components/analytics/mini-chart";
 import { Surface3D, SurfaceHeatmap, SurfaceToggle, surfaceRead } from "@/components/bias/vol-surface";
 import { ExpectedCone, coneSigma, fmtPx, type ConeNode } from "@/components/bias/vol-cone";
 import { OptionsLevelsCard } from "@/components/bias/vol-levels";
-import { CenterBar, DistanceTrack, RangeMeter, SplitBar, TermSpark, WindowBars } from "@/components/bias/vol-tile-viz";
+import { CenterBar, DistanceTrack, RangeMeter, SplitBar, WindowBars } from "@/components/bias/vol-tile-viz";
 
 // ════════════════════════════════════════════════════════════════
 // Volatility tab — implied vs realised vol, skew, term structure and what
@@ -35,12 +35,20 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
   const iv = vol.dvolNow ?? s?.atm30 ?? null;
   const ivLabel = vol.dvolNow != null ? "DVOL" : "ATM IV · 30d";
   const rv30 = vol.rv?.d30 ?? null;
+  // Two views (Dec 2026, the page had grown to ~3 screens): how much movement is priced
+  // (Volatility) vs where the options sit (Positioning). Coins without options: Volatility only.
+  const hasPos = vol.coverage !== "none";
+  const [viewPick, setViewPick] = useState<"vol" | "pos">(() => {
+    try { return localStorage.getItem("mako:vol:view") === "pos" ? "pos" : "vol"; } catch { return "vol"; }
+  });
+  const view = hasPos ? viewPick : "vol";
+  const setView = (v: "vol" | "pos") => { setViewPick(v); try { localStorage.setItem("mako:vol:view", v); } catch { /* ignore */ } };
 
   if (vol.loading && !s && !vol.rv) {
     return <div className="p-4 grid grid-cols-4 gap-2">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-[72px] skeleton" />)}</div>;
   }
 
-  const tiles: { label: string; value: string; sub?: string; read: string; tone?: Tone; viz?: React.ReactNode }[] = [];
+  const tiles: { label: string; value: string; sub?: string; read: string; tone?: Tone; viz?: React.ReactNode; pos?: boolean }[] = [];
 
   // Implied
   if (iv != null) {
@@ -91,24 +99,30 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
         read: s.skew25 < -3 ? "Puts bid over calls — the market is paying for downside protection." : s.skew25 > 3 ? "Calls bid over puts — demand for upside." : "Balanced — no strong hedging lean either way.",
       });
     }
-    if (s.front && s.back && s.back.expiry !== s.front.expiry) {
-      const inv = s.front.atmIv - s.back.atmIv;
-      tiles.push({
-        label: "Term structure",
-        value: `${s.front.atmIv.toFixed(1)} → ${s.back.atmIv.toFixed(1)}`,
-        sub: `${fmtExp(s.front.expiry)} → ${fmtExp(s.back.expiry)} ATM IV`,
-        viz: <TermSpark pts={s.term.filter((p) => p.days >= 2 && p.days <= 200).map((p) => ({ days: p.days, iv: p.atmIv }))} />,
-        read: inv > 2 ? "Inverted — near-term stress or an event being priced." : inv < -2 ? "Upward sloping — calm near term." : "Flat — no near-term premium.",
-      });
-    }
     if (s.putCallOi != null) {
       tiles.push({
         label: "Put / call OI",
         value: s.putCallOi.toFixed(2),
         sub: `${usd(s.totalOi * (spot ?? s.spot))} open interest`,
         viz: <SplitBar puts={s.putCallOi} calls={1} />,
+        pos: true,
         read: s.putCallOi > 1.1 ? "More puts than calls open — positioned defensively." : s.putCallOi < 0.7 ? "Call-heavy — positioned for upside." : "Roughly balanced positioning.",
       });
+    }
+    // Open interest settling at the next Friday (weekly) expiry.
+    if (s.weeklyPain && spot) {
+      const e = s.term.find((p) => p.expiry === s.weeklyPain!.expiry);
+      if (e && s.totalOi > 0) {
+        const share = (e.oi / s.totalOi) * 100;
+        tiles.push({
+          label: `Expiring · ${fmtExp(e.expiry)}`,
+          value: usd(e.oi * spot),
+          sub: `${share.toFixed(0)}% of all open interest`,
+          viz: <SplitBar puts={share} calls={100 - share} />,
+          read: share >= 15 ? "A big expiry: hedges roll off at 08:00 UTC, so moves can loosen after it." : "A routine expiry: most open interest sits further out.",
+          pos: true,
+        });
+      }
     }
     // Dealer long/short gamma is NOT shown: tested Nov 2026, the usual "customers buy puts,
     // sell calls" assumption was ~50/50 on Deribit and backwards on near-dated flow. Only the
@@ -125,6 +139,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
           sub: `${usd(top.abs)} per 1% · ${fromPrice(dist)}`,
           viz: <DistanceTrack pct={dist} color="#2BD4D9" />,
           read: "Strike with the most option gamma near price — where hedging flows are heaviest.",
+          pos: true,
         });
       }
     }
@@ -138,16 +153,20 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
         sub: fromPrice(dist),
         viz: <DistanceTrack pct={dist} />,
         read: "Strike where most options expire worthless. Pull matters most in the final day.",
+        pos: true,
       });
     }
   }
 
   return (
     <div className="px-3 pt-3">
-      <CoverageLine vol={vol} />
+      <div className="flex items-center gap-3">
+        <CoverageLine vol={vol} />
+        {hasPos && <ViewToggle view={view} setView={setView} />}
+      </div>
       {/* Compact stat strip — value + one read line, no stretched boxes. */}
       <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
-        {tiles.map((t, i) => (
+        {tiles.filter((t) => (view === "pos") === !!t.pos).map((t, i) => (
           <div key={t.label} className="rounded-lg border border-border bg-tile px-4 py-3 flex flex-col mako-rise" style={{ animationDelay: `${i * 50}ms` }}>
             <div className="text-[12px] text-txt-muted truncate">{t.label}</div>
             <div className="mt-0.5 flex items-baseline gap-2 min-w-0">
@@ -161,7 +180,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
           </div>
         ))}
       </div>
-      <VolCharts vol={vol} spot={spot} />
+      <VolCharts vol={vol} spot={spot} view={view} />
       <p className="px-1 pt-4 pb-6 text-[11.5px] text-txt-muted max-w-[900px] leading-[1.55]">
         Implied vol and the chain come from Deribit; realised vol from Hyperliquid 1h candles, annualised. Gamma is from open interest,
         calls and puts combined — which side dealers hold isn&rsquo;t public, so no direction is shown. Descriptive, not a trade call.
@@ -191,7 +210,7 @@ function realisedRead(d1: number | null | undefined, d7: number | null | undefin
 
 const IV_C = "#B26BFF", RV_C = "#4C8DFF", CALL_C = "#2BD4D9", PUT_C = "#F0643C";
 
-function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
+function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; view: "vol" | "pos" }) {
   const s = vol.surface;
   const ivSeries = vol.dvol && vol.dvol.length > 2 ? vol.dvol.filter((p) => p.t >= vol.dvol![vol.dvol!.length - 1].t - 30 * 86_400_000) : null;
   const rvSeries = vol.rvSeries && vol.rvSeries.length > 2 ? vol.rvSeries : null;
@@ -254,9 +273,9 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
     );
   }
   // Options levels: walls, max pain, ±1σ ranges — same numbers as the Terminal chart indicator.
-  if (spot) cards.push(<OptionsLevelsCard key="levels" vol={vol} spot={spot} />);
+  if (spot && vol.coverage !== "none") cards.push(<OptionsLevelsCard key="levels" vol={vol} spot={spot} />);
   if (ivrv.length > 0) cards.push(
-    <Panel key="ivrv" className={!s ? "xl:col-span-2" : undefined} title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
+    <Panel key="ivrv" className="xl:col-span-2" title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
       legend={[...(ivSeries ? [{ label: `${vol.dvolNow != null ? "DVOL (implied)" : "Implied"}${ivLast != null ? ` ${ivLast.toFixed(1)}` : ""}`, color: IV_C }] : []), { label: `Realised 30d${rvLast != null ? ` ${rvLast.toFixed(1)}` : ""}`, color: RV_C }]}
       note="Last 30 days · annualised %" read={ivrvRead}>
       <TimeChart series={ivrv} format={(v) => v.toFixed(0)} />
@@ -283,7 +302,7 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
     </Panel>,
   );
   if (s && spot) cards.push(
-    <Panel key="gex" title={`${coin} Gamma by Strike`} legend={[{ label: "Calls", color: CALL_C }, { label: "Puts", color: PUT_C }]} note="±10% of price · $ per 1% move · from open interest" read={gexRead(s.gex, spot)}>
+    <Panel key="gex" className="xl:col-span-2" title={`${coin} Gamma by Strike`} legend={[{ label: "Calls", color: CALL_C }, { label: "Puts", color: PUT_C }]} note="±10% of price · $ per 1% move · from open interest" read={gexRead(s.gex, spot)}>
       <GexBars vol={vol} spot={spot} />
     </Panel>,
   );
@@ -328,7 +347,10 @@ function VolCharts({ vol, spot }: { vol: VolState; spot: number | null }) {
     </Panel>,
   );
   if (!cards.length) return null;
-  return <div className="mt-3 grid gap-3 grid-cols-1 xl:grid-cols-2">{cards}</div>;
+  const POS = new Set(["levels", "gex"]);
+  const shown = cards.filter((c) => POS.has(String((c as React.ReactElement).key)) === (view === "pos"));
+  if (!shown.length) return null;
+  return <div className="mt-3 grid gap-3 grid-cols-1 xl:grid-cols-2">{shown}</div>;
 }
 
 // ─── Chart read lines ───────────────────────────────────────────
@@ -382,6 +404,19 @@ function gexRead(gex: { strike: number; abs: number }[], spot: number): string |
   const at = (k: number) => { const d = ((k - spot) / spot) * 100; return Math.abs(d) < 0.05 ? "at price" : `${pts(d)}%`; };
   const a = near[0], b = near[1];
   return `Most gamma at ${fmtStrike(a.strike)} (${at(a.strike)})${b ? `, then ${fmtStrike(b.strike)} (${at(b.strike)})` : ""}: hedging flows are heaviest there.`;
+}
+
+function ViewToggle({ view, setView }: { view: "vol" | "pos"; setView: (v: "vol" | "pos") => void }) {
+  return (
+    <div className="ml-auto flex items-center h-8 rounded-lg border border-border-strong p-0.5">
+      {([["vol", "Volatility"], ["pos", "Positioning"]] as const).map(([v, label]) => (
+        <button key={v} onClick={() => setView(v)}
+          className={cn("h-full px-3 rounded-md text-[12.5px] font-medium", view === v ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary")}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function CoverageLine({ vol }: { vol: VolState }) {
