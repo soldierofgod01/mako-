@@ -1,0 +1,32 @@
+# Options-levels recorder — call / put walls, max pain and ±1σ expected moves,
+# once an hour (BTC, ETH walls; SOL, HYPE, XRP, AVAX, TRX moves only).
+# A few seconds per run. History feeds the wall hit-rate on the Volatility card.
+# Pushes to preview/options-levels run it in dry mode (logs only, no writes) to
+# check Deribit is reachable from GitHub's runners.
+name: options-recorder
+
+on:
+  schedule:
+    - cron: "3 * * * *"
+  push:
+    branches: ["preview/options-levels"]
+    paths: ["recorder/options.ts", "src/lib/vol/options.ts", ".github/workflows/options-recorder.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Record options levels
+        run: npx -y tsx@4 recorder/options.ts
+        env:
+          TRACK_TOKEN: ${{ secrets.TRACK_TOKEN }}
+          OPT_DRY_RUN: ${{ github.event_name == 'push' && '1' || '0' }}
