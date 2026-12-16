@@ -113,7 +113,8 @@ export const MAKO_TOUR_STEPS: MakoStep[] = [
           ["Overview", "price, OI, funding and sharps vs donors over time."],
           ["Key levels", "the prices that matter, ranked."],
           ["Market pulse", "momentum, OI, funding and CVD against their normal range."],
-          ["Volatility", "implied vs realised vol and options gamma."],
+          ["Volatility", "implied vs realised vol, skew and the vol surface."],
+          ["Options", "call and put walls, gamma and open interest by expiry."],
           ["Cost basis", "where tracked wallets got in."],
         ]}
       />

@@ -29,21 +29,14 @@ type Tone = "puts" | "calls" | undefined;
 /** "+1.2% from price", or "at price" when it would round to ±0.0%. */
 const fromPrice = (d: number) => (Math.abs(d) < 0.05 ? "at price" : `${d > 0 ? "+" : ""}${d.toFixed(1)}% from price`);
 
-export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
+export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; view: "vol" | "pos" }) {
   const s = vol.surface;
   const spot = px ?? s?.spot ?? null;
   const iv = vol.dvolNow ?? s?.atm30 ?? null;
   const ivLabel = vol.dvolNow != null ? "DVOL" : "ATM IV · 30d";
   const rv30 = vol.rv?.d30 ?? null;
-  // Two views (Dec 2026, the page had grown to ~3 screens): how much movement is priced
-  // (Volatility) vs where the options sit (Positioning). Coins without options: Volatility only.
-  const hasPos = vol.coverage !== "none";
-  const [viewPick, setViewPick] = useState<"vol" | "pos">(() => {
-    try { return localStorage.getItem("mako:vol:view") === "pos" ? "pos" : "vol"; } catch { return "vol"; }
-  });
-  const view = hasPos ? viewPick : "vol";
-  const setView = (v: "vol" | "pos") => { setViewPick(v); try { localStorage.setItem("mako:vol:view", v); } catch { /* ignore */ } };
-
+  // Two Analytics tabs share this panel (Dec 2026): Volatility = how much movement is priced,
+  // Options (view "pos") = where the options sit. Coins without options: Options shows an empty state.
   if (vol.loading && !s && !vol.rv) {
     return <div className="p-4 grid grid-cols-4 gap-2">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-[72px] skeleton" />)}</div>;
   }
@@ -160,10 +153,12 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
 
   return (
     <div className="px-3 pt-3">
-      <div className="flex items-center gap-3">
-        <CoverageLine vol={vol} />
-        {hasPos && <ViewToggle view={view} setView={setView} />}
-      </div>
+      <CoverageLine vol={vol} />
+      {view === "pos" && vol.coverage === "none" && (
+        <div className="mt-6 mb-10 text-center text-[13px] text-txt-muted">
+          {vol.coin} has no listed options, so there are no walls or open interest to show. Today&rsquo;s expected range from realised vol is on the Volatility tab.
+        </div>
+      )}
       {/* Compact stat strip — value + one read line, no stretched boxes. */}
       <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {tiles.filter((t) => (view === "pos") === !!t.pos).map((t, i) => (
@@ -410,19 +405,6 @@ function gexRead(gex: { strike: number; abs: number }[], spot: number): string |
   const at = (k: number) => { const d = ((k - spot) / spot) * 100; return Math.abs(d) < 0.05 ? "at price" : `${pts(d)}%`; };
   const a = near[0], b = near[1];
   return `Most gamma at ${fmtStrike(a.strike)} (${at(a.strike)})${b ? `, then ${fmtStrike(b.strike)} (${at(b.strike)})` : ""}: hedging flows are heaviest there.`;
-}
-
-function ViewToggle({ view, setView }: { view: "vol" | "pos"; setView: (v: "vol" | "pos") => void }) {
-  return (
-    <div className="ml-auto flex items-center h-8 rounded-lg border border-border-strong p-0.5">
-      {([["vol", "Volatility"], ["pos", "Positioning"]] as const).map(([v, label]) => (
-        <button key={v} onClick={() => setView(v)}
-          className={cn("h-full px-3 rounded-md text-[12.5px] font-medium", view === v ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary")}>
-          {label}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 function CoverageLine({ vol }: { vol: VolState }) {

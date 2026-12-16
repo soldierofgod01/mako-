@@ -39,12 +39,13 @@ interface Ctx {
 
 const RANGES = { "1W": 7, "1M": 30 } as const;
 
-type ViewId = "overview" | "levels" | "pulse" | "vol" | "basis";
+type ViewId = "overview" | "levels" | "pulse" | "vol" | "opt" | "basis";
 const VIEWS: { id: ViewId; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "levels", label: "Key levels" },
   { id: "pulse", label: "Market pulse" },
   { id: "vol", label: "Volatility" },
+  { id: "opt", label: "Options" },
   { id: "basis", label: "Cost basis" },
 ];
 type Range = keyof typeof RANGES;
@@ -250,8 +251,9 @@ export function AnalyticsModule() {
         </>
       )}
       {view === "pulse" && <MaybeLocked locked={viewLocked} view={view}><PulsePanel vol={vol} coin={biasCoin} oiUsd={ctxData?.ctx.oiUsd ?? null} /></MaybeLocked>}
-      {view === "vol" && <MaybeLocked locked={viewLocked} view={view}><VolPanel vol={vol} px={px} /></MaybeLocked>}
-      {view !== "overview" && view !== "pulse" && view !== "vol" && (
+      {view === "vol" && <MaybeLocked locked={viewLocked} view={view}><VolPanel vol={vol} px={px} view="vol" /></MaybeLocked>}
+      {view === "opt" && <MaybeLocked locked={viewLocked} view={view}><VolPanel vol={vol} px={px} view="pos" /></MaybeLocked>}
+      {view !== "overview" && view !== "pulse" && view !== "vol" && view !== "opt" && (
         // Fill the space under the header so the views have no dead area at the bottom.
         <MaybeLocked locked={viewLocked} view={view} className="h-[calc(100%-57px)] min-h-[640px]">
           <div className="h-[calc(100%-57px)] min-h-[640px]">
@@ -270,7 +272,8 @@ export function AnalyticsModule() {
 const LOCK_LINES: Record<string, string> = {
   levels: "Gamma strikes, cost-basis and liquidation clusters and swings merged into one ranked list.",
   pulse: "Leverage, funding and positioning pressure for the market, with history.",
-  vol: "Expected range, the full volatility surface, skew and gamma by strike, each with a plain read.",
+  vol: "Expected range, implied vs realised, term structure, skew and the full volatility surface, each with a plain read.",
+  opt: "Call and put walls, today's priced range, gamma by strike and open interest by expiry, each with a plain read.",
   basis: "Where tracked traders entered, who's underwater and where clusters sit.",
 };
 
