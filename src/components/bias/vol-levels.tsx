@@ -31,7 +31,7 @@ export function OptionsLevelsCard({ vol, spot }: { vol: VolState; spot: number |
   const coin = vol.coin;
   const showWalls = !v.wallsWhy;
   return (
-    <Panel className="xl:col-span-2" title={`${coin} Options Levels`} height={showWalls ? 222 : 204}
+    <Panel className="xl:col-span-6" title={`${coin} Options Levels`} height={showWalls ? 222 : 204}
       action={showWalls ? <ScopeToggle scope={scope} setScope={setScope} /> : undefined}
       read={levelsRead(v, coin)}
       legend={[

@@ -1110,30 +1110,27 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       for (const r of v.ranges) {
         if ((r.key === "1d" && !o.d1) || (r.key === "1w" && !o.w1)) continue;
         boxes.push({
-          start: r.start, end: r.end, lo: r.lo, hi: r.hi, rgb: mv, fill: r.key === "1d" && o.fill, dash: r.key === "1d" ? [3, 3] : [7, 4],
-          label: `${r.label}${tag}`, hiSub: `${pxFmt(r.hi)} · ${fmtPct(pctFrom(r.hi, v.spot))}`, loSub: `${pxFmt(r.lo)} · ${fmtPct(pctFrom(r.lo, v.spot))}`,
+          start: r.start, end: r.end, lo: r.lo, hi: r.hi, rgb: mv, fill: r.key === "1d" && o.fill, dash: [],
+          label: `${r.key === "1d" ? "1D" : "1W"}${tag}`, hiSub: "", loSub: "",
         });
       }
       // Next 30 days from now: lines (no expiry cycle to anchor to).
       const m = v.moves.find((x) => x.key === "1m");
       if (m && o.m1) {
-        lines.push({ price: m.hi, rgb: mv, dash: [10, 6], width: 1, label: `+1σ 30D${tag}`, sub: fmtPct(pctFrom(m.hi, v.spot)), strong: false });
-        lines.push({ price: m.lo, rgb: mv, dash: [10, 6], width: 1, label: `−1σ 30D${tag}`, sub: fmtPct(pctFrom(m.lo, v.spot)), strong: false });
+        lines.push({ price: m.hi, rgb: mv, dash: [10, 6], width: 1, label: `30D +1σ${tag}`, sub: "", strong: false });
+        lines.push({ price: m.lo, rgb: mv, dash: [10, 6], width: 1, label: `30D −1σ${tag}`, sub: "", strong: false });
       }
-      if (o.walls && v.call) lines.push({ price: v.call.strike, rgb: rgbOf(o.callColor), dash: [], width: 1.5, label: "Call wall", sub: fmtPct(pctFrom(v.call.strike, v.spot)), strong: true, edge: pxFmt(v.call.strike) });
-      if (o.walls && v.put) lines.push({ price: v.put.strike, rgb: rgbOf(o.putColor), dash: [], width: 1.5, label: "Put wall", sub: fmtPct(pctFrom(v.put.strike, v.spot)), strong: true, edge: pxFmt(v.put.strike) });
-      if (o.pain && v.pain) lines.push({ price: v.pain.strike, rgb: rgbOf(o.painColor), dash: [1, 3], width: 1, label: `Max pain ${fmtExpiry(v.pain.expiry)}`, sub: fmtPct(pctFrom(v.pain.strike, v.spot)), strong: false, edge: pxFmt(v.pain.strike) });
+      if (o.walls && v.call) lines.push({ price: v.call.strike, rgb: rgbOf(o.callColor), dash: [], width: 1.5, label: "Call wall", sub: "", strong: true, edge: pxFmt(v.call.strike) });
+      if (o.walls && v.put) lines.push({ price: v.put.strike, rgb: rgbOf(o.putColor), dash: [], width: 1.5, label: "Put wall", sub: "", strong: true, edge: pxFmt(v.put.strike) });
+      if (o.pain && v.pain) lines.push({ price: v.pain.strike, rgb: rgbOf(o.painColor), dash: [1, 3], width: 1, label: `Max pain ${fmtExpiry(v.pain.expiry)}`, sub: "", strong: false, edge: pxFmt(v.pain.strike) });
     }
     if (chart?.candles.length) { layer.times = chart.candles.map((c) => c.t); layer.iv = CHART_INTERVALS[chart.interval]; }
     layer.enabled = lines.length > 0 || boxes.length > 0;
     layer.lines = lines;
     layer.boxes = boxes;
     layer.refresh();
-    // Axis pills: walls, max pain, today's box edges (the rest stays off the axis to keep it calm).
-    const pills = [
-      ...lines.filter((l) => l.strong || l.label.startsWith("Max")).map((l) => ({ price: l.price, rgb: l.rgb, strong: l.strong })),
-      ...boxes.filter((b) => b.fill || b.dash[0] === 3).flatMap((b) => [{ price: b.hi, rgb: b.rgb, strong: false }, { price: b.lo, rgb: b.rgb, strong: false }]),
-    ];
+    // Axis pills: walls only (ranges stay off the axis to keep it calm).
+    const pills = lines.filter((l) => l.strong).map((l) => ({ price: l.price, rgb: l.rgb, strong: true }));
     const key = JSON.stringify([pills.map((p) => [+p.price.toPrecision(6), p.rgb]), o.axis]);
     if (key === optKeyRef.current) return;
     optKeyRef.current = key;

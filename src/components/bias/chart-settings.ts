@@ -68,7 +68,7 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   rv: { length: 30, color: "#38BDF8", width: 1 },
   dvol: { color: "#A78BFA", width: 2 },
   gex: { count: 4, range: 10, color: "#A78BFA" },
-  optlvl: { scope: "30d", walls: true, d1: true, w1: true, m1: false, fill: true, pain: false, axis: true, callColor: "#2BD4D9", putColor: "#F0643C", moveColor: "#B26BFF", painColor: "#9B9BA0" },
+  optlvl: { scope: "30d", walls: true, d1: true, w1: false, m1: false, fill: true, pain: false, axis: true, callColor: "#2BD4D9", putColor: "#F0643C", moveColor: "#B26BFF", painColor: "#9B9BA0" },
   liqs: { count: 6, range: 10, width: 18, side: "auto", minShare: 10, longColor: "#F59E0B", shortColor: "#60A5FA" },
   heatmap: { upper: 99, lower: 55, dim: 0, scope: "view", tone: "bookmap", magnifier: true, steady: true },
   liqheat: { upper: 98, lower: 35, dim: 10, magnifier: true },

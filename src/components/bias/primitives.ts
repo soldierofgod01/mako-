@@ -1264,7 +1264,8 @@ export class OptLevelsLayer extends Layer {
       };
       type Lab = { y: number; x: number; label: string; sub: string; rgb: string; strong: boolean };
       const labs: Lab[] = [];
-      // Boxes (behind lines).
+      // Ranges: a soft band like the VWAP band — no border, faint edge lines, fades in
+      // from the cycle start so it doesn't read as a drawn rectangle.
       for (const b of this.boxes) {
         if (!tm) break;
         const x0 = tm.x(b.start), x1 = tm.x(b.end);
@@ -1273,31 +1274,23 @@ export class OptLevelsLayer extends Layer {
         const L = Math.max(0, x0), R = Math.min(W, x1);
         if (R <= L) continue;
         const top = Math.min(ya, yb), bot = Math.max(ya, yb);
-        if (b.fill) {
-          const g = ctx.createLinearGradient(0, top, 0, bot);
-          g.addColorStop(0, `rgba(${b.rgb},0.10)`);
-          g.addColorStop(0.5, `rgba(${b.rgb},0.035)`);
-          g.addColorStop(1, `rgba(${b.rgb},0.10)`);
-          ctx.fillStyle = g;
-          ctx.fillRect(L, top, R - L, bot - top);
-        }
-        ctx.strokeStyle = `rgba(${b.rgb},0.75)`;
+        const a = b.fill ? 0.075 : 0.035;
+        const g = ctx.createLinearGradient(x0, 0, Math.min(W, x0 + 60), 0);
+        g.addColorStop(0, `rgba(${b.rgb},0)`);
+        g.addColorStop(1, `rgba(${b.rgb},${a})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(L, top, R - L, bot - top);
+        const eg = ctx.createLinearGradient(x0, 0, Math.min(W, x0 + 60), 0);
+        eg.addColorStop(0, `rgba(${b.rgb},0)`);
+        eg.addColorStop(1, `rgba(${b.rgb},${b.fill ? 0.5 : 0.28})`);
+        ctx.strokeStyle = eg;
         ctx.lineWidth = 1;
-        ctx.setLineDash(b.dash);
         ctx.beginPath();
         for (const y of [top, bot]) { const yy = Math.round(y) + 0.5; ctx.moveTo(L, yy); ctx.lineTo(R, yy); }
         ctx.stroke();
-        // Start edge: the cycle opened here.
-        if (x0 >= 0 && x0 <= W) {
-          ctx.setLineDash([]);
-          ctx.strokeStyle = `rgba(${b.rgb},0.35)`;
-          ctx.beginPath(); ctx.moveTo(Math.round(x0) + 0.5, top); ctx.lineTo(Math.round(x0) + 0.5, bot); ctx.stroke();
-        }
-        ctx.setLineDash([]);
         const lx = Math.min(W - 8, R - 6);
-        // Only label edges that are on screen (an off-screen edge has nothing to point at).
-        if (top >= 0 && top <= H) labs.push({ y: top, x: lx, label: `${b.label} +1σ`, sub: b.hiSub, rgb: b.rgb, strong: false });
-        if (bot >= 0 && bot <= H) labs.push({ y: bot, x: lx, label: `${b.label} −1σ`, sub: b.loSub, rgb: b.rgb, strong: false });
+        if (top >= 0 && top <= H) labs.push({ y: top, x: lx, label: `${b.label} +1σ`, sub: "", rgb: b.rgb, strong: false });
+        if (bot >= 0 && bot <= H) labs.push({ y: bot, x: lx, label: `${b.label} −1σ`, sub: "", rgb: b.rgb, strong: false });
       }
       const above: OptLine[] = [], below: OptLine[] = [];
       for (const l of this.lines) {
@@ -1332,13 +1325,12 @@ export class OptLevelsLayer extends Layer {
         ctx.font = "500 11px Inter, system-ui, sans-serif";
         const subW = sub ? ctx.measureText(sub).width + 6 : 0;
         ctx.font = `${strong ? 600 : 500} 11px Inter, system-ui, sans-serif`;
-        const mainW = ctx.measureText(label).width;
-        ctx.fillStyle = "rgba(8,8,10,0.78)";
-        const bw = mainW + subW + 10;
-        ctx.beginPath();
-        ctx.roundRect(x - bw + 3, y - 11, bw, 15, 4);
-        ctx.fill();
-        ctx.fillStyle = `rgba(${rgb},${strong ? 1 : 0.85})`;
+        // Text only, with a dark halo so it reads over candles (no pill box).
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(8,8,10,0.9)";
+        ctx.lineJoin = "round";
+        ctx.strokeText(label, x - subW, y);
+        ctx.fillStyle = `rgba(${rgb},${strong ? 0.95 : 0.7})`;
         ctx.fillText(label, x - subW, y);
         if (sub) {
           ctx.font = "500 11px Inter, system-ui, sans-serif";
@@ -1352,21 +1344,13 @@ export class OptLevelsLayer extends Layer {
         const x = W - 8;
         ctx.font = "600 11px Inter, system-ui, sans-serif";
         const text = `${up ? "↑" : "↓"} ${l.label} ${l.edge}`;
-        const subW = ctx.measureText(l.sub).width + 6;
-        const bw = ctx.measureText(text).width + subW + 12;
-        ctx.fillStyle = "rgba(8,8,10,0.85)";
-        ctx.strokeStyle = `rgba(${l.rgb},0.55)`;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(x - bw + 3, y - 12, bw, 17, 5);
-        ctx.fill();
-        ctx.stroke();
         ctx.textAlign = "right";
-        ctx.fillStyle = `rgba(${l.rgb},1)`;
-        ctx.fillText(text, x - subW - 2, y);
-        ctx.font = "500 11px Inter, system-ui, sans-serif";
-        ctx.fillStyle = "rgba(237,237,239,0.6)";
-        ctx.fillText(l.sub, x - 2, y);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(8,8,10,0.9)";
+        ctx.lineJoin = "round";
+        ctx.strokeText(text, x, y);
+        ctx.fillStyle = `rgba(${l.rgb},0.95)`;
+        ctx.fillText(text, x, y);
       };
       above.sort((a, b) => a.price - b.price).forEach((l, i) => tag(l, 18 + i * 20, true));
       below.sort((a, b) => b.price - a.price).forEach((l, i) => tag(l, H - 8 - i * 20, false));
