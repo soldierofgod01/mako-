@@ -1295,8 +1295,9 @@ export class OptLevelsLayer extends Layer {
         }
         ctx.setLineDash([]);
         const lx = Math.min(W - 8, R - 6);
-        labs.push({ y: top, x: lx, label: `${b.label} +1σ`, sub: b.hiSub, rgb: b.rgb, strong: false });
-        labs.push({ y: bot, x: lx, label: `${b.label} −1σ`, sub: b.loSub, rgb: b.rgb, strong: false });
+        // Only label edges that are on screen (an off-screen edge has nothing to point at).
+        if (top >= 0 && top <= H) labs.push({ y: top, x: lx, label: `${b.label} +1σ`, sub: b.hiSub, rgb: b.rgb, strong: false });
+        if (bot >= 0 && bot <= H) labs.push({ y: bot, x: lx, label: `${b.label} −1σ`, sub: b.loSub, rgb: b.rgb, strong: false });
       }
       const above: OptLine[] = [], below: OptLine[] = [];
       for (const l of this.lines) {

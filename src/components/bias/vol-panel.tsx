@@ -8,7 +8,7 @@ import { niceScale, useSize, XYChart } from "@/components/analytics/mini-chart";
 import { Surface3D, SurfaceHeatmap, SurfaceToggle, surfaceRead } from "@/components/bias/vol-surface";
 import { ExpectedCone, coneSigma, fmtPx, type ConeNode } from "@/components/bias/vol-cone";
 import { OptionsLevelsCard } from "@/components/bias/vol-levels";
-import { CenterBar, DistanceTrack, RangeMeter, SplitBar, WindowBars } from "@/components/bias/vol-tile-viz";
+import { CenterBar, DistanceTrack, RangeMeter, ShareBar, SplitBar, WindowBars } from "@/components/bias/vol-tile-viz";
 
 // ════════════════════════════════════════════════════════════════
 // Volatility tab — implied vs realised vol, skew, term structure and what
@@ -118,7 +118,7 @@ export function VolPanel({ vol, px }: { vol: VolState; px: number | null }) {
           label: `Expiring · ${fmtExp(e.expiry)}`,
           value: usd(e.oi * spot),
           sub: `${share.toFixed(0)}% of all open interest`,
-          viz: <SplitBar puts={share} calls={100 - share} />,
+          viz: <ShareBar share={share} label={fmtExp(e.expiry)} />,
           read: share >= 15 ? "A big expiry: hedges roll off at 08:00 UTC, so moves can loosen after it." : "A routine expiry: most open interest sits further out.",
           pos: true,
         });

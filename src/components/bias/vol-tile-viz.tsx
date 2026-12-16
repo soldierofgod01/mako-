@@ -105,3 +105,16 @@ export function DistanceTrack({ pct, range = 10, color = "#E4E4E7" }: { pct: num
     </div>
   );
 }
+
+/** One expiry's share of all open interest: filled part = this expiry, rest = later expiries. */
+export function ShareBar({ share, label }: { share: number; label: string }) {
+  const p = Math.max(0, Math.min(100, share));
+  return (
+    <div>
+      <div className="flex h-[6px] rounded-full overflow-hidden gap-[2px] bg-white/[0.06]">
+        <div style={{ width: `${Math.max(p, 1.5)}%`, background: "#E4E4E7" }} className="rounded-full" />
+      </div>
+      <div className={`mt-1 flex justify-between ${MONO}`}><span className="text-txt-secondary">{label} {Math.round(p)}%</span><span>Later expiries {Math.round(100 - p)}%</span></div>
+    </div>
+  );
+}
