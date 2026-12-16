@@ -38,7 +38,7 @@ const FREE_FEATURES = [
 const FREE_MISSING = [
   "Bias read on every other coin",
   "Positioning map",
-  "Key levels, Market pulse, Volatility, Cost basis",
+  "Key levels, Market pulse, Volatility, Options, Cost basis",
 ];
 const PRO_FEATURES = [
   "Everything in Free",
@@ -47,6 +47,7 @@ const PRO_FEATURES = [
   "Key levels",
   "Market pulse",
   "Volatility",
+  "Options",
   "Cost basis",
 ];
 
