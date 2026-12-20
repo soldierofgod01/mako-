@@ -1269,7 +1269,9 @@ export class OptLevelsLayer extends Layer {
       const tags: Tag[] = [];
 
       // Ranges: soft band (like the VWAP band), fading in from the cycle start.
-      for (const b of this.boxes) {
+      // Only the innermost range under the mouse expands (today sits inside this week).
+      let hotTaken = false;
+      for (const b of [...this.boxes].sort((p, q) => (p.hi - p.lo) - (q.hi - q.lo))) {
         if (!tm) break;
         const x0 = tm.x(b.start), x1 = tm.x(b.end);
         const ya = s.priceToCoordinate(b.hi), yb = s.priceToCoordinate(b.lo);
@@ -1278,7 +1280,8 @@ export class OptLevelsLayer extends Layer {
         if (R <= L) continue;
         const top = Math.min(ya, yb), bot = Math.max(ya, yb);
         const m = this.mouse;
-        const hot = !!m && m.x >= L && m.x <= R && m.y >= top && m.y <= bot;
+        const hot = !hotTaken && !!m && m.x >= L && m.x <= R && m.y >= top && m.y <= bot;
+        if (hot) hotTaken = true;
         const a = (b.fill ? 0.075 : 0.035) * (hot ? 1.6 : 1);
         const g = ctx.createLinearGradient(x0, 0, Math.min(W, x0 + 60), 0);
         g.addColorStop(0, `rgba(${b.rgb},0)`);

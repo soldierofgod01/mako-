@@ -1820,8 +1820,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         if (!v) return vol?.loading ? "loading" : "—";
         const parts: string[] = [];
         if (settings.optlvl.walls) {
+          // Coins without full chains show no walls; the settings hint says why.
           if (v.call || v.put) parts.push(`C ${v.call ? fmtPct(pctFrom(v.call.strike, v.spot)) : "—"} · P ${v.put ? fmtPct(pctFrom(v.put.strike, v.spot)) : "—"}`);
-          else if (v.wallsWhy) parts.push(`walls: ${v.wallsWhy}`);
         }
         const d = v.ranges.find((m) => m.key === "1d") ?? v.moves.find((m) => m.key === "1d");
         if (d) parts.push(`today ±${d.pct.toFixed(1)}%${v.source === "rv" ? " (realised)" : ""}`);
