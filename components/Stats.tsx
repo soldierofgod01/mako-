@@ -4,20 +4,26 @@ import { useEffect, useRef, useState } from "react"
 // Numbers band under the hero screenshot. Every figure is checked against
 // Mako's database / app code before it goes here (see changelog, 20–21 Dec).
 // Values count up once when the band comes into view.
-const STATS: { to: number; pre: string; suf: string; label: string; dec?: boolean }[] = [
+const STATS: { to: number; pre: string; suf: string; label: string; dec?: boolean; money?: boolean }[] = [
   { to: 170, pre: "", suf: "+", label: "Hyperliquid perps read" },
   { to: 11000, pre: "", suf: "+", label: "Wallets tracked" },
-  { to: 4, pre: "$", suf: "B+", label: "Open positions mapped" },
+  { to: 4, pre: "$", suf: "B+", label: "Open positions mapped", money: true },
   { to: 59, pre: "", suf: "M+", label: "Trades recorded" },
 ]
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US")
 // Every counter shares one clock and rounds down, so they all land on their
 // final value on the same frame (rounding up made small ones finish early).
-const shown = (s: { to: number; dec?: boolean }, p: number) => {
-  if (p >= 1) return fmt(s.to)
+const shown = (s: { to: number; dec?: boolean; money?: boolean; suf: string }, p: number) => {
+  if (p >= 1) return fmt(s.to) + s.suf
   const v = s.to * p
-  return s.dec ? (Math.floor(v * 10) / 10).toFixed(1) : Math.floor(v).toLocaleString("en-US")
+  // billions: count $0M, $100M … $900M, then $1B, $1.1B … up to the final $4B+
+  if (s.money) {
+    const tenths = Math.floor(v * 10)
+    if (tenths < 10) return `${tenths * 100}M`
+    return `${tenths % 10 ? (tenths / 10).toFixed(1) : tenths / 10}B`
+  }
+  return (s.dec ? (Math.floor(v * 10) / 10).toFixed(1) : Math.floor(v).toLocaleString("en-US")) + s.suf
 }
 
 export default function Stats() {
@@ -55,7 +61,7 @@ export default function Stats() {
           <div key={s.label} className="stat">
             <dt className="stat-label">{s.label}</dt>
             <dd className="stat-n" aria-label={`${s.pre}${fmt(s.to)}${s.suf}`}>
-              <span aria-hidden="true">{s.pre}{shown(s, p)}{s.suf}</span>
+              <span aria-hidden="true">{s.pre}{shown(s, p)}</span>
             </dd>
           </div>
         ))}
