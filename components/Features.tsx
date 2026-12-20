@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react"
 import SurfaceTile from "./SurfaceTile"
 import LiveAnalytics from "./live/LiveAnalytics"
-import LiveMap from "./live/LiveMap"
+import LiveChart from "./live/LiveChart"
 import LiveHeat from "./live/LiveHeat"
 import LiveRange from "./live/LiveRange"
 import { MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "framer-motion"
@@ -14,7 +14,7 @@ import { MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll,
 // card. Reduced motion: cards just swap in place. Phones (< 768px): a plain stacked list, since a
 // pinned card with copy + screenshot doesn't fit a phone screen.
 
-type Feature = { tag: string; title: string; body: string; img: string; w: number; h: number; alt: string; wide?: boolean; live?: "surface" | "analytics" | "map" | "heat" | "range" }
+type Feature = { tag: string; title: string; body: string; img: string; w: number; h: number; alt: string; wide?: boolean; live?: "surface" | "analytics" | "chart" | "heat" | "range" }
 
 const FEATURES: Feature[] = [
   {
@@ -22,8 +22,8 @@ const FEATURES: Feature[] = [
     title: "Know the range before you trade it.",
     body: "Mako reads volatility on any Hyperliquid perp, tells you how far price is likely to travel in the next 4 hours, and whether the range is quiet or loud for that coin.",
     img: "live:range",
-    w: 372,
-    h: 430,
+    w: 440,
+    h: 560,
     live: "range",
     alt: "Mako range card on a volatile coin reading Expanded: about 12.4% expected range over the next 4 hours against a usual 13.1%, with volatility in the 82nd percentile",
   },
@@ -31,9 +31,10 @@ const FEATURES: Feature[] = [
     tag: "Terminal · Chart",
     title: "Read the flow, not just the price.",
     body: "Price tells you what happened. Order flow tells you why: who was aggressive, where size actually traded, and which levels the market is leaning on.",
-    img: "/f-chart.webp",
+    img: "live:chart",
     w: 1120,
-    h: 526,
+    h: 560,
+    live: "chart",
     alt: "The Mako chart on BTC-PERP 15m with VWAP bands, a volume profile marking POC, VAH and VAL, options gamma strikes at 58,000, 60,000 and 62,000, and a delta pane below",
     wide: true,
   },
@@ -52,10 +53,9 @@ const FEATURES: Feature[] = [
     tag: "Screener",
     title: "Every perp, screened for the setups that matter.",
     body: "Price, volume, open interest and funding across every Hyperliquid perp in one table. Or flip to the Positioning map to see which coins are rising into a short crowd or falling on a long one.",
-    img: "live:map",
-    w: 1320,
-    h: 620,
-    live: "map",
+    img: "/f-screener.webp",
+    w: 1120,
+    h: 559,
     alt: "Mako Screener listing Hyperliquid perps with price, 24h chart, returns, volume, relative volume, volatility and open interest",
     wide: true,
   },
@@ -64,8 +64,8 @@ const FEATURES: Feature[] = [
     title: "Know who's behind the move.",
     body: "A move is only as strong as the positions behind it. See who's crowded, who's underwater, what volatility is pricing in, and where the big levels sit.",
     img: "live:analytics",
-    w: 1240,
-    h: 640,
+    w: 1840,
+    h: 720,
     live: "analytics",
     alt: "Mako Analytics for BTC with Overview, Market pulse, Volatility and Cost basis tabs: price, open interest, funding, volume, sharps vs donors and cumulative returns by session",
     wide: true,
@@ -119,7 +119,7 @@ function LiveBox({ f, boxRef, children }: { f: Feature; boxRef: React.RefObject<
       const H = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
       const r = f.w / f.h
       // phone list: no fixed height, so go by width
-      if (!f.wide) { const w = Math.min(W, 420); setSz({ w, h: w / r }); return } // tall card: copy beside it, size by width
+      if (!f.wide) { const w = Math.min(W, 500); setSz({ w, h: w / r }); return } // tall card: copy beside it, size by width
       if (H < 40 || !isFinite(H)) { setSz({ w: W, h: W / r }); return }
       setSz(W / H > r ? { w: Math.floor(H * r), h: Math.floor(H) } : { w: Math.floor(W), h: Math.floor(W / r) })
     }
@@ -166,7 +166,7 @@ function CardBody({ f, landed }: { f: Feature; landed?: boolean }) {
           <LiveBox boxRef={img as React.RefObject<HTMLDivElement>} f={f}>
             {f.live === "surface" && <SurfaceTile landed={landed} />}
             {f.live === "analytics" && <LiveAnalytics landed={landed} />}
-            {f.live === "map" && <LiveMap landed={landed} />}
+            {f.live === "chart" && <LiveChart landed={landed} />}
             {f.live === "heat" && <LiveHeat landed={landed} />}
             {f.live === "range" && <LiveRange landed={landed} />}
           </LiveBox>

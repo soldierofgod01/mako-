@@ -1,15 +1,16 @@
 "use client"
 import { useMemo, useRef } from "react"
-import { BarChart, Panel, TimeChart, type SeriesSpec } from "../app/charts"
+import { Panel, TimeChart, type SeriesSpec } from "../app/charts"
 import Fit from "./Fit"
 import { usePlay } from "./usePlay"
 import SNAP from "@/lib/snap-analytics.json"
+import SES from "@/lib/snap-sessions.json"
 
 // Analytics → Overview for BTC, the app's own panels and draw-in motion, on a fixed real
 // snapshot (one week to 20 Dec 2026). Replays each time the card lands.
 
 const H = 3_600_000
-const C = { blue: "#4C8DFF", violet: "#B26BFF", silver: "#E4E4E7", pos: "#1FB880", neg: "#EF4444" }
+const C = { blue: "#4C8DFF", violet: "#B26BFF", amber: "#F5B83D", silver: "#E4E4E7", pos: "#1FB880", neg: "#EF4444" }
 const usd = (x: number) => {
   const a = Math.abs(x), s = x < 0 ? "-" : ""
   if (a >= 1e9) return `${s}$${(a / 1e9).toFixed(2)}b`
@@ -63,7 +64,9 @@ function useData() {
       cohort: `Divergence ${sn(last.divergence)}: ${lean}${last.relative != null && Math.abs(last.relative) >= 10 ? ` (${sn(last.relative)} vs the market average)` : ""}.`,
       hour: `Strongest hour ${String(b.hour).padStart(2, "0")}:00 UTC (${sgnPct(b.avg, 2)}), weakest ${String(w.hour).padStart(2, "0")}:00 (${sgnPct(w.avg, 2)}). A tendency, not a rule.`,
     }
-    return { price, volume, fund, oiS, co, bars: bh.map((x) => ({ label: String(x.hour).padStart(2, "0"), value: x.avg })), reads }
+    const ses = (k: "us" | "eu" | "asia", color: string): SeriesSpec => ({ kind: "line", color, data: (SES.S[k] as number[][]).map(([hh, v]) => ({ t: T0 + hh * H, v })) })
+    const sessions: SeriesSpec[] = [ses("us", C.blue), ses("eu", C.violet), ses("asia", C.amber)]
+    return { price, volume, fund, oiS, co, sessions, bars: bh.map((x) => ({ label: String(x.hour).padStart(2, "0"), value: x.avg })), reads }
   }, [])
 }
 
@@ -71,12 +74,23 @@ export default function LiveAnalytics({ landed }: { landed?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const play = usePlay(landed, box)
   const S = useData()
+  const X = SES.ctx
+  const stat = (label: string, value: string, tone?: string) => (
+    <div className="flex flex-col items-center">
+      <span className="text-[10.5px] uppercase tracking-[0.05em] text-txt-muted">{label}</span>
+      <span className="ds-num text-[15px] font-semibold" style={{ color: tone ?? "#EDEDEF" }}>{value}</span>
+    </div>
+  )
   return (
-    <div ref={box} className="live-wrap" role="img" aria-label="Mako Analytics Overview for BTC: price, open interest, funding, volume, sharps vs donors and average return by hour, each with a plain-English read">
-      <Fit w={1240} h={640}>
+    <div ref={box} className="live-wrap" role="img" aria-label="Mako Analytics Overview for BTC over one week: price, open interest, funding, volume, sharps vs donors and cumulative return by session">
+      <Fit w={1840} h={720}>
         <div className="h-full bg-bg-base rounded-xl border border-border overflow-hidden flex flex-col">
-          <div className="h-12 px-4 flex items-center gap-4 border-b border-border shrink-0">
-            <span className="text-[14px] font-semibold text-txt-primary">BTC</span>
+          <div className="h-14 px-4 flex items-center gap-4 border-b border-border shrink-0">
+            <span className="flex items-center gap-2">
+              <span className="w-[22px] h-[22px] rounded-full flex items-center justify-center text-[13px] font-bold text-white" style={{ background: "#F7931A" }}>₿</span>
+              <span className="text-[15px] font-semibold text-txt-primary">BTC</span>
+              <span className="text-[11px] text-txt-muted">-PERP</span>
+            </span>
             <div className="flex items-center gap-1">
               {VIEWS.map((v, i) => (
                 <span key={v} className={`h-7 px-3 rounded-full text-[13px] font-medium flex items-center whitespace-nowrap ${i === 0 ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary"}`}>{v}</span>
@@ -86,26 +100,33 @@ export default function LiveAnalytics({ landed }: { landed?: boolean }) {
               <span className="h-6 px-2.5 rounded text-[12px] font-medium bg-elevated text-txt-primary flex items-center">1W</span>
               <span className="h-6 px-2.5 rounded text-[12px] font-medium text-txt-muted flex items-center">1M</span>
             </div>
+            <div className="ml-auto flex items-center gap-7 pr-2">
+              {stat("Price", X.px.toLocaleString("en-US"))}
+              {stat("24h", `${X.ch > 0 ? "+" : ""}${X.ch.toFixed(2)}%`, X.ch >= 0 ? C.pos : C.neg)}
+              {stat("Open interest", `$${(X.oi / 1000).toFixed(2)}b`)}
+              {stat("Funding APR", `${X.fr > 0 ? "+" : ""}${X.fr.toFixed(1)}%`)}
+              {stat("24h volume", `$${(X.vol / 1000).toFixed(2)}b`)}
+            </div>
           </div>
           {/* key={play}: remount so every draw-in plays again when the card lands */}
           <div key={play} className={`flex-1 p-3 grid gap-3 grid-cols-3 grid-rows-2 min-h-0 ${play ? "" : "live-paused"}`}>
-            <Panel rise={0} title="BTC Price" read={S.reads.price} height={168}>
+            <Panel rise={0} title="BTC Price" height={232}>
               <TimeChart series={S.price} format={fmtPrice} />
             </Panel>
-            <Panel rise={1} title="BTC Open Interest" read={S.reads.oi} height={168}>
+            <Panel rise={1} title="BTC Open Interest" height={232}>
               <TimeChart series={S.oiS} format={usd} />
             </Panel>
-            <Panel rise={2} title="BTC Funding Rate (APR)" read={S.reads.funding} height={168} legend={[{ label: "Longs pay", color: C.pos }, { label: "Shorts pay", color: C.neg }]}>
+            <Panel rise={2} title="BTC Funding Rate (APR)" height={232} legend={[{ label: "Longs pay", color: C.pos }, { label: "Shorts pay", color: C.neg }]}>
               <TimeChart series={S.fund} format={fmtPct1} zeroLine />
             </Panel>
-            <Panel rise={3} title="BTC Volume" read={S.reads.volume} height={168} note="Hourly, Hyperliquid">
+            <Panel rise={3} title="BTC Volume" height={232} note="Hourly, Hyperliquid">
               <TimeChart series={S.volume} format={usd} />
             </Panel>
-            <Panel rise={4} title="BTC Sharps vs Donors" read={S.reads.cohort} height={168} legend={[{ label: "Sharps longer", color: C.pos }, { label: "Sharps shorter", color: C.neg }, { label: "vs market", color: C.violet }]}>
+            <Panel rise={4} title="BTC Sharps vs Donors" height={232} legend={[{ label: "Sharps longer", color: C.pos }, { label: "Sharps shorter", color: C.neg }, { label: "vs market", color: C.violet }]}>
               <TimeChart series={S.co} format={fmtSigned} zeroLine />
             </Panel>
-            <Panel rise={5} title="BTC Average Return by Hour (UTC)" read={S.reads.hour} height={168} note="1h candles, last 30 days">
-              <BarChart data={S.bars} format={fmtPct2} xEvery={3} />
+            <Panel rise={5} title="BTC Cumulative Return by Session" height={232} legend={[{ label: "US", color: C.blue }, { label: "Europe", color: C.violet }, { label: "Asia", color: C.amber }]} note="30d · UTC hours: Asia 0–8, EU 8–14, US 14–24">
+              <TimeChart series={S.sessions} format={fmtPct1} zeroLine />
             </Panel>
           </div>
         </div>
