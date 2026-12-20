@@ -120,11 +120,11 @@ button, input { font: inherit; }
 /* features: scroll-stacking cards */
 .deck { position: relative; width: 100%; }
 .deck-stage {
-  position: sticky; top: 0; height: 100svh; display: grid; place-items: center; overflow: hidden;
-  padding: 0 24px; perspective: 1800px;
+  position: sticky; top: 0; height: 100svh; display: grid; place-items: start center; overflow: hidden;
+  padding: 6svh 24px 0; perspective: 1800px;
 }
 .deck-card {
-  grid-area: 1 / 1; position: relative; width: min(100%, 1192px); margin-top: 4svh;
+  grid-area: 1 / 1; position: relative; width: min(100%, 1192px);
   transform-origin: 50% 25%; will-change: transform, filter;
 }
 .deck-dim { position: absolute; inset: 0; border-radius: 24px; background: #0b1220; pointer-events: none; }
@@ -183,7 +183,7 @@ button, input { font: inherit; }
 .coin-chg.down { color: var(--down); }
 
 /* numbers band */
-.stats { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; padding: 0 24px 120px; }
+.stats { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; padding: 0 24px 24px; }
 .stats-in {
   margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
@@ -191,7 +191,7 @@ button, input { font: inherit; }
 .stat { padding: 32px 28px; display: flex; flex-direction: column; gap: 12px; }
 .stat-label { order: 2; }
 .stat + .stat { border-left: 1px solid var(--line); }
-.stat-n { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(34px, 3.6vw, 52px); line-height: 1; letter-spacing: -0.035em; color: var(--ink); }
+.stat-n { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(34px, 3.6vw, 52px); line-height: 1; letter-spacing: -0.035em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .stat-label { margin: 0; font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
 
 /* everything inside */
