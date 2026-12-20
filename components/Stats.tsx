@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react"
 const STATS: { to: number; pre: string; suf: string; label: string; dec?: boolean }[] = [
   { to: 170, pre: "", suf: "+", label: "Hyperliquid perps read" },
   { to: 11000, pre: "", suf: "+", label: "Wallets tracked" },
-  { to: 4, pre: "$", suf: "B+", label: "Open positions mapped", dec: true },
+  { to: 4, pre: "$", suf: "B+", label: "Open positions mapped" },
   { to: 59, pre: "", suf: "M+", label: "Trades recorded" },
 ]
 
