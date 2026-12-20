@@ -6,6 +6,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { NextResponse } from "next/server";
+import { cronToken } from "@/lib/track/cron-auth";
 import { fetchHLPerpMarkets } from "@/lib/api/hl-perps";
 import { getCohortSnapshot } from "@/lib/cohorts/server";
 import { buildScan } from "@/lib/bias/scan";
@@ -15,10 +16,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(req: Request) {
-  const token = req.headers.get("x-track-token");
-  if (!token || token.length < 32) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const token = await cronToken(req);
+  if (!token) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   try {
     const [markets, snap] = await Promise.all([fetchHLPerpMarkets(), getCohortSnapshot()]);
     // The snapshot falls back to the last good one when HL rate-limits us; don't
