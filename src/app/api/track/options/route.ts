@@ -5,6 +5,7 @@
 // Logic in src/lib/vol/record.ts (also used by the GitHub backup recorder).
 // ═══════════════════════════════════════════════════════════════
 import { NextResponse } from "next/server";
+import { cronToken } from "@/lib/track/cron-auth";
 import { collectOptRows } from "@/lib/vol/record";
 import { supabaseRpc } from "@/lib/track/supabase";
 
@@ -12,8 +13,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 export async function GET(req: Request) {
-  const token = req.headers.get("x-track-token");
-  if (!token || token.length < 32) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const token = await cronToken(req);
+  if (!token) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const log: string[] = [];
   try {
     const rows = await collectOptRows(Date.now(), (m) => log.push(m));
