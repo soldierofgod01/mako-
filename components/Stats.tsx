@@ -8,7 +8,7 @@ const STATS: { to: number; pre: string; suf: string; label: string; dec?: boolea
   { to: 170, pre: "", suf: "+", label: "Hyperliquid perps read" },
   { to: 11000, pre: "", suf: "+", label: "Wallets tracked" },
   { to: 4, pre: "$", suf: "B+", label: "Open positions mapped", dec: true },
-  { to: 50, pre: "Top ", suf: "", label: "Order books recorded 24/7" },
+  { to: 59, pre: "", suf: "M+", label: "Trades recorded" },
 ]
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US")
