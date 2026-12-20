@@ -1,4 +1,4 @@
-import Dome from "@/components/Dome"
+import PixelCandles from "@/components/PixelCandles"
 import Shot from "@/components/Shot"
 import CoinWall from "@/components/CoinWall"
 import Waitlist from "@/components/Waitlist"
@@ -51,8 +51,8 @@ export default function Home() {
             <strong>Hyperliquid</strong>
           </p>
         </div>
-        <div className="dome-anchor">
-          <Dome />
+        <div className="pixel-band">
+          <PixelCandles />
         </div>
         <div className="shot-wrap">
           <Shot />
