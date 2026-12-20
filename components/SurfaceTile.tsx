@@ -1,6 +1,7 @@
 "use client"
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import { Surface3D, surfaceRead } from "./Surface3D"
+import { usePlay } from "./live/usePlay"
 import type { SurfaceRow } from "@/lib/options"
 import { SNAPSHOT } from "@/lib/surface-snapshot"
 
@@ -13,22 +14,9 @@ export default function SurfaceTile({ landed }: { landed?: boolean }) {
     const DAY = 864e5, today = Math.floor(Date.now() / DAY) * DAY + 8 * 36e5
     return SNAPSHOT.map((r) => ({ ...r, expiry: today + Math.round(r.days + 0.346) * DAY }))
   })
-  const [play, setPlay] = useState(0)
   const box = useRef<HTMLDivElement>(null)
 
-  // Replay the rise each time the card lands (deck), or scrolls into view (phone list: no `landed`).
-  useEffect(() => { if (landed) setPlay((p) => p + 1) }, [landed])
-  useEffect(() => {
-    const el = box.current
-    if (!el || landed !== undefined) return
-    let seen = false
-    const io = new IntersectionObserver(([e]) => {
-      if (e.intersectionRatio >= 0.6 && !seen) { seen = true; setPlay((p) => p + 1) }
-      else if (e.intersectionRatio === 0) seen = false
-    }, { threshold: [0, 0.6] })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [landed])
+  const play = usePlay(landed, box)
 
   const read = surfaceRead(grid)
   return (

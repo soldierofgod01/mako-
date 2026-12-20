@@ -1,6 +1,10 @@
 "use client"
 import { useEffect, useRef, useState } from "react"
 import SurfaceTile from "./SurfaceTile"
+import LiveAnalytics from "./live/LiveAnalytics"
+import LiveMap from "./live/LiveMap"
+import LiveHeat from "./live/LiveHeat"
+import LiveRange from "./live/LiveRange"
 import { MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "framer-motion"
 
 // Scroll-stacking feature cards, adapted from "Project Deck" by Aakash Mehra (21st.dev).
@@ -10,16 +14,17 @@ import { MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll,
 // card. Reduced motion: cards just swap in place. Phones (< 768px): a plain stacked list, since a
 // pinned card with copy + screenshot doesn't fit a phone screen.
 
-type Feature = { tag: string; title: string; body: string; img: string; w: number; h: number; alt: string; wide?: boolean; live?: "surface" }
+type Feature = { tag: string; title: string; body: string; img: string; w: number; h: number; alt: string; wide?: boolean; live?: "surface" | "analytics" | "map" | "heat" | "range" }
 
 const FEATURES: Feature[] = [
   {
     tag: "Terminal · Range",
     title: "Know the range before you trade it.",
-    body: "Mako reads volatility on any Hyperliquid perp, tells you how far price is likely to travel in the next 4 hours, and flags quiet ranges, where breakouts have run further than usual.",
-    img: "/f-regime.webp",
-    w: 342,
-    h: 389,
+    body: "Mako reads volatility on any Hyperliquid perp, tells you how far price is likely to travel in the next 4 hours, and whether the range is quiet or loud for that coin.",
+    img: "live:range",
+    w: 372,
+    h: 430,
+    live: "range",
     alt: "Mako range card on a volatile coin reading Expanded: about 12.4% expected range over the next 4 hours against a usual 13.1%, with volatility in the 82nd percentile",
   },
   {
@@ -33,12 +38,24 @@ const FEATURES: Feature[] = [
     wide: true,
   },
   {
+    tag: "Terminal · Heatmap",
+    title: "See where the size is sitting.",
+    body: "Big resting orders slow price down, or get swept when it breaks. Mako records Hyperliquid's order book around the clock, so you can see where the size sat and whether it held.",
+    img: "live:heat",
+    w: 1120,
+    h: 520,
+    alt: "",
+    wide: true,
+    live: "heat",
+  },
+  {
     tag: "Screener",
     title: "Every perp, screened for the setups that matter.",
     body: "Price, volume, open interest and funding across every Hyperliquid perp in one table. Or flip to the Positioning map to see which coins are rising into a short crowd or falling on a long one.",
-    img: "/f-screener.webp",
-    w: 1120,
-    h: 559,
+    img: "live:map",
+    w: 1320,
+    h: 620,
+    live: "map",
     alt: "Mako Screener listing Hyperliquid perps with price, 24h chart, returns, volume, relative volume, volatility and open interest",
     wide: true,
   },
@@ -46,9 +63,10 @@ const FEATURES: Feature[] = [
     tag: "Analytics",
     title: "Know who's behind the move.",
     body: "A move is only as strong as the positions behind it. See who's crowded, who's underwater, what volatility is pricing in, and where the big levels sit.",
-    img: "/f-analytics.webp",
-    w: 1120,
-    h: 424,
+    img: "live:analytics",
+    w: 1240,
+    h: 640,
+    live: "analytics",
     alt: "Mako Analytics for BTC with Overview, Market pulse, Volatility and Cost basis tabs: price, open interest, funding, volume, sharps vs donors and cumulative returns by session",
     wide: true,
   },
@@ -89,6 +107,34 @@ function useIsPhone() {
   return phone
 }
 
+/** Sizes a live card to the largest box of its aspect ratio that fits the card's picture area. */
+function LiveBox({ f, boxRef, children }: { f: Feature; boxRef: React.RefObject<HTMLDivElement>; children: React.ReactNode }) {
+  const [sz, setSz] = useState<{ w: number; h: number } | null>(null)
+  useEffect(() => {
+    const el = boxRef.current?.parentElement
+    if (!el) return
+    const fit = () => {
+      const cs = getComputedStyle(el)
+      const W = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
+      const H = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+      const r = f.w / f.h
+      // phone list: no fixed height, so go by width
+      if (!f.wide) { const w = Math.min(W, 420); setSz({ w, h: w / r }); return } // tall card: copy beside it, size by width
+      if (H < 40 || !isFinite(H)) { setSz({ w: W, h: W / r }); return }
+      setSz(W / H > r ? { w: Math.floor(H * r), h: Math.floor(H) } : { w: Math.floor(W), h: Math.floor(W / r) })
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [boxRef, f.w, f.h, f.wide])
+  return (
+    <div ref={boxRef} className={`fcard-live fcard-live-${f.live}`} style={sz ? { width: sz.w, height: sz.h } : { width: "100%", aspectRatio: `${f.w} / ${f.h}` }}>
+      {children}
+    </div>
+  )
+}
+
 function CardBody({ f, landed }: { f: Feature; landed?: boolean }) {
   // Wide cards: the screenshot is centred, so line the copy up with the screenshot's left edge
   // (its width depends on the card height, so measure it and follow resizes).
@@ -116,10 +162,14 @@ function CardBody({ f, landed }: { f: Feature; landed?: boolean }) {
         <p className="fcard-body">{f.body}</p>
       </div>
       <figure className="fcard-shot">
-        {f.live === "surface" ? (
-          <div ref={img as React.RefObject<HTMLDivElement>} className="fcard-live" style={{ aspectRatio: `${f.w} / ${f.h}` }}>
-            <SurfaceTile landed={landed} />
-          </div>
+        {f.live ? (
+          <LiveBox boxRef={img as React.RefObject<HTMLDivElement>} f={f}>
+            {f.live === "surface" && <SurfaceTile landed={landed} />}
+            {f.live === "analytics" && <LiveAnalytics landed={landed} />}
+            {f.live === "map" && <LiveMap landed={landed} />}
+            {f.live === "heat" && <LiveHeat landed={landed} />}
+            {f.live === "range" && <LiveRange landed={landed} />}
+          </LiveBox>
         ) : (
           <img ref={img as React.RefObject<HTMLImageElement>} src={f.img} alt={f.alt} width={f.w} height={f.h} loading="lazy" decoding="async" />
         )}
@@ -145,6 +195,7 @@ function Card({ f, i, count, progress, still }: { f: Feature; i: number; count: 
   const isLanded = (v: number) => arrived(i, v, count) > 0.97 && above(v) < 0.3
   const [landed, setLanded] = useState(false)
   useMotionValueEvent(progress, "change", (v) => { if (f.live) setLanded(isLanded(v)) })
+  useEffect(() => { if (f.live) setLanded(isLanded(progress.get())) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <motion.article

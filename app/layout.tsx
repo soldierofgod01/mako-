@@ -4,6 +4,7 @@ import "@fontsource-variable/inter"
 import "@fontsource-variable/inter-tight"
 import "@fontsource-variable/jetbrains-mono"
 import "@fontsource/barlow-condensed/700.css"
+import "./app-ui.css"
 import "./globals.css"
 
 export const metadata: Metadata = {
