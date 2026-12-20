@@ -144,3 +144,5 @@
 .ds-label { font-size: 12px; font-weight: 500; color: var(--color-txt-muted); }
 .ds-micro { font-size: 11px; font-weight: 500; color: var(--color-txt-muted); }
 .live-paused :is(.mako-reveal, .mako-grow, .mako-grow-x, .mako-fade, .mako-rise) { animation-play-state: paused; }
+
+.live-still :is(.mako-reveal, .mako-grow, .mako-grow-x, .mako-fade, .mako-rise) { animation: none; }

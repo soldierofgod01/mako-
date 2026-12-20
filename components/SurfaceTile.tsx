@@ -1,6 +1,6 @@
 "use client"
 import { useRef, useState } from "react"
-import { Surface3D, surfaceRead } from "./Surface3D"
+import { Surface3D } from "./Surface3D"
 import { usePlay } from "./live/usePlay"
 import type { SurfaceRow } from "@/lib/options"
 import { SNAPSHOT } from "@/lib/surface-snapshot"
@@ -18,7 +18,6 @@ export default function SurfaceTile({ landed }: { landed?: boolean }) {
 
   const play = usePlay(landed, box)
 
-  const read = surfaceRead(grid)
   return (
     <div ref={box} className="surf-tile" role="img" aria-label="Mako's 3D volatility surface for BTC options: implied volatility across every expiry and delta">
       <div className="surf-head">
@@ -28,7 +27,6 @@ export default function SurfaceTile({ landed }: { landed?: boolean }) {
       <div className="surf-body">
         <Surface3D grid={grid} play={play} />
       </div>
-      {read && <div className="surf-read">{read}</div>}
     </div>
   )
 }

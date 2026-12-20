@@ -1,6 +1,5 @@
 "use client"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { usePlay, useProgress } from "./usePlay"
 import SNAP from "@/lib/snap-heat.json"
 
 // Order-book heatmap replay: Mako's recorded Hyperliquid BTC book, 18 Dec 12:00 → 20 Dec 2026 UTC
@@ -83,13 +82,11 @@ function useBook() {
   }, [])
 }
 
-export default function LiveHeat({ landed }: { landed?: boolean }) {
+export default function LiveHeat(_: { landed?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const cv = useRef<HTMLCanvasElement>(null)
   const softRef = useRef<HTMLCanvasElement | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
-  const play = usePlay(landed, box)
-  const p = useProgress(play, 5600)
   const B = useBook()
 
   useEffect(() => {
@@ -113,7 +110,7 @@ export default function LiveHeat({ landed }: { landed?: boolean }) {
     const pw = w - AX, ph = h - TB - TOP
     const cols = SNAP.cols, pLo = SNAP.lo, pHi = SNAP.lo + SNAP.R * SNAP.step
     const Y = (v: number) => TOP + ph - ((v - pLo) / (pHi - pLo)) * ph
-    const e = play ? (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2) : 0
+    const e = 1 // still: drawn complete
     const shown = cols * e, edge = (shown / cols) * pw
     const cw = pw / cols
 
@@ -188,7 +185,7 @@ export default function LiveHeat({ landed }: { landed?: boolean }) {
     g.fillText("BTC-PERP", 14, 18)
     g.font = `12.5px ${FONT}`; g.fillStyle = "#8A8A91"
     g.fillText("Hyperliquid · 15m · Order book heatmap", 90, 18)
-  }, [size, p, play, B])
+  }, [size, B])
 
   return (
     <div ref={box} className="live-heat" role="img" aria-label="Mako's order-book heatmap on BTC: about three and a half hours of recorded resting orders behind 1-minute candles, through a fast drop of about 1,100 dollars">

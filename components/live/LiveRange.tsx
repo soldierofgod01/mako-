@@ -146,10 +146,6 @@ export default function LiveRange({ landed }: { landed?: boolean }) {
               </div>
             </div>
           </div>
-          <div className="grid mt-4 text-[12px] font-medium" style={{ color: "#6B7280" }}>
-            <span style={{ gridArea: "1/1", textAlign: "center", opacity: 1 - k }}>{A.when}</span>
-            <span aria-hidden style={{ gridArea: "1/1", textAlign: "center", opacity: k }}>{B.when}</span>
-          </div>
         </div>
       </Fit>
     </div>

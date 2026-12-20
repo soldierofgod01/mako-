@@ -2,7 +2,6 @@
 import { useMemo, useRef } from "react"
 import { Panel, TimeChart, type SeriesSpec } from "../app/charts"
 import Fit from "./Fit"
-import { usePlay } from "./usePlay"
 import SNAP from "@/lib/snap-analytics.json"
 import SES from "@/lib/snap-sessions.json"
 
@@ -70,9 +69,8 @@ function useData() {
   }, [])
 }
 
-export default function LiveAnalytics({ landed }: { landed?: boolean }) {
+export default function LiveAnalytics(_: { landed?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
-  const play = usePlay(landed, box)
   const S = useData()
   const X = SES.ctx
   const stat = (label: string, value: string, tone?: string) => (
@@ -108,8 +106,7 @@ export default function LiveAnalytics({ landed }: { landed?: boolean }) {
               {stat("24h volume", `$${(X.vol / 1000).toFixed(2)}b`)}
             </div>
           </div>
-          {/* key={play}: remount so every draw-in plays again when the card lands */}
-          <div key={play} className={`flex-1 p-3 grid gap-3 grid-cols-3 grid-rows-2 min-h-0 ${play ? "" : "live-paused"}`}>
+          <div className="flex-1 p-3 grid gap-3 grid-cols-3 grid-rows-2 min-h-0 live-still">
             <Panel rise={0} title="BTC Price" height={232}>
               <TimeChart series={S.price} format={fmtPrice} />
             </Panel>

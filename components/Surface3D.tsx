@@ -413,7 +413,6 @@ export function Surface3D({ grid, selected, onSelect, onPeek, play = 1 }: { grid
           {tip.row.move != null && <div style={{ color: "#71717A" }}>±{tip.row.move.toFixed(1)}% priced to expiry</div>}
         </div>
       )}
-      <div className="surf3d-foot">Drag to rotate · double-click to reset</div>
     </div>
   );
 }

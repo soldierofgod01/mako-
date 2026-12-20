@@ -1,6 +1,5 @@
 "use client"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { usePlay, useProgress } from "./usePlay"
 import SNAP from "@/lib/snap-chart.json"
 
 // The Terminal chart, as on the old card screenshot: BTC-PERP 15m with daily VWAP ±1σ, a volume
@@ -41,12 +40,10 @@ const fmtK = (v: number) => {
   return a >= 1e6 ? `${s}$${(a / 1e6).toFixed(1)}M` : `${s}$${(a / 1e3).toFixed(0)}K`
 }
 
-export default function LiveChart({ landed }: { landed?: boolean }) {
+export default function LiveChart(_: { landed?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const cv = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
-  const play = usePlay(landed, box)
-  const p = useProgress(play, 6500)
   const D = useBars()
 
   useEffect(() => {
@@ -72,7 +69,7 @@ export default function LiveChart({ landed }: { landed?: boolean }) {
     const mainH = Math.round((h - TOP - TB) * 0.74), gap = 10
     const dTop = TOP + mainH + gap, dH = h - TB - dTop
     const N = D.ks.length
-    const e = play ? (1 - Math.cos(Math.PI * p)) / 2 : 0 // gentle ease in-out (sine)
+    const e = 1 // still: drawn complete (Sid: the draw-in looked too "AI")
     const shown = N * e
     const full = Math.floor(shown), frac = shown - full
     const pad = (D.hi - D.lo) * 0.06
@@ -224,7 +221,7 @@ export default function LiveChart({ landed }: { landed?: boolean }) {
     g.fillStyle = UP; g.fillRect(118, 58, 8, 2)
     g.fillStyle = "#9B9BA0"; g.fillText("Volume profile · buy/sell from trades", 132, 59)
     g.fillStyle = "#6B6B72"; g.fillText("Delta", 14, dTop + 10)
-  }, [size, p, play, D])
+  }, [size, D])
 
   return (
     <div ref={box} className="live-heat" role="img" aria-label="Mako chart on BTC-PERP 15m: candles with a daily VWAP and bands, a buy/sell volume profile with POC, VAH and VAL, and recorded delta per bar">
