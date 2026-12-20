@@ -46,7 +46,7 @@ export default function LiveChart({ landed }: { landed?: boolean }) {
   const cv = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const play = usePlay(landed, box)
-  const p = useProgress(play, 4200)
+  const p = useProgress(play, 6500)
   const D = useBars()
 
   useEffect(() => {
@@ -72,7 +72,7 @@ export default function LiveChart({ landed }: { landed?: boolean }) {
     const mainH = Math.round((h - TOP - TB) * 0.74), gap = 10
     const dTop = TOP + mainH + gap, dH = h - TB - dTop
     const N = D.ks.length
-    const e = play ? (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2) : 0 // ease in-out
+    const e = play ? (1 - Math.cos(Math.PI * p)) / 2 : 0 // gentle ease in-out (sine)
     const shown = N * e
     const full = Math.floor(shown), frac = shown - full
     const pad = (D.hi - D.lo) * 0.06

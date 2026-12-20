@@ -3,17 +3,18 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { usePlay, useProgress } from "./usePlay"
 import SNAP from "@/lib/snap-heat.json"
 
-// Order-book heatmap replay: 3.6 hours of Mako's recorded Hyperliquid BTC book (fine book,
-// 1-minute frames on $10 levels, 20 Dec 2026, through the ~$1.1k flush) with 1m candles on top.
-// Colours, the steady filter and the percentile cut-offs are the app's (HeatmapPrimitive).
+// Order-book heatmap replay: Mako's recorded Hyperliquid BTC book, 18 Dec 12:00 → 20 Dec 2026 UTC
+// (15-minute frames on $50 levels: fine book near price, coarse book beyond it), with 15m candles:
+// the 43.8k low, the rally to 47.4k and the flush. Drawn in the app's liquidation-heatmap colours.
 // The image is drawn smoothed, and on landing it sweeps in with a soft leading edge as the
 // candles print, then holds.
 
 const UP = "#1FB880", DOWN = "#EF4444", BG = "7,7,9"
 const FONT = `"Inter Variable", Inter, sans-serif`
 const L = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+// The app's liquidation-heatmap palette (primitives.ts LIQ_STOPS): purple → violet → teal → yellow → white
 const BOOK_STOPS: [number, number, number, number][] = [
-  [0, 8, 18, 60], [0.3, 20, 70, 200], [0.55, 235, 215, 40], [0.75, 250, 140, 25], [0.95, 225, 35, 30], [1, 255, 255, 255],
+  [0, 45, 12, 80], [0.3, 110, 40, 170], [0.55, 40, 170, 190], [0.8, 245, 225, 50], [1, 255, 255, 240],
 ]
 function stopColor(v: number): [number, number, number] {
   const x = Math.max(0, Math.min(1, v))
@@ -26,10 +27,10 @@ function stopColor(v: number): [number, number, number] {
 function lut(): Uint8ClampedArray {
   const out = new Uint8ClampedArray(256 * 4)
   for (let i = 0; i < 256; i++) {
-    const v = i === 255 ? 1 : Math.pow(i / 254, 1.7) * 0.95
+    const v = i === 255 ? 1 : Math.pow(i / 254, 1.6) * 0.95
     const [r, g, b] = stopColor(v)
     out[i * 4] = r; out[i * 4 + 1] = g; out[i * 4 + 2] = b
-    out[i * 4 + 3] = Math.round(255 * Math.min(1, 0.3 + 0.7 * Math.sqrt(v)))
+    out[i * 4 + 3] = Math.round(255 * Math.min(1, 0.25 + 0.75 * Math.sqrt(v)))
   }
   return out
 }
@@ -45,21 +46,20 @@ function useBook() {
       for (const [, ch, n] of row.matchAll(/([.a-zA-Z])(\d*)/g)) {
         const cnt = n ? +n : 1
         const q = ch === "." ? 0 : L.indexOf(ch) + 1
-        const u = q ? Math.pow(10, q / SNAP.qk + 4.4) : 0
+        const u = q ? Math.pow(10, q / SNAP.qk + SNAP.off) : 0
         for (let k = 0; k < cnt; k++) grid[i++][r] = u
       }
     })
-    // steady view: each cell = median of itself and two neighbours each side in time (walls hold,
-    // one-minute flashes fade), as the app's filter but a step wider for a calmer replay
-    const med = grid.map((_, i) => {
-      const win = [grid[i - 2] ?? grid[i - 1] ?? grid[i], grid[i - 1] ?? grid[i], grid[i], grid[i + 1] ?? grid[i], grid[i + 2] ?? grid[i + 1] ?? grid[i]]
-      const out = new Float32Array(SNAP.R), tmp = [0, 0, 0, 0, 0]
-      for (let r = 0; r < SNAP.R; r++) { for (let k = 0; k < 5; k++) tmp[k] = win[k][r]; tmp.sort((a, b) => a - b); out[r] = tmp[2] }
-      return out
+    // steady view (as the app): each cell = median of itself and its neighbours in time
+    const med = grid.map((b, i) => {
+      const a = grid[i - 1] ?? b, c = grid[i + 1] ?? b
+      return Float32Array.from(b, (y, r) => { const x = a[r], z = c[r]; return x > y ? (y > z ? y : x > z ? z : x) : (x > z ? x : y > z ? z : y) })
     })
     const pool: number[] = []
     for (const c of med) for (const v of c) if (v > 0) pool.push(v)
-    const lo = pctOf(pool, 0.4), hi = pctOf(pool, 0.985), span = Math.max(hi - lo, 1e-9)
+    // log scale between the cut-offs: book sizes are heavy-tailed, so a linear scale leaves the
+    // field dark and burns the levels next to price white
+    const lo = Math.log(pctOf(pool, 0.12)), hi = Math.log(pctOf(pool, 0.996)), span = Math.max(hi - lo, 1e-9)
     // one small image: cols × R, row 0 = highest price
     const img = typeof document !== "undefined" ? document.createElement("canvas") : null
     if (img) {
@@ -68,7 +68,8 @@ function useBook() {
       const data = g.createImageData(cols, R), px = data.data, T = lut()
       med.forEach((col, i) => {
         for (let r = 0; r < R; r++) {
-          const u = col[r]
+          if (!(col[r] > 0)) continue
+          const u = Math.log(col[r])
           if (u <= lo) continue
           const li = (u >= hi ? 255 : Math.min(254, Math.floor(((u - lo) / span) * 254))) * 4
           const o = ((R - 1 - r) * cols + i) * 4
@@ -85,10 +86,10 @@ function useBook() {
 export default function LiveHeat({ landed }: { landed?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const cv = useRef<HTMLCanvasElement>(null)
-  const stripRef = useRef<HTMLCanvasElement | null>(null)
+  const softRef = useRef<HTMLCanvasElement | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
   const play = usePlay(landed, box)
-  const p = useProgress(play, 4600)
+  const p = useProgress(play, 5600)
   const B = useBook()
 
   useEffect(() => {
@@ -118,15 +119,18 @@ export default function LiveHeat({ landed }: { landed?: boolean }) {
 
     // grid + axes
     g.font = `11px ${FONT}`; g.textBaseline = "middle"
-    for (let v = Math.ceil(pLo / 200) * 200; v <= pHi; v += 200) {
+    for (let v = Math.ceil(pLo / 500) * 500; v <= pHi; v += 500) {
       const y = Math.round(Y(v)) + 0.5
       g.fillStyle = "rgba(255,255,255,0.035)"; g.fillRect(0, y, pw, 1)
       g.fillStyle = "#8A8A91"; g.fillText(v.toLocaleString("en-US"), pw + 10, y)
     }
     g.textBaseline = "alphabetic"; g.textAlign = "center"; g.fillStyle = "#6B6B72"
     for (let m = 0; m < cols; m++) {
-      const t = new Date(SNAP.t0 + m * 60_000)
-      if (t.getUTCMinutes() % 30 === 0) g.fillText(`${String(t.getUTCHours()).padStart(2, "0")}:${String(t.getUTCMinutes()).padStart(2, "0")}`, (m + 0.5) * cw, h - 8)
+      const t = new Date(SNAP.t0 + m * SNAP.barMin * 60_000)
+      if (t.getUTCMinutes() === 0 && t.getUTCHours() % 12 === 0 && (m + 0.5) * cw > 30 && (m + 0.5) * cw < pw - 30) {
+        g.fillStyle = t.getUTCHours() === 0 ? "#9B9BA0" : "#6B6B72"
+        g.fillText(t.getUTCHours() === 0 ? t.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) : "12:00", (m + 0.5) * cw, h - 8)
+      }
     }
     g.textAlign = "left"
 
@@ -135,21 +139,19 @@ export default function LiveHeat({ landed }: { landed?: boolean }) {
       g.save()
       g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"
       g.beginPath(); g.rect(0, TOP, edge, ph); g.clip()
-      // stretch along time (smoothed) into a strip, then lay the rows out crisply with a 1px gap
-      const strip = (stripRef.current ??= document.createElement("canvas"))
-      const sw = Math.round(pw * dpr)
-      if (strip.width !== sw || strip.height !== SNAP.R) {
-        strip.width = sw; strip.height = SNAP.R
-        const sg = strip.getContext("2d")!
+      // one smooth field, like the liquidation heatmap
+      // upsample 4× and blur once (cached), so cells melt into a field like the liquidation heatmap
+      let soft = softRef.current
+      if (!soft) {
+        soft = softRef.current = document.createElement("canvas")
+        soft.width = cols * 4; soft.height = SNAP.R * 4
+        const sg = soft.getContext("2d")!
         sg.imageSmoothingEnabled = true; sg.imageSmoothingQuality = "high"
-        sg.drawImage(img, 0, 0, cols, SNAP.R, 0, 0, sw, SNAP.R)
+        sg.filter = "blur(4.5px)"
+        sg.drawImage(img, 0, 0, cols, SNAP.R, 0, 0, soft.width, soft.height)
       }
-      g.imageSmoothingEnabled = false
-      const rh = ph / SNAP.R, gap = rh >= 2.5 ? 1 : 0
-      for (let r = 0; r < SNAP.R; r++) {
-        const y0 = TOP + r * rh
-        g.drawImage(strip, 0, r, sw, 1, 0, Math.round(y0), pw, Math.max(1, Math.round(y0 + rh) - Math.round(y0) - gap))
-      }
+      g.imageSmoothingEnabled = true; g.imageSmoothingQuality = "high"
+      g.drawImage(soft, 0, 0, soft.width, soft.height, 0, TOP, pw, ph)
       const fade = Math.min(60, edge)
       const grad = g.createLinearGradient(edge - fade, 0, edge, 0)
       grad.addColorStop(0, `rgba(${BG},0)`); grad.addColorStop(1, `rgba(${BG},${e < 1 ? 0.9 : 0})`)
@@ -185,7 +187,7 @@ export default function LiveHeat({ landed }: { landed?: boolean }) {
     g.textBaseline = "middle"; g.font = `600 13px ${FONT}`; g.fillStyle = "#EDEDEF"
     g.fillText("BTC-PERP", 14, 18)
     g.font = `12.5px ${FONT}`; g.fillStyle = "#8A8A91"
-    g.fillText("Hyperliquid · 1m · Order book heatmap", 90, 18)
+    g.fillText("Hyperliquid · 15m · Order book heatmap", 90, 18)
   }, [size, p, play, B])
 
   return (

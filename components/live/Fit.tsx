@@ -24,7 +24,7 @@ export default function Fit({ w, h, children, className }: { w: number; h: numbe
   return (
     <div ref={box} className={`live-fit ${className ?? ""}`}>
       {k > 0 && (
-        <div className="live-fit-in app-ui" style={{ width: w, height: h, transform: `scale(${k})` }}>
+        <div className="live-fit-in app-ui" style={{ width: w, height: h, zoom: k }}>
           {children}
         </div>
       )}

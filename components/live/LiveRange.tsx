@@ -72,17 +72,13 @@ export default function LiveRange({ landed }: { landed?: boolean }) {
   const col = `rgb(${rgb(A.color, B.color, k)})`
   const glow = `radial-gradient(120% 70% at 85% -10%, rgba(${rgb(A.glow, B.glow, k)},0.12), transparent 65%)`
   const lo = mix(A.lo, B.lo, k), hi = mix(A.hi, B.hi, k)
-  // float: slow bob and sway (seconds), independent of the state loop
-  const s = t / 1000
-  const bob = Math.sin(s * 1.1) * 7
-  const ry = -9 + Math.sin(s * 0.55) * 2.5, rx = 7 + Math.sin(s * 0.8 + 1) * 1.5
 
   return (
     <div ref={box} className="live-wrap" role="img" aria-label="Mako range card for BTC on 20 Dec 2026, switching between the 07:30 read (next 4h Breakout likely) and the 22:30 read after the flush (next 4h Expanded)">
-      <Fit w={440} h={560}>
-        <div className="h-full flex flex-col items-center justify-center" style={{ perspective: 1300 }}>
-          <div style={{ width: 372, transform: `translateY(${bob.toFixed(2)}px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`, transformStyle: "preserve-3d" }}>
-            <div className="ds-panel p-4 relative overflow-hidden" style={{ boxShadow: "inset 0 1px 0 0 rgba(255,255,255,0.06), 0 50px 80px -28px rgba(11,18,32,0.55), 0 20px 36px -20px rgba(11,18,32,0.45)" }}>
+      <Fit w={420} h={500}>
+        <div className="h-full flex flex-col items-center justify-center">
+          <div style={{ width: 372 }}>
+            <div className="ds-panel p-4 relative overflow-hidden" style={{ boxShadow: "inset 0 1px 0 0 rgba(255,255,255,0.06), 0 30px 60px -24px rgba(11,18,32,0.45)" }}>
               <div className="absolute inset-0 pointer-events-none" style={{ background: glow }} />
               <div className="relative">
                 <div className="flex items-start justify-between gap-3">
@@ -150,9 +146,7 @@ export default function LiveRange({ landed }: { landed?: boolean }) {
               </div>
             </div>
           </div>
-          {/* soft ground shadow that breathes with the bob */}
-          <div aria-hidden style={{ width: 300, height: 26, marginTop: 26, borderRadius: "50%", background: "radial-gradient(closest-side, rgba(11,18,32,0.22), transparent)", transform: `scale(${(1 - bob / 90).toFixed(3)})`, opacity: 0.9 - bob / 40 }} />
-          <div className="grid mt-1 text-[12px] font-medium" style={{ color: "#6B7280" }}>
+          <div className="grid mt-4 text-[12px] font-medium" style={{ color: "#6B7280" }}>
             <span style={{ gridArea: "1/1", textAlign: "center", opacity: 1 - k }}>{A.when}</span>
             <span aria-hidden style={{ gridArea: "1/1", textAlign: "center", opacity: k }}>{B.when}</span>
           </div>

@@ -136,7 +136,11 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
     }
     c.timeScale().fitContent();
     chartRef.current = c;
-    return () => { c.remove(); chartRef.current = null; };
+    // Landing: the chart can be created before its panel reaches full width (scaled, card still
+    // flying in); keep the data filling the width whenever the size changes.
+    const ro = new ResizeObserver(() => c.timeScale().fitContent());
+    ro.observe(el.current);
+    return () => { ro.disconnect(); c.remove(); chartRef.current = null; };
   }, [series, format, zeroLine, hasData]);
 
   if (!hasData) return <div className="h-full flex items-center justify-center text-[12px] text-txt-muted text-center px-6">{empty ?? "No data yet"}</div>;
