@@ -1,32 +1,20 @@
 "use client"
 import { useEffect, useRef, useState } from "react"
 import { Surface3D, surfaceRead } from "./Surface3D"
-import { buildSurface, toRows, type DeribitSummary, type SurfaceRow } from "@/lib/options"
+import type { SurfaceRow } from "@/lib/options"
 import { SNAPSHOT } from "@/lib/surface-snapshot"
 
-// The app's Volatility Surface tile, live: one public Deribit call from the visitor's browser
-// (same as the app), falling back to a real snapshot. The 3D rise plays each time the card lands.
-const URL = "https://www.deribit.com/api/v2/public/get_book_summary_by_currency?currency=BTC&kind=option"
+// The app's Volatility Surface tile on a fixed real snapshot. The 3D rise plays each time the card lands.
 
 export default function SurfaceTile({ landed }: { landed?: boolean }) {
-  const [grid, setGrid] = useState<SurfaceRow[]>(SNAPSHOT)
-  const [live, setLive] = useState(false)
+  // Fixed snapshot (a real BTC surface), not live data: Volatility/Options are Pro in the app.
+  // Expiry dates are re-anchored to today so the axis never shows past dates.
+  const [grid] = useState<SurfaceRow[]>(() => {
+    const DAY = 864e5, today = Math.floor(Date.now() / DAY) * DAY + 8 * 36e5
+    return SNAPSHOT.map((r) => ({ ...r, expiry: today + Math.round(r.days + 0.346) * DAY }))
+  })
   const [play, setPlay] = useState(0)
   const box = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    const ctl = new AbortController()
-    const t = setTimeout(() => ctl.abort(), 5000)
-    fetch(URL, { signal: ctl.signal })
-      .then((r) => r.json())
-      .then((j: { result?: DeribitSummary[] }) => {
-        const s = j.result ? buildSurface(toRows(j.result, "BTC"), null) : null
-        if (s && s.grid.length >= 4) { setGrid(s.grid); setLive(true) }
-      })
-      .catch(() => {})
-      .finally(() => clearTimeout(t))
-    return () => { clearTimeout(t); ctl.abort() }
-  }, [])
 
   // Replay the rise each time the card lands (deck), or scrolls into view (phone list: no `landed`).
   useEffect(() => { if (landed) setPlay((p) => p + 1) }, [landed])
@@ -47,7 +35,7 @@ export default function SurfaceTile({ landed }: { landed?: boolean }) {
     <div ref={box} className="surf-tile" role="img" aria-label="Mako's 3D volatility surface for BTC options: implied volatility across every expiry and delta">
       <div className="surf-head">
         <span className="surf-title">Volatility Surface</span>
-        <span className="surf-meta num">BTC · {live ? "live from Deribit" : "Deribit"}</span>
+        <span className="surf-meta num">BTC</span>
       </div>
       <div className="surf-body">
         <Surface3D grid={grid} play={play} />
