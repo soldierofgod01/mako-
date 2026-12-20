@@ -12,6 +12,13 @@ const STATS: { to: number; pre: string; suf: string; label: string; dec?: boolea
 ]
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US")
+// Every counter shares one clock and rounds down, so they all land on their
+// final value on the same frame (rounding up made small ones finish early).
+const shown = (s: { to: number; dec?: boolean }, p: number) => {
+  if (p >= 1) return fmt(s.to)
+  const v = s.to * p
+  return s.dec ? (Math.floor(v * 10) / 10).toFixed(1) : Math.floor(v).toLocaleString("en-US")
+}
 
 export default function Stats() {
   const ref = useRef<HTMLElement>(null)
@@ -27,10 +34,10 @@ export default function Stats() {
         if (!e.isIntersecting) return
         io.disconnect()
         const start = performance.now()
-        const DUR = 1600
+        const DUR = 1800
         const tick = (now: number) => {
           const t = Math.min(1, (now - start) / DUR)
-          setP(1 - Math.pow(1 - t, 4)) // ease out quart: fast then settles
+          setP(t >= 1 ? 1 : 1 - Math.pow(1 - t, 3)) // ease out cubic, one clock for all four
           if (t < 1) raf = requestAnimationFrame(tick)
         }
         raf = requestAnimationFrame(tick)
@@ -48,7 +55,7 @@ export default function Stats() {
           <div key={s.label} className="stat">
             <dt className="stat-label">{s.label}</dt>
             <dd className="stat-n" aria-label={`${s.pre}${fmt(s.to)}${s.suf}`}>
-              <span aria-hidden="true">{s.pre}{s.dec && p < 1 ? (s.to * p).toFixed(1) : fmt(s.to * p)}{s.suf}</span>
+              <span aria-hidden="true">{s.pre}{shown(s, p)}{s.suf}</span>
             </dd>
           </div>
         ))}

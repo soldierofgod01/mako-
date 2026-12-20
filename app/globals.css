@@ -121,7 +121,7 @@ button, input { font: inherit; }
 .deck { position: relative; width: 100%; }
 .deck-stage {
   position: sticky; top: 0; height: 100svh; display: grid; place-items: start center; overflow: hidden;
-  padding: 6svh 24px 0; perspective: 1800px;
+  padding: 48px 24px 0; perspective: 1800px;
 }
 .deck-card {
   grid-area: 1 / 1; position: relative; width: min(100%, 1192px);
