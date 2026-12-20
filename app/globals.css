@@ -108,7 +108,7 @@ button, input { font: inherit; }
 .wl-done { margin: 0; font-weight: 600; color: var(--ink); }
 
 /* terminal screenshot */
-.shot-wrap { position: relative; z-index: 1; max-width: 1240px; margin: 88px auto 0; padding: 0 24px 140px; }
+.shot-wrap { position: relative; z-index: 1; max-width: 1240px; margin: 88px auto 0; padding: 0 24px 72px; }
 .shot {
   position: relative; z-index: 1; margin: 0; border-radius: 14px; overflow: hidden; background: #0b0d12;
   border: 1px solid rgba(255, 255, 255, 0.35);
@@ -182,6 +182,60 @@ button, input { font: inherit; }
 .coin-chg.up { color: var(--up); }
 .coin-chg.down { color: var(--down); }
 
+/* numbers band */
+.stats { position: relative; z-index: 1; max-width: 1240px; margin: 0 auto; padding: 0 24px 120px; }
+.stats-in {
+  margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.stat { padding: 32px 28px; display: flex; flex-direction: column; gap: 12px; }
+.stat-label { order: 2; }
+.stat + .stat { border-left: 1px solid var(--line); }
+.stat-n { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(34px, 3.6vw, 52px); line-height: 1; letter-spacing: -0.035em; color: var(--ink); }
+.stat-label { margin: 0; font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
+
+/* everything inside */
+.inside { padding: 140px 0 40px; text-align: center; }
+.inside-grid {
+  max-width: 1240px; margin: 56px auto 0; padding: 0 24px; text-align: left;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;
+}
+.icard { background: #fff; border: 1px solid rgba(11, 18, 32, 0.08); border-radius: 20px; padding: 28px 24px 26px; box-shadow: 0 1px 2px rgba(11, 18, 32, 0.04); }
+.icard-title { margin: 0; font-family: var(--display); font-weight: 600; font-size: 22px; letter-spacing: -0.02em; color: var(--ink); }
+.icard-line { margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); text-wrap: pretty; }
+.icard-list { list-style: none; margin: 22px 0 0; padding: 0; display: grid; }
+.icard-list li { display: grid; gap: 2px; padding: 12px 0; border-top: 1px solid var(--line); }
+.icard-list strong { font-size: 14px; font-weight: 600; color: var(--ink); }
+.icard-list span { font-size: 13px; line-height: 1.45; color: var(--faint); }
+
+/* closing block */
+.close { padding: 40px 24px 120px; }
+.close-in {
+  max-width: 1192px; margin: 0 auto; padding: 88px 24px; border-radius: 24px; text-align: center;
+  background: #fff; border: 1px solid rgba(11, 18, 32, 0.08);
+  box-shadow: 0 1px 2px rgba(11, 18, 32, 0.04), 0 40px 80px -40px rgba(29, 20, 120, 0.28);
+  display: flex; flex-direction: column; align-items: center;
+}
+.close-alt { margin-top: 22px; display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; color: var(--muted); transition: color 0.15s; }
+.close-alt:hover { color: var(--ink); }
+
+@media (max-width: 1100px) {
+  .inside-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .stats-in { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stat:nth-child(3) { border-left: 0; }
+  .stat:nth-child(n + 3) { border-top: 1px solid var(--line); }
+  .stat { padding: 24px 18px; }
+}
+@media (max-width: 640px) {
+  .stats { padding: 0 14px 72px; }
+  .inside { padding: 96px 0 24px; }
+  .inside-grid { grid-template-columns: 1fr; padding: 0 14px; margin-top: 40px; }
+  .close { padding: 24px 14px 80px; }
+  .close-in { padding: 56px 20px; }
+}
+
 /* footer */
 .foot { border-top: 1px solid var(--line); }
 .foot-in { max-width: 1240px; margin: 0 auto; padding: 28px 24px; display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap; font-size: 13px; color: var(--faint); }
@@ -195,7 +249,7 @@ button, input { font: inherit; }
 @media (max-width: 640px) {
   .hero { padding-top: 120px; }
   .headline br, .h2 br { display: none; }
-  .shot-wrap { margin-top: 64px; padding: 0 14px 90px; }
+  .shot-wrap { margin-top: 64px; padding: 0 14px 40px; }
   .dome { --rim: 300px; }
   .shot-wrap:empty { height: calc(clamp(640px, 72vw, 1040px) * 0.8 - 364px); }
   .markets { padding: 96px 0 80px; }

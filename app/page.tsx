@@ -3,6 +3,8 @@ import Shot from "@/components/Shot"
 import CoinWall from "@/components/CoinWall"
 import Waitlist from "@/components/Waitlist"
 import Features from "@/components/Features"
+import Stats from "@/components/Stats"
+import Inside from "@/components/Inside"
 
 const DISCORD = "https://discord.gg/mRQn7WWSG"
 const DiscordMark = ({ size }: { size: number }) => (
@@ -57,9 +59,12 @@ export default function Home() {
         <div className="shot-wrap">
           <Shot />
         </div>
+        <Stats />
       </section>
 
       <Features />
+
+      <Inside />
 
       <section className="markets" id="markets">
         <h2 className="h2">
@@ -69,6 +74,20 @@ export default function Home() {
         </h2>
         <p className="sub sub-sm">Majors, memes and the newest listings. Open any coin and see which side is pushing, where funding is leaning and how the crowd is positioned.</p>
         <CoinWall />
+      </section>
+
+      <section className="close" aria-labelledby="close-title">
+        <div className="close-in">
+          <h2 id="close-title" className="h2">Read the market before you trade it</h2>
+          <p className="sub sub-sm">Mako is in private beta. Join the waitlist and we’ll email you when your spot opens.</p>
+          <div className="join">
+            <Waitlist id="email-close" />
+          </div>
+          <a href={DISCORD} className="close-alt" target="_blank" rel="noopener noreferrer">
+            <DiscordMark size={16} />
+            Or come say hi in the Discord
+          </a>
+        </div>
       </section>
 
       <footer className="foot">
