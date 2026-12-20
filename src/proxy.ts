@@ -4,7 +4,7 @@
 //   beta is checked in app/page.tsx (it shows the invite-only screen).
 // • /api data routes need a signed-in AND approved user. Sign-up is open
 //   (email code), so "signed in" alone would let anyone pull the data.
-// • /api/track/market and /api/track/tick stay open: Supabase pg_cron calls
+// • /api/track/market, /api/track/tick and /api/track/options stay open: Supabase pg_cron calls
 //   them with x-track-token, which Postgres itself verifies before writing.
 // • /api/billing/nowpayments stays open: NOWPayments posts payment updates
 //   there, verified by its HMAC signature (lib/billing/nowpayments.ts).
@@ -18,7 +18,7 @@ import { NextResponse } from "next/server";
 import { isApproved } from "@/lib/approval";
 
 const isAuthPage = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)", "/sso-callback(.*)"]);
-const isCronApi = createRouteMatcher(["/api/track/market", "/api/track/tick", "/api/billing/nowpayments"]);
+const isCronApi = createRouteMatcher(["/api/track/market", "/api/track/tick", "/api/track/options", "/api/billing/nowpayments"]);
 const isApi = createRouteMatcher(["/api(.*)", "/trpc(.*)"]);
 
 export default clerkMiddleware(

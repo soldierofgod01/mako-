@@ -1,4 +1,4 @@
-# Options-levels recorder — call / put walls, max pain and ±1σ expected moves,
+# BACKUP options-levels recorder (main path: /api/track/options via Supabase pg_cron) — call / put walls, max pain and ±1σ expected moves,
 # once an hour (BTC, ETH walls; SOL, HYPE, XRP, AVAX, TRX moves only).
 # A few seconds per run. History feeds the wall hit-rate on the Volatility card.
 # Pushes to preview/options-levels run it in dry mode (logs only, no writes) to
@@ -10,7 +10,7 @@ on:
     - cron: "3 * * * *"
   push:
     branches: ["preview/options-levels"]
-    paths: ["recorder/options.ts", "src/lib/vol/options.ts", ".github/workflows/options-recorder.yml"]
+    paths: ["recorder/options.ts", "src/lib/vol/options.ts", "src/lib/vol/record.ts", ".github/workflows/options-recorder.yml"]
   workflow_dispatch:
 
 permissions:
