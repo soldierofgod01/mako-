@@ -1215,21 +1215,23 @@ function fmtLeft(ms: number): string {
 }
 
 // ─── Options levels (Dec 2026) ───────────────────────────────────
-// Walls / max pain / 30-day ±1σ: full-width lines, strongest at the right edge and
-// fading left so candles stay clean. Today / this week: ±1σ BOXES anchored at the
-// expiry cycle start (08:00 UTC; Friday for the week), so price can be seen breaking
-// them. Labels sit just left of the price axis and are pushed apart vertically.
-// Walls and max pain that are off screen get a tag on the top / bottom edge.
+// TradingView-style labelling: every level's name sits in a small tag flush
+// against the price axis, vertically centred on its level (the axis pill beside
+// it carries the price). Walls: solid tag in the wall colour. Ranges: ONE tag per
+// range ("Today ±4.5%"), placed just inside its top edge; hovering the shaded range
+// expands it to the full range and how much of it price has used.
+// Off-screen walls / max pain: same tag pinned to the top / bottom edge with an arrow.
 export interface OptLine {
   price: number;
   rgb: string; // "43,212,217"
   dash: number[]; // [] solid
   width: number;
   label: string;
-  sub: string;
-  strong: boolean; // walls: brighter line + label
+  strong: boolean; // walls: solid tag + brighter line
   /** Price text for the off-screen edge tag (walls / max pain only). */
   edge?: string;
+  /** Kept for callers; not drawn. */
+  sub?: string;
 }
 export interface OptBox {
   start: number;
@@ -1238,14 +1240,21 @@ export interface OptBox {
   hi: number;
   rgb: string;
   fill: boolean;
-  dash: number[];
-  label: string; // e.g. "Today"
-  hiSub: string;
-  loSub: string;
+  tag: string; // "Today ±4.5%"
+  detail: string; // shown on hover: "42,665 – 46,535 · 92% of the downside used"
+  /** Kept for callers; not drawn. */
+  dash?: number[];
+  label?: string;
+  hiSub?: string;
+  loSub?: string;
 }
+type Tag = { y: number; text: string; rgb: string; solid: boolean; arrow?: "up" | "down" };
+
 export class OptLevelsLayer extends Layer {
   lines: OptLine[] = [];
   boxes: OptBox[] = [];
+  /** Crosshair position (media px) for the range hover; set by the chart. */
+  mouse: { x: number; y: number } | null = null;
   private view = new View("bottom", (target) => this.drawLevels(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
@@ -1255,17 +1264,11 @@ export class OptLevelsLayer extends Layer {
     const tm = this.timeMap();
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const W = mediaSize.width, H = mediaSize.height;
-      const fade = (rgb: string, a: number) => {
-        const g = ctx.createLinearGradient(0, 0, W, 0);
-        g.addColorStop(0, `rgba(${rgb},0)`);
-        g.addColorStop(0.45, `rgba(${rgb},${a * 0.35})`);
-        g.addColorStop(1, `rgba(${rgb},${a})`);
-        return g;
-      };
-      type Lab = { y: number; x: number; label: string; sub: string; rgb: string; strong: boolean };
-      const labs: Lab[] = [];
-      // Ranges: a soft band like the VWAP band — no border, faint edge lines, fades in
-      // from the cycle start so it doesn't read as a drawn rectangle.
+      const FONT = "600 11px Inter, system-ui, sans-serif";
+      const TH = 18; // tag height
+      const tags: Tag[] = [];
+
+      // Ranges: soft band (like the VWAP band), fading in from the cycle start.
       for (const b of this.boxes) {
         if (!tm) break;
         const x0 = tm.x(b.start), x1 = tm.x(b.end);
@@ -1274,7 +1277,9 @@ export class OptLevelsLayer extends Layer {
         const L = Math.max(0, x0), R = Math.min(W, x1);
         if (R <= L) continue;
         const top = Math.min(ya, yb), bot = Math.max(ya, yb);
-        const a = b.fill ? 0.075 : 0.035;
+        const m = this.mouse;
+        const hot = !!m && m.x >= L && m.x <= R && m.y >= top && m.y <= bot;
+        const a = (b.fill ? 0.075 : 0.035) * (hot ? 1.6 : 1);
         const g = ctx.createLinearGradient(x0, 0, Math.min(W, x0 + 60), 0);
         g.addColorStop(0, `rgba(${b.rgb},0)`);
         g.addColorStop(1, `rgba(${b.rgb},${a})`);
@@ -1282,78 +1287,75 @@ export class OptLevelsLayer extends Layer {
         ctx.fillRect(L, top, R - L, bot - top);
         const eg = ctx.createLinearGradient(x0, 0, Math.min(W, x0 + 60), 0);
         eg.addColorStop(0, `rgba(${b.rgb},0)`);
-        eg.addColorStop(1, `rgba(${b.rgb},${b.fill ? 0.5 : 0.28})`);
+        eg.addColorStop(1, `rgba(${b.rgb},${hot ? 0.8 : b.fill ? 0.5 : 0.28})`);
         ctx.strokeStyle = eg;
         ctx.lineWidth = 1;
         ctx.beginPath();
         for (const y of [top, bot]) { const yy = Math.round(y) + 0.5; ctx.moveTo(L, yy); ctx.lineTo(R, yy); }
         ctx.stroke();
-        const lx = Math.min(W - 8, R - 6);
-        if (top >= 0 && top <= H) labs.push({ y: top, x: lx, label: `${b.label} +1σ`, sub: "", rgb: b.rgb, strong: false });
-        if (bot >= 0 && bot <= H) labs.push({ y: bot, x: lx, label: `${b.label} −1σ`, sub: "", rgb: b.rgb, strong: false });
+        // One tag per range, just inside the top edge (or the bottom edge if the top is off screen).
+        const ty = top >= 0 ? top + TH / 2 + 3 : bot <= H ? bot - TH / 2 - 3 : null;
+        if (ty != null) tags.push({ y: ty, text: hot ? `${b.tag} · ${b.detail}` : b.tag, rgb: b.rgb, solid: false });
       }
+
       const above: OptLine[] = [], below: OptLine[] = [];
       for (const l of this.lines) {
         const y = s.priceToCoordinate(l.price);
         if (y == null) continue;
         if (y < 0 || y > H) { if (l.edge) (y < 0 ? above : below).push(l); continue; }
+        const fade = ctx.createLinearGradient(0, 0, W, 0);
+        const al = l.strong ? 0.95 : 0.6;
+        fade.addColorStop(0, `rgba(${l.rgb},0)`);
+        fade.addColorStop(0.45, `rgba(${l.rgb},${al * 0.35})`);
+        fade.addColorStop(1, `rgba(${l.rgb},${al})`);
         ctx.beginPath();
         ctx.setLineDash(l.dash);
         ctx.lineWidth = l.width;
-        ctx.strokeStyle = fade(l.rgb, l.strong ? 0.95 : 0.6);
+        ctx.strokeStyle = fade;
         const yy = Math.round(y) + (l.width % 2 ? 0.5 : 0);
         ctx.moveTo(0, yy);
         ctx.lineTo(W, yy);
         ctx.stroke();
-        labs.push({ y, x: W - 8, label: l.label, sub: l.sub, rgb: l.rgb, strong: l.strong });
+        tags.push({ y, text: l.label, rgb: l.rgb, solid: l.strong });
       }
       ctx.setLineDash([]);
-      // Labels above their level; pushed apart when close.
-      labs.sort((a, b) => a.y - b.y);
-      const GAP = 15;
-      const ys: number[] = [];
-      for (let i = 0; i < labs.length; i++) {
-        let y = labs[i].y - 4;
-        if (i && y - ys[i - 1] < GAP) y = ys[i - 1] + GAP;
-        ys.push(y);
-      }
-      const over = ys.length ? ys[ys.length - 1] - (H - 4) : 0;
+      above.sort((a, b) => a.price - b.price).forEach((l, i) => tags.push({ y: TH / 2 + 4 + i * (TH + 4), text: `${l.label} ${l.edge}`, rgb: l.rgb, solid: l.strong, arrow: "up" }));
+      below.sort((a, b) => b.price - a.price).forEach((l, i) => tags.push({ y: H - TH / 2 - 4 - i * (TH + 4), text: `${l.label} ${l.edge}`, rgb: l.rgb, solid: l.strong, arrow: "down" }));
+
+      // Stack: centred on their level, pushed apart so tags never overlap.
+      tags.sort((a, b) => a.y - b.y);
+      const GAP = TH + 3;
+      const ys = tags.map((t) => t.y);
+      for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] < GAP) ys[i] = ys[i - 1] + GAP;
+      const over = ys.length ? ys[ys.length - 1] - (H - TH / 2 - 2) : 0;
       if (over > 0) for (let i = ys.length - 1; i >= 0; i--) { ys[i] -= over; if (i && ys[i] - ys[i - 1] >= GAP) break; }
-      const pill = (x: number, y: number, label: string, sub: string, rgb: string, strong: boolean) => {
-        ctx.textAlign = "right";
-        ctx.textBaseline = "alphabetic";
-        ctx.font = "500 11px Inter, system-ui, sans-serif";
-        const subW = sub ? ctx.measureText(sub).width + 6 : 0;
-        ctx.font = `${strong ? 600 : 500} 11px Inter, system-ui, sans-serif`;
-        // Text only, with a dark halo so it reads over candles (no pill box).
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "rgba(8,8,10,0.9)";
-        ctx.lineJoin = "round";
-        ctx.strokeText(label, x - subW, y);
-        ctx.fillStyle = `rgba(${rgb},${strong ? 0.95 : 0.7})`;
-        ctx.fillText(label, x - subW, y);
-        if (sub) {
-          ctx.font = "500 11px Inter, system-ui, sans-serif";
-          ctx.fillStyle = "rgba(237,237,239,0.55)";
-          ctx.fillText(sub, x, y);
+
+      ctx.font = FONT;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "right";
+      tags.forEach((t, i) => {
+        const y = ys[i];
+        const text = t.arrow ? `${t.arrow === "up" ? "↑" : "↓"} ${t.text}` : t.text;
+        const w = ctx.measureText(text).width + 14;
+        const x = W - 1 - w; // flush against the price axis
+        ctx.beginPath();
+        ctx.roundRect(x, y - TH / 2, w, TH, [4, 0, 0, 4]);
+        if (t.solid) {
+          ctx.fillStyle = `rgba(${t.rgb},0.92)`;
+          ctx.fill();
+          ctx.fillStyle = "#08080A";
+        } else {
+          ctx.fillStyle = "rgba(11,11,14,0.92)";
+          ctx.fill();
+          ctx.fillStyle = `rgba(${t.rgb},0.16)`;
+          ctx.fill();
+          ctx.strokeStyle = `rgba(${t.rgb},0.45)`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = `rgba(${t.rgb},1)`;
         }
-      };
-      labs.forEach((l, i) => pill(l.x, ys[i], l.label, l.sub, l.rgb, l.strong));
-      // Off-screen walls / max pain: tags pinned to the top / bottom edge, nearest first.
-      const tag = (l: OptLine, y: number, up: boolean) => {
-        const x = W - 8;
-        ctx.font = "600 11px Inter, system-ui, sans-serif";
-        const text = `${up ? "↑" : "↓"} ${l.label} ${l.edge}`;
-        ctx.textAlign = "right";
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = "rgba(8,8,10,0.9)";
-        ctx.lineJoin = "round";
-        ctx.strokeText(text, x, y);
-        ctx.fillStyle = `rgba(${l.rgb},0.95)`;
-        ctx.fillText(text, x, y);
-      };
-      above.sort((a, b) => a.price - b.price).forEach((l, i) => tag(l, 18 + i * 20, true));
-      below.sort((a, b) => b.price - a.price).forEach((l, i) => tag(l, H - 8 - i * 20, false));
+        ctx.fillText(text, W - 1 - 7, y + 0.5);
+      });
     });
   }
 }

@@ -1090,6 +1090,18 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   }, [vol?.surface, of.lastPx, indicators.gex, settings.gex.count, settings.gex.range, settings.gex.color]);
 
   // ── Options levels: call / put walls, max pain, ±1σ expected move ──
+  // Hovering today's range expands its tag (full range + how much price has used).
+  useEffect(() => {
+    const c = chartRef.current;
+    const layer = optLayerRef.current;
+    if (!c || !layer || !on(indicators.optlvl)) return;
+    const h = (p: { point?: { x: number; y: number } }) => {
+      const m = p.point ? { x: p.point.x, y: p.point.y } : null;
+      if ((m == null) !== (layer.mouse == null) || m) { layer.mouse = m; layer.refresh(); }
+    };
+    c.subscribeCrosshairMove(h);
+    return () => { c.unsubscribeCrosshairMove(h); layer.mouse = null; };
+  }, [indicators.optlvl]);
   const optView = useMemo(
     () => (on(indicators.optlvl) ? levelsView(vol, of.lastPx, settings.optlvl.scope) : null),
     [vol, of.lastPx, indicators.optlvl, settings.optlvl.scope]
@@ -1106,23 +1118,28 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     if (v) {
       const mv = rgbOf(o.moveColor);
       const tag = v.source === "rv" ? " (RV)" : "";
-      // Today / this week: boxes fixed at the expiry cycle start, so a break shows.
+      // Today / this week: ranges fixed at the expiry cycle start, so a break shows.
       for (const r of v.ranges) {
         if ((r.key === "1d" && !o.d1) || (r.key === "1w" && !o.w1)) continue;
+        // How much of the range price has used, on the side it has moved to.
+        const used = v.spot >= r.anchor ? (v.spot - r.anchor) / (r.hi - r.anchor) : (r.anchor - v.spot) / (r.anchor - r.lo);
+        const side = v.spot >= r.anchor ? "upside" : "downside";
+        const usedTxt = used > 1 ? `broken ${side === "upside" ? "above" : "below"}` : `${Math.round(used * 100)}% of the ${side} used`;
         boxes.push({
-          start: r.start, end: r.end, lo: r.lo, hi: r.hi, rgb: mv, fill: r.key === "1d" && o.fill, dash: [],
-          label: `${r.key === "1d" ? "1D" : "1W"}${tag}`, hiSub: "", loSub: "",
+          start: r.start, end: r.end, lo: r.lo, hi: r.hi, rgb: mv, fill: r.key === "1d" && o.fill,
+          tag: `${r.key === "1d" ? "Today" : "This week"} ±${r.pct.toFixed(1)}%${tag}`,
+          detail: `${pxFmt(r.lo)} – ${pxFmt(r.hi)} · ${usedTxt}`,
         });
       }
       // Next 30 days from now: lines (no expiry cycle to anchor to).
       const m = v.moves.find((x) => x.key === "1m");
       if (m && o.m1) {
-        lines.push({ price: m.hi, rgb: mv, dash: [10, 6], width: 1, label: `30D +1σ${tag}`, sub: "", strong: false });
-        lines.push({ price: m.lo, rgb: mv, dash: [10, 6], width: 1, label: `30D −1σ${tag}`, sub: "", strong: false });
+        lines.push({ price: m.hi, rgb: mv, dash: [10, 6], width: 1, label: `30D +1σ${tag}`, strong: false });
+        lines.push({ price: m.lo, rgb: mv, dash: [10, 6], width: 1, label: `30D −1σ${tag}`, strong: false });
       }
-      if (o.walls && v.call) lines.push({ price: v.call.strike, rgb: rgbOf(o.callColor), dash: [], width: 1.5, label: "Call wall", sub: "", strong: true, edge: pxFmt(v.call.strike) });
-      if (o.walls && v.put) lines.push({ price: v.put.strike, rgb: rgbOf(o.putColor), dash: [], width: 1.5, label: "Put wall", sub: "", strong: true, edge: pxFmt(v.put.strike) });
-      if (o.pain && v.pain) lines.push({ price: v.pain.strike, rgb: rgbOf(o.painColor), dash: [1, 3], width: 1, label: `Max pain ${fmtExpiry(v.pain.expiry)}`, sub: "", strong: false, edge: pxFmt(v.pain.strike) });
+      if (o.walls && v.call) lines.push({ price: v.call.strike, rgb: rgbOf(o.callColor), dash: [], width: 1.5, label: "Call wall", strong: true, edge: pxFmt(v.call.strike) });
+      if (o.walls && v.put) lines.push({ price: v.put.strike, rgb: rgbOf(o.putColor), dash: [], width: 1.5, label: "Put wall", strong: true, edge: pxFmt(v.put.strike) });
+      if (o.pain && v.pain) lines.push({ price: v.pain.strike, rgb: rgbOf(o.painColor), dash: [1, 3], width: 1, label: `Max pain ${fmtExpiry(v.pain.expiry)}`, strong: false, edge: pxFmt(v.pain.strike) });
     }
     if (chart?.candles.length) { layer.times = chart.candles.map((c) => c.t); layer.iv = CHART_INTERVALS[chart.interval]; }
     layer.enabled = lines.length > 0 || boxes.length > 0;
