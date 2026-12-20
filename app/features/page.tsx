@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import { SiteNav, SiteFoot, SiteClose } from "@/components/Site"
+import PointerGlow from "@/components/PointerGlow"
 
 export const metadata: Metadata = {
   title: "Features · Mako",
@@ -67,6 +68,7 @@ const SHORT = [
 export default function FeaturesPage() {
   return (
     <main>
+      <PointerGlow />
       <SiteNav home={false} />
 
       <section className="fp-hero">
@@ -74,9 +76,14 @@ export default function FeaturesPage() {
         <p className="sub">Six views for every Hyperliquid perp. Each one tells you what the chart is saying, not just what it shows.</p>
       </section>
 
-      <section className="fp-views" aria-label="Analytics views">
+      <section className="fp-sec" aria-labelledby="fp-an">
+        <div className="fp-side">
+          <h2 id="fp-an" className="fp-stitle">Analytics</h2>
+          <p className="fp-sline">The main event. Six views, each with a plain-English read of what the data is saying.</p>
+        </div>
+        <div className="fp-views">
         {VIEWS.map((v) => (
-          <article key={v.name} className="fp-view">
+          <article key={v.name} className="fp-view glow">
             <h2 className="fp-vname">{v.name}</h2>
             <p className="fp-vbody">{v.body}</p>
             <ul className="fp-vpoints">
@@ -86,11 +93,15 @@ export default function FeaturesPage() {
             </ul>
           </article>
         ))}
+        </div>
       </section>
 
-      <section className="fp-more" aria-labelledby="fp-more-title">
-        <h2 id="fp-more-title" className="fp-more-title">Also inside</h2>
-        <div className="fp-rows">
+      <section className="fp-sec" aria-labelledby="fp-more-title">
+        <div className="fp-side">
+          <h2 id="fp-more-title" className="fp-stitle">Also inside</h2>
+          <p className="fp-sline">The chart, the Terminal, the Screener and your setup.</p>
+        </div>
+        <div className="fp-rows glow">
           {SHORT.map((g) => (
             <div key={g.title} className="fp-row">
               <div>
