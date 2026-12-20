@@ -37,7 +37,8 @@ import type { LiqLevel } from "@/lib/cohorts/cohorts";
 import type { VolState } from "@/lib/vol/use-vol";
 import { rollingRv } from "@/lib/vol/options";
 import { barEnd, CHART_INTERVALS, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
-import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqHeatLayer, LiqMapLayer, ProfileLayer, type MagGrid } from "./primitives";
+import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqHeatLayer, LiqMapLayer, OptLevelsLayer, ProfileLayer, type MagGrid, type OptBox, type OptLine } from "./primitives";
+import { fmtExpiry, fmtPct, levelsView, pctFrom } from "@/lib/vol/levels";
 import { dropTraded, nearestClusters } from "@/lib/liqmap/liqmap";
 import type { LiqHeatResponse, LiqMapResponse } from "@/lib/liqmap/use-liqmap";
 import { oiRegime, REGIME_STYLE, useFundingHistory, useOiHistory } from "@/lib/flow/use-positioning";
@@ -109,7 +110,7 @@ function lookOptions(look: ChartLook) {
 type Fmt = (...a: never[]) => string;
 const tzOpt = (tz: string): { timeZone?: string } => (tz && tz !== "local" ? { timeZone: tz } : {});
 
-export type IndicatorId = "volume" | "vwap" | "vpvr" | "profile" | "heatmap" | "footprint" | "bubbles" | "liqs" | "liqheat" | "delta" | "cvd" | "dvol" | "rv" | "gex" | "oi" | "regimes" | "funding" | "absorption" | "barstats";
+export type IndicatorId = "volume" | "vwap" | "vpvr" | "profile" | "heatmap" | "footprint" | "bubbles" | "liqs" | "liqheat" | "delta" | "cvd" | "dvol" | "rv" | "gex" | "optlvl" | "oi" | "regimes" | "funding" | "absorption" | "barstats";
 export type IndicatorState = "off" | "on" | "hidden";
 export type Indicators = Record<IndicatorId, IndicatorState>;
 
@@ -127,6 +128,7 @@ const ALL_INDICATORS: { id: IndicatorId; label: string; desc: string }[] = [
   { id: "cvd", label: "CVD", desc: "Cumulative volume delta" },
   { id: "dvol", label: "DVOL", desc: "Deribit 30-day implied vol · BTC and ETH" },
   { id: "rv", label: "Realised vol", desc: "Rolling realised vol, annualised" },
+  { id: "optlvl", label: "Options levels", desc: "Call & put walls and the ±1σ move options price for today, this week, this month" },
   { id: "gex", label: "Gamma strikes", desc: "Option strikes with the most gamma near price" },
   { id: "oi", label: "Open interest", desc: "OI candles per bar · 7 days" },
   { id: "regimes", label: "Positioning regimes", desc: "Who moved OI: new longs, new shorts, covering, closing" },
@@ -142,7 +144,7 @@ export const PARKED_INDICATORS: IndicatorId[] = ["footprint"];
 export const INDICATORS = ALL_INDICATORS.filter((i) => !PARKED_INDICATORS.includes(i.id));
 
 export const DEFAULT_INDICATORS: Indicators = {
-  volume: "on", vwap: "off", vpvr: "off", profile: "off", heatmap: "off", footprint: "off", bubbles: "off", liqs: "off", liqheat: "off", delta: "off", cvd: "off", dvol: "off", rv: "off", gex: "off", oi: "off", regimes: "off", funding: "off", absorption: "off", barstats: "off",
+  volume: "on", vwap: "off", vpvr: "off", profile: "off", heatmap: "off", footprint: "off", bubbles: "off", liqs: "off", liqheat: "off", delta: "off", cvd: "off", dvol: "off", rv: "off", gex: "off", optlvl: "off", oi: "off", regimes: "off", funding: "off", absorption: "off", barstats: "off",
 };
 
 const on = (s: IndicatorState) => s === "on";
@@ -155,6 +157,7 @@ const SWATCH: Partial<Record<IndicatorId, string>> = {
   profile: "linear-gradient(90deg, rgba(31,184,128,0.8) 50%, rgba(239,68,68,0.8) 50%)",
   liqs: "linear-gradient(90deg, #F59E0B 50%, #60A5FA 50%)",
   gex: "#A78BFA",
+  optlvl: "linear-gradient(90deg, #2BD4D9 33%, #B26BFF 33% 66%, #F0643C 66%)",
   delta: "linear-gradient(90deg, #1FB880 50%, #EF4444 50%)",
   cvd: "#EDEDEF",
   dvol: "#A78BFA",
@@ -291,6 +294,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const statsLayerRef = useRef<BarStatsLayer | null>(null);
   const absMarkRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const gexKeyRef = useRef("");
+  const optLayerRef = useRef<OptLevelsLayer | null>(null);
+  const optAxisRef = useRef<IPriceLine[]>([]);
+  const optKeyRef = useRef("");
   const hlRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const heatRef = useRef<HeatmapLayer | null>(null);
   const fpRef = useRef<FootprintLayer | null>(null);
@@ -441,6 +447,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     bandRef.current = new BandLayer();
     bandRef.current.enabled = false;
     candleRef.current.attachPrimitive(bandRef.current);
+    optLayerRef.current = new OptLevelsLayer();
+    optLayerRef.current.enabled = false;
+    candleRef.current.attachPrimitive(optLayerRef.current);
     for (const l of [liqHeatRef.current, heatRef.current, fpRef.current, bubbleRef.current, profRef.current, liqMapRef.current]) {
       l.enabled = false;
       candleRef.current.attachPrimitive(l);
@@ -561,6 +570,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       linesRef.current = [];
       gexLinesRef.current = [];
       gexKeyRef.current = "";
+      optLayerRef.current = null;
+      optAxisRef.current = [];
+      optKeyRef.current = "";
       dataKeyRef.current = "";
       linesKeyRef.current = "";
       precRef.current = -1;
@@ -1076,6 +1088,79 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       }));
     }
   }, [vol?.surface, of.lastPx, indicators.gex, settings.gex.count, settings.gex.range, settings.gex.color]);
+
+  // ── Options levels: call / put walls, max pain, ±1σ expected move ──
+  // Hovering today's range expands its tag (full range + how much price has used).
+  useEffect(() => {
+    const c = chartRef.current;
+    const layer = optLayerRef.current;
+    if (!c || !layer || !on(indicators.optlvl)) return;
+    const h = (p: { point?: { x: number; y: number } }) => {
+      const m = p.point ? { x: p.point.x, y: p.point.y } : null;
+      if ((m == null) !== (layer.mouse == null) || m) { layer.mouse = m; layer.refresh(); }
+    };
+    c.subscribeCrosshairMove(h);
+    return () => { c.unsubscribeCrosshairMove(h); layer.mouse = null; };
+  }, [indicators.optlvl]);
+  const optView = useMemo(
+    () => (on(indicators.optlvl) ? levelsView(vol, of.lastPx, settings.optlvl.scope) : null),
+    [vol, of.lastPx, indicators.optlvl, settings.optlvl.scope]
+  );
+  useEffect(() => {
+    const cs = candleRef.current;
+    const layer = optLayerRef.current;
+    if (!cs || !layer) return;
+    const o = settings.optlvl;
+    const v = optView;
+    const lines: OptLine[] = [];
+    const boxes: OptBox[] = [];
+    const pxFmt = (p: number) => { const d = precisionFor(p); return p.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); };
+    if (v) {
+      const mv = rgbOf(o.moveColor);
+      const tag = v.source === "rv" ? " (RV)" : "";
+      // Today / this week: ranges fixed at the expiry cycle start, so a break shows.
+      for (const r of v.ranges) {
+        if ((r.key === "1d" && !o.d1) || (r.key === "1w" && !o.w1)) continue;
+        // How much of the range price has used, on the side it has moved to.
+        const used = v.spot >= r.anchor ? (v.spot - r.anchor) / (r.hi - r.anchor) : (r.anchor - v.spot) / (r.anchor - r.lo);
+        const side = v.spot >= r.anchor ? "upside" : "downside";
+        const usedTxt = used > 1 ? `broken ${side === "upside" ? "above" : "below"}` : `${Math.round(used * 100)}% of the ${side} used`;
+        boxes.push({
+          start: r.start, end: r.end, lo: r.lo, hi: r.hi, rgb: mv, fill: r.key === "1d" && o.fill,
+          tag: `${r.key === "1d" ? "Today" : "This week"} ±${r.pct.toFixed(1)}%${tag}`,
+          detail: `${pxFmt(r.lo)} – ${pxFmt(r.hi)} · ${usedTxt}`,
+        });
+      }
+      // Next 30 days from now: lines (no expiry cycle to anchor to).
+      const m = v.moves.find((x) => x.key === "1m");
+      if (m && o.m1) {
+        lines.push({ price: m.hi, rgb: mv, dash: [10, 6], width: 1, label: `30D +1σ${tag}`, strong: false });
+        lines.push({ price: m.lo, rgb: mv, dash: [10, 6], width: 1, label: `30D −1σ${tag}`, strong: false });
+      }
+      if (o.walls && v.call) lines.push({ price: v.call.strike, rgb: rgbOf(o.callColor), dash: [], width: 1.5, label: "Call wall", strong: true, edge: pxFmt(v.call.strike) });
+      if (o.walls && v.put) lines.push({ price: v.put.strike, rgb: rgbOf(o.putColor), dash: [], width: 1.5, label: "Put wall", strong: true, edge: pxFmt(v.put.strike) });
+      if (o.pain && v.pain) lines.push({ price: v.pain.strike, rgb: rgbOf(o.painColor), dash: [1, 3], width: 1, label: `Max pain ${fmtExpiry(v.pain.expiry)}`, strong: false, edge: pxFmt(v.pain.strike) });
+    }
+    if (chart?.candles.length) { layer.times = chart.candles.map((c) => c.t); layer.iv = CHART_INTERVALS[chart.interval]; }
+    layer.enabled = lines.length > 0 || boxes.length > 0;
+    layer.lines = lines;
+    layer.boxes = boxes;
+    layer.refresh();
+    // Axis pills: walls only (ranges stay off the axis to keep it calm).
+    const pills = lines.filter((l) => l.strong).map((l) => ({ price: l.price, rgb: l.rgb, strong: true }));
+    const key = JSON.stringify([pills.map((p) => [+p.price.toPrecision(6), p.rgb]), o.axis]);
+    if (key === optKeyRef.current) return;
+    optKeyRef.current = key;
+    for (const l of optAxisRef.current) { try { cs.removePriceLine(l); } catch { /* ignore */ } }
+    optAxisRef.current = [];
+    if (!o.axis) return;
+    for (const p of pills) {
+      optAxisRef.current.push(cs.createPriceLine({
+        price: p.price, color: `rgba(${p.rgb},1)`, lineVisible: false, axisLabelVisible: true, title: "",
+        axisLabelColor: `rgba(${p.rgb},${p.strong ? 0.9 : 0.35})`, axisLabelTextColor: p.strong ? "#08080A" : "#EDEDEF",
+      }));
+    }
+  }, [optView, settings.optlvl, chart]);
 
   // ── Chart type: bars / line / area get their own series on the price pane ──
   useEffect(() => {
@@ -1730,6 +1815,18 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         return `${n} flagged${last ? ` · Δ ${fmtUsd(last.net)}` : ""}`;
       }
       case "barstats": return chart?.deltaSource === "live" ? "delta since tab opened" : "";
+      case "optlvl": {
+        const v = optView;
+        if (!v) return vol?.loading ? "loading" : "—";
+        const parts: string[] = [];
+        if (settings.optlvl.walls) {
+          // Coins without full chains show no walls; the settings hint says why.
+          if (v.call || v.put) parts.push(`C ${v.call ? fmtPct(pctFrom(v.call.strike, v.spot)) : "—"} · P ${v.put ? fmtPct(pctFrom(v.put.strike, v.spot)) : "—"}`);
+        }
+        const d = v.ranges.find((m) => m.key === "1d") ?? v.moves.find((m) => m.key === "1d");
+        if (d) parts.push(`today ±${d.pct.toFixed(1)}%${v.source === "rv" ? " (realised)" : ""}`);
+        return parts.join("  ·  ");
+      }
       case "gex": {
         const s = vol?.surface;
         if (!s) return vol?.coverage === "none" ? `no listed ${coin} options` : "loading";
