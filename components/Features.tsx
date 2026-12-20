@@ -2,7 +2,6 @@
 import { useEffect, useRef, useState } from "react"
 import SurfaceTile from "./SurfaceTile"
 import LiveAnalytics from "./live/LiveAnalytics"
-import LiveChart from "./live/LiveChart"
 import LiveHeat from "./live/LiveHeat"
 import LiveRange from "./live/LiveRange"
 import { MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "framer-motion"
@@ -31,10 +30,9 @@ const FEATURES: Feature[] = [
     tag: "Terminal · Chart",
     title: "Read the flow, not just the price.",
     body: "Price tells you what happened. Order flow tells you why: who was aggressive, where size actually traded, and which levels the market is leaning on.",
-    img: "live:chart",
+    img: "/f-chart.webp",
     w: 1120,
-    h: 560,
-    live: "chart",
+    h: 526,
     alt: "The Mako chart on BTC-PERP 15m with VWAP bands, a volume profile marking POC, VAH and VAL, options gamma strikes at 58,000, 60,000 and 62,000, and a delta pane below",
     wide: true,
   },
@@ -166,7 +164,6 @@ function CardBody({ f, landed }: { f: Feature; landed?: boolean }) {
           <LiveBox boxRef={img as React.RefObject<HTMLDivElement>} f={f}>
             {f.live === "surface" && <SurfaceTile landed={landed} />}
             {f.live === "analytics" && <LiveAnalytics landed={landed} />}
-            {f.live === "chart" && <LiveChart landed={landed} />}
             {f.live === "heat" && <LiveHeat landed={landed} />}
             {f.live === "range" && <LiveRange landed={landed} />}
           </LiveBox>

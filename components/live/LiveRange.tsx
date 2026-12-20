@@ -27,7 +27,7 @@ const B: Read = {
   h1Title: "Breakout likely", h1Color: "#EDEDEF", h1Mid: Math.sqrt(0.63 * 1.13), h1Lo: 46307, h1Hi: 46589, when: "BTC · 20 Dec, 22:30 IST",
 }
 
-const HOLD = 3600, MOVE = 1300, CYCLE = 2 * (HOLD + MOVE)
+const HOLD = 2200, MOVE = 750, CYCLE = 2 * (HOLD + MOVE)
 const smooth = (x: number) => x * x * x * (x * (6 * x - 15) + 10) // smootherstep
 /** 0 = read A, 1 = read B, smooth in between. */
 function blendAt(t: number) {
