@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useRef, useState } from "react"
-import { MotionConfig, motion, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "framer-motion"
+import SurfaceTile from "./SurfaceTile"
+import { MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll, useSpring, useTransform, type MotionValue } from "framer-motion"
 
 // Scroll-stacking feature cards, adapted from "Project Deck" by Aakash Mehra (21st.dev).
 // The section is STEP svh of scroll per card with a sticky stage. As you scroll, the next card
@@ -9,7 +10,7 @@ import { MotionConfig, motion, useReducedMotion, useScroll, useSpring, useTransf
 // card. Reduced motion: cards just swap in place. Phones (< 768px): a plain stacked list, since a
 // pinned card with copy + screenshot doesn't fit a phone screen.
 
-type Feature = { tag: string; title: string; body: string; img: string; w: number; h: number; alt: string; wide?: boolean }
+type Feature = { tag: string; title: string; body: string; img: string; w: number; h: number; alt: string; wide?: boolean; live?: "surface" }
 
 const FEATURES: Feature[] = [
   {
@@ -51,6 +52,17 @@ const FEATURES: Feature[] = [
     alt: "Mako Analytics for BTC with Overview, Market pulse, Volatility and Cost basis tabs: price, open interest, funding, volume, sharps vs donors and cumulative returns by session",
     wide: true,
   },
+  {
+    tag: "Analytics · Volatility",
+    title: "See what options are pricing in.",
+    body: "Options put a price on how far a coin could move. Mako maps it across every expiry, so you can see how big a move is priced for this week, and where traders are paying up for protection.",
+    img: "live:surface",
+    w: 1120,
+    h: 520,
+    alt: "",
+    wide: true,
+    live: "surface",
+  },
 ]
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
@@ -77,12 +89,12 @@ function useIsPhone() {
   return phone
 }
 
-function CardBody({ f }: { f: Feature }) {
+function CardBody({ f, landed }: { f: Feature; landed?: boolean }) {
   // Wide cards: the screenshot is centred, so line the copy up with the screenshot's left edge
   // (its width depends on the card height, so measure it and follow resizes).
   const box = useRef<HTMLDivElement>(null)
   const copy = useRef<HTMLDivElement>(null)
-  const img = useRef<HTMLImageElement>(null)
+  const img = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!f.wide) return
     const b = box.current, c = copy.current, i = img.current
@@ -104,7 +116,13 @@ function CardBody({ f }: { f: Feature }) {
         <p className="fcard-body">{f.body}</p>
       </div>
       <figure className="fcard-shot">
-        <img ref={img} src={f.img} alt={f.alt} width={f.w} height={f.h} loading="lazy" decoding="async" />
+        {f.live === "surface" ? (
+          <div ref={img as React.RefObject<HTMLDivElement>} className="fcard-live" style={{ aspectRatio: `${f.w} / ${f.h}` }}>
+            <SurfaceTile landed={landed} />
+          </div>
+        ) : (
+          <img ref={img as React.RefObject<HTMLImageElement>} src={f.img} alt={f.alt} width={f.w} height={f.h} loading="lazy" decoding="async" />
+        )}
       </figure>
     </div>
   )
@@ -123,6 +141,10 @@ function Card({ f, i, count, progress, still }: { f: Feature; i: number; count: 
   const filter = useTransform(progress, (v) => `blur(${((1 - arrived(i, v, count)) ** 2 * 12 + above(v) * 1.1).toFixed(2)}px)`)
   const dim = useTransform(progress, (v) => above(v) * 0.07)
   const stillY = useTransform(progress, (v) => (arrived(i, v, count) >= 0.5 ? "0svh" : "110svh"))
+  // live cards start their animation once the card has landed and sits on top
+  const isLanded = (v: number) => arrived(i, v, count) > 0.97 && above(v) < 0.3
+  const [landed, setLanded] = useState(false)
+  useMotionValueEvent(progress, "change", (v) => { if (f.live) setLanded(isLanded(v)) })
 
   return (
     <motion.article
@@ -130,7 +152,7 @@ function Card({ f, i, count, progress, still }: { f: Feature; i: number; count: 
       aria-label={f.title}
       style={{ zIndex: i + 1, ...(still ? { y: stillY } : { y, rotateX, scale, filter }) }}
     >
-      <CardBody f={f} />
+      <CardBody f={f} landed={landed} />
       <motion.div aria-hidden className="deck-dim" style={{ opacity: still ? 0 : dim }} />
     </motion.article>
   )
