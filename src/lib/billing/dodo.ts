@@ -18,10 +18,10 @@ type Paid = Exclude<Plan, "free">;
 // Product ids per mode (not secret). Test ids come from the Dodo dashboard in Test mode.
 const PRODUCTS: Record<"test" | "live", Partial<Record<`${Paid}:${Period}`, string>>> = {
   test: {
-    // "pro:month": "pdt_…",
-    // "pro:year": "pdt_…",
+    "pro:month": "pdt_0NuZZl8fPhycnQtsXEmce",
+    "pro:year": "pdt_0NuZlZBygc9dvJQ1l86tW",
     "founder:month": "pdt_0NuZcqfF8hNkcQsjTqRFL",
-    // "founder:year": "pdt_…",
+    "founder:year": "pdt_0NuZlk2uLVdPlZ4bR0xy7",
   },
   live: {},
 };
