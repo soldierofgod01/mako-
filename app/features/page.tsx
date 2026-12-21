@@ -5,10 +5,23 @@ import PointerGlow from "@/components/PointerGlow"
 export const metadata: Metadata = {
   title: "Features · Mako",
   description:
-    "Mako's analytics for every Hyperliquid perp: overview, key levels, market pulse, volatility, options and trader cost basis, each with a plain-English read.",
+    "What's in Mako for every Hyperliquid perp: the range and flow read, order flow and liquidations on the chart, a screener with a positioning map, and six analytics views.",
 }
 
-// Analytics gets the room. Everything else is a short line and a list of names.
+// Same order as the homepage cards: Terminal read → Chart → Screener → Analytics.
+// Only what Mako does that a normal charting app doesn't; no table-stakes features.
+const TERMINAL = [
+  { name: "Range regime", body: "The expected range for the next 4 hours, whether volatility is quiet or loud for that coin, and the odds each edge gets taken out." },
+  { name: "Flow read", body: "Net buying or selling as a share of volume over 5m, 15m and 1h, and what open interest is doing with it." },
+]
+
+const CHART = ["Order book heatmap", "Liquidation map", "Liquidation heatmap", "Footprint", "Delta and CVD", "Large trades", "Absorption", "Volume profile", "VWAP bands", "Open interest regimes", "Funding", "Options levels"]
+
+const SCREENER = [
+  { name: "Every perp, one table", body: "Moves, open interest, funding and relative volume for 170+ coins, sorted however you want." },
+  { name: "Positioning map", body: "Every coin plotted by its move against how the crowd is positioned, with the setups worth a look called out." },
+]
+
 const VIEWS = [
   {
     name: "Overview",
@@ -42,29 +55,6 @@ const VIEWS = [
   },
 ]
 
-const SHORT = [
-  {
-    title: "On the chart",
-    line: "Order flow and positioning drawn on every Hyperliquid timeframe.",
-    tags: ["Order book heatmap", "Liquidation map", "Liquidation heatmap", "Footprint", "Delta and CVD", "Large trades", "Absorption", "Volume profile", "VWAP", "Open interest regimes", "Funding", "Options levels", "9 technicals", "51 drawing tools"],
-  },
-  {
-    title: "In the Terminal",
-    line: "The read next to your chart.",
-    tags: ["Next 4h range", "Breakout odds per edge", "Net buying or selling", "Order book with imbalance"],
-  },
-  {
-    title: "Screener",
-    line: "Every perp in one table, or on one map.",
-    tags: ["Price, OI and funding moves", "Relative volume", "Positioning map", "Favourites"],
-  },
-  {
-    title: "Your workspace",
-    line: "Set it up once and it follows you.",
-    tags: ["Setups on keys 1 to 9", "15 chart themes", "Synced to your account", "Chart snapshots"],
-  },
-]
-
 export default function FeaturesPage() {
   return (
     <main>
@@ -72,48 +62,70 @@ export default function FeaturesPage() {
       <SiteNav home={false} />
 
       <section className="fp-hero">
-        <h1 className="h2 fp-title">Analytics that read the market</h1>
-        <p className="sub">Six views for every Hyperliquid perp. Each one tells you what the chart is saying, not just what it shows.</p>
+        <h1 className="h2 fp-title">What’s inside Mako</h1>
+        <p className="sub">The read, the chart, the screener and the analytics, for every Hyperliquid perp.</p>
+      </section>
+
+      <section className="fp-sec" aria-labelledby="fp-t">
+        <div className="fp-side">
+          <h2 id="fp-t" className="fp-stitle">Terminal</h2>
+          <p className="fp-sline">The read next to your chart, updated as the tape prints.</p>
+        </div>
+        <div className="fp-views">
+          {TERMINAL.map((v) => (
+            <article key={v.name} className="fp-view fp-small glow">
+              <h3 className="fp-vname">{v.name}</h3>
+              <p className="fp-vbody">{v.body}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="fp-sec" aria-labelledby="fp-c">
+        <div className="fp-side">
+          <h2 id="fp-c" className="fp-stitle">Chart</h2>
+          <p className="fp-sline">Order flow, liquidity and positioning drawn on every Hyperliquid timeframe.</p>
+        </div>
+        <div className="fp-view fp-small glow">
+          <ul className="fp-tags">
+            {CHART.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="fp-sec" aria-labelledby="fp-s">
+        <div className="fp-side">
+          <h2 id="fp-s" className="fp-stitle">Screener</h2>
+          <p className="fp-sline">Find the coin worth opening.</p>
+        </div>
+        <div className="fp-views">
+          {SCREENER.map((v) => (
+            <article key={v.name} className="fp-view fp-small glow">
+              <h3 className="fp-vname">{v.name}</h3>
+              <p className="fp-vbody">{v.body}</p>
+            </article>
+          ))}
+        </div>
       </section>
 
       <section className="fp-sec" aria-labelledby="fp-an">
         <div className="fp-side">
           <h2 id="fp-an" className="fp-stitle">Analytics</h2>
-          <p className="fp-sline">The main event. Six views, each with a plain-English read of what the data is saying.</p>
+          <p className="fp-sline">Six views, each with a plain-English read of what the data is saying.</p>
         </div>
         <div className="fp-views">
-        {VIEWS.map((v) => (
-          <article key={v.name} className="fp-view glow">
-            <h2 className="fp-vname">{v.name}</h2>
-            <p className="fp-vbody">{v.body}</p>
-            <ul className="fp-vpoints">
-              {v.points.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          </article>
-        ))}
-        </div>
-      </section>
-
-      <section className="fp-sec" aria-labelledby="fp-more-title">
-        <div className="fp-side">
-          <h2 id="fp-more-title" className="fp-stitle">Also inside</h2>
-          <p className="fp-sline">The chart, the Terminal, the Screener and your setup.</p>
-        </div>
-        <div className="fp-rows glow">
-          {SHORT.map((g) => (
-            <div key={g.title} className="fp-row">
-              <div>
-                <h3 className="fp-rtitle">{g.title}</h3>
-                <p className="fp-rline">{g.line}</p>
-              </div>
-              <ul className="fp-tags">
-                {g.tags.map((t) => (
-                  <li key={t}>{t}</li>
+          {VIEWS.map((v) => (
+            <article key={v.name} className="fp-view glow">
+              <h3 className="fp-vname">{v.name}</h3>
+              <p className="fp-vbody">{v.body}</p>
+              <ul className="fp-vpoints">
+                {v.points.map((p) => (
+                  <li key={p}>{p}</li>
                 ))}
               </ul>
-            </div>
+            </article>
           ))}
         </div>
       </section>

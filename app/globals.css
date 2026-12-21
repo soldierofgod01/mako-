@@ -240,6 +240,9 @@ button, input { font: inherit; }
 .fp-sline { margin: 12px 0 0; font-size: 15.5px; line-height: 1.55; color: var(--muted); max-width: 280px; text-wrap: pretty; }
 .fp-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .fp-view { border-radius: 22px; padding: 32px 30px 28px; }
+.fp-small { padding: 26px 28px 26px; }
+.fp-small .fp-vname { font-size: 20px; }
+.fp-small .fp-vbody { margin-top: 8px; font-size: 14.5px; }
 .fp-vname { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(22px, 2vw, 28px); letter-spacing: -0.03em; color: var(--ink); }
 .fp-vbody { margin: 10px 0 0; font-size: 15px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
 .fp-vpoints { list-style: none; margin: 22px 0 0; padding: 0; display: grid; }
