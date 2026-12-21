@@ -194,38 +194,27 @@ button, input { font: inherit; }
 .stat-n { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(34px, 3.6vw, 52px); line-height: 1; letter-spacing: -0.035em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .stat-label { margin: 0; font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--faint); }
 
-/* see all features */
-.all-feat { display: flex; justify-content: center; padding: 0 24px; }
-.all-feat + .markets { padding-top: 96px; }
-.all-feat-btn {
-  display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 24px; border-radius: 999px;
-  background: #fff; border: 1px solid rgba(11, 18, 32, 0.14); color: var(--ink); font-size: 15px; font-weight: 600;
-  box-shadow: 0 1px 2px rgba(11, 18, 32, 0.04); transition: border-color 0.15s, box-shadow 0.15s;
+/* "there's more" block after the stacking cards */
+.more { padding: 72px 24px; }
+/* the last stacking card leaves (100svh − 48px − card) of empty stage below it; pull up so the gap above = gap below */
+@media (min-width: 768px) { .more { margin-top: calc(min(82svh, 720px) + 48px - 100svh); } }
+.more-in { max-width: 1192px; margin: 0 auto; padding: 72px 24px 64px; border-radius: 24px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+.more-tags { list-style: none; margin: 32px 0 0; padding: 0 24px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 760px; }
+.more-tags li { height: 34px; padding: 0 14px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font-size: 13.5px; color: var(--ink); }
+.more-btn {
+  margin-top: 36px; height: 52px; padding: 0 26px; display: inline-flex; align-items: center; gap: 10px; border-radius: 12px;
+  background: var(--ink); color: #fff; font-size: 16px; font-weight: 600; transition: background 0.15s;
 }
-.all-feat-btn svg { transition: transform 0.2s; }
-.all-feat-btn:hover { border-color: rgba(11, 18, 32, 0.28); box-shadow: 0 8px 24px -12px rgba(11, 18, 32, 0.25); }
-.all-feat-btn:hover svg { transform: translateX(3px); }
-
-/* ice-blue pointer spotlight (cards with .glow) */
-.glow {
-  --spot: 280px;
-  --at: calc(var(--gx, -9999) * 1px) calc(var(--gy, -9999) * 1px);
-  position: relative; isolation: auto;
-  background-color: #fff;
-  background-image: radial-gradient(var(--spot) var(--spot) at var(--at), rgba(120, 184, 249, 0.12), transparent 100%);
-  background-attachment: fixed;
+.more-btn:hover { background: #1c2a44; }
+.more-btn svg { transition: transform 0.2s; }
+.more-btn:hover svg { transform: translateX(3px); }
+.more + .markets { padding-top: 0; }
+@media (max-width: 640px) {
+  .more { padding: 40px 14px; }
+  .more-in { padding: 48px 8px 40px; }
+  .more-tags { padding: 0 8px; }
+  .nav-feat { display: none; }
 }
-.glow::before, .glow::after {
-  content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
-  padding: 1.5px;
-  background: radial-gradient(calc(var(--spot) * 0.8) calc(var(--spot) * 0.8) at var(--at), rgba(84, 160, 245, 0.95), rgba(120, 184, 249, 0.35) 45%, transparent 100%);
-  background-attachment: fixed;
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
-}
-/* soft halo outside the edge */
-.glow::after { z-index: -1; padding: 6px; inset: -4px; filter: blur(10px); opacity: 0.55; }
 
 /* features page */
 .fp-hero { padding: 168px 24px 24px; text-align: center; }
@@ -313,8 +302,6 @@ button, input { font: inherit; }
   .fp-view { padding: 26px 22px 22px; }
   .fp-rows { padding: 4px 20px; }
   .fp-tags li { white-space: normal; height: auto; min-height: 32px; }
-  .all-feat { padding-top: 24px; }
-  .all-feat + .markets { padding-top: 72px; }
   .close { padding: 24px 14px 80px; }
   .close-in { padding: 56px 20px; }
 }

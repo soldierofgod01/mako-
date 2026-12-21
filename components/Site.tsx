@@ -16,6 +16,7 @@ export function SiteNav({ home = true }: { home?: boolean }) {
             <span className="wordmark">MAKO</span>
           </a>
           <div className="nav-right">
+            <a href="/features" className="nav-login nav-feat">Features</a>
             <a href={DISCORD} className="nav-icon" target="_blank" rel="noopener noreferrer" aria-label="Join the Mako Discord" title="Discord">
               <DiscordMark size={20} />
             </a>
