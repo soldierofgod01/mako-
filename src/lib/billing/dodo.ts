@@ -20,7 +20,7 @@ const PRODUCTS: Record<"test" | "live", Partial<Record<`${Paid}:${Period}`, stri
   test: {
     // "pro:month": "pdt_…",
     // "pro:year": "pdt_…",
-    // "founder:month": "pdt_…",
+    "founder:month": "pdt_0NuZcqfF8hNkcQsjTqRFL",
     // "founder:year": "pdt_…",
   },
   live: {},
