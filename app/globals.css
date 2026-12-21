@@ -236,7 +236,7 @@ button, input { font: inherit; }
 .fp-vbody { margin: 10px 0 0; font-size: 15px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
 .fp-vpoints { list-style: none; margin: 22px 0 0; padding: 0; display: grid; }
 .fp-vpoints li { position: relative; padding: 10px 0 10px 20px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.45; color: var(--ink); }
-.fp-vpoints li::before { content: ""; position: absolute; left: 1px; top: 16px; width: 7px; height: 7px; border-radius: 2px; background: var(--ice); }
+.fp-vpoints li::before { content: ""; position: absolute; left: 1px; top: 16px; width: 7px; height: 7px; border-radius: 2px; background: var(--ink); }
 .fp-rows { border-radius: 22px; padding: 8px 30px; }
 .fp-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 28px; padding: 24px 0; border-top: 1px solid var(--line); align-items: start; }
 .fp-row:first-child { border-top: 0; }
