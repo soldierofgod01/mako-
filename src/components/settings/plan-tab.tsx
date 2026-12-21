@@ -93,7 +93,7 @@ export function PlanTab() {
     <div className="flex flex-col gap-4 pt-1">
       <div className="flex items-center justify-between">
         <div className="text-[14px] text-[#9B9BA0]">
-          {card && !card.cancel_at_end ? <>You&apos;re on <span className="text-white">Mako Pro</span>. Renews by card on <span className="text-white">{fmtDate(renews)}</span>.</> : pro ? <>You&apos;re on <span className="text-white">Mako Pro</span> until <span className="text-white">{fmtDate(data.paid_until)}</span>{card ? ", then it ends (cancelled)" : ""}.</> : founder ? <>Founder price for early members, kept while you stay subscribed.</> : <>Pick a plan.</>}
+          {card && !card.cancel_at_end ? <>You&apos;re on <span className="text-white">Mako Pro</span>. Renews by card on <span className="text-white">{fmtDate(renews)}</span>.</> : pro ? <>You&apos;re on <span className="text-white">Mako Pro</span> until <span className="text-white">{fmtDate(data.paid_until)}</span>{card ? ". Card renewal is cancelled" : data.card ? ". Card subscription cancelled, no more charges" : ""}.</> : founder ? <>Founder price for early members, kept while you stay subscribed.</> : <>Pick a plan.</>}
         </div>
         <div className="flex items-center h-8 rounded-full border border-white/[0.1] p-0.5">
           {(["month", "year"] as Period[]).map((p) => (
