@@ -11,7 +11,7 @@
 // ═══════════════════════════════════════════════════════════════
 import { NextResponse } from "next/server";
 import { db, mirrorToClerk } from "@/lib/billing/server";
-import { getSubscription, planForProduct, verifyWebhook } from "@/lib/billing/dodo";
+import { dodoConfigured, getSubscription, planForProduct, verifyWebhook } from "@/lib/billing/dodo";
 import type { BillingState } from "@/lib/billing/plans";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +32,7 @@ type Event = {
 };
 
 export async function POST(req: Request) {
+  if (!dodoConfigured()) return NextResponse.json({ error: "Card payments aren't set up" }, { status: 503 });
   const text = await req.text();
   const ok = verifyWebhook(text, {
     id: req.headers.get("webhook-id"),

@@ -28,6 +28,8 @@ const PRODUCTS: Record<"test" | "live", Partial<Record<`${Paid}:${Period}`, stri
 const MODE_PRODUCTS = PRODUCTS[LIVE ? "live" : "test"];
 
 export function dodoConfigured() {
+  // Production only ever runs in live mode: a test key there must not open card checkout.
+  if (process.env.VERCEL_ENV === "production" && !LIVE) return false;
   return !!process.env.DODO_API_KEY && !!process.env.DODO_WEBHOOK_SECRET;
 }
 
