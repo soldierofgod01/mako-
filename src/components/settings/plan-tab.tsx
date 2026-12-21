@@ -3,6 +3,9 @@
 // Settings → Plan: Free and Pro as pricing cards (Bias-card glows: grey for
 // Free, ice blue for Pro), a Monthly / Yearly switch, and checkout inside
 // the Pro card:
+//   • Card (Dodo): auto-renewing subscription on Dodo's hosted page; its
+//     webhook turns Pro on. Card subscribers get "Manage billing" (Dodo's
+//     portal: change card, cancel, invoices) instead of a second checkout.
 //   • Crypto checkout (NOWPayments): any coin/network, any wallet or
 //     exchange. Opens NOWPayments' page; its webhook turns Pro on.
 //   • USDC on Hyperliquid (no fee): enter the address you'll send from,
@@ -78,6 +81,9 @@ export function PlanTab() {
 
   const pro = data.plan !== "free";
   const founder = data.offer === "founder";
+  const card = data.card?.status === "active" ? data.card : null;
+  // paid_until is the next charge plus a day of grace; show the charge date.
+  const renews = card && data.paid_until ? new Date(Date.parse(data.paid_until) - 86_400_000).toISOString() : null;
   const m = data.prices.month, y = data.prices.year;
   const price = period === "month" ? m : y;
   const list = LIST[period];
@@ -87,7 +93,7 @@ export function PlanTab() {
     <div className="flex flex-col gap-4 pt-1">
       <div className="flex items-center justify-between">
         <div className="text-[14px] text-[#9B9BA0]">
-          {pro ? <>You&apos;re on <span className="text-white">Mako Pro</span> until <span className="text-white">{fmtDate(data.paid_until)}</span>.</> : founder ? <>Founder price for early members, kept while you stay subscribed.</> : <>Pick a plan.</>}
+          {card && !card.cancel_at_end ? <>You&apos;re on <span className="text-white">Mako Pro</span>. Renews by card on <span className="text-white">{fmtDate(renews)}</span>.</> : pro ? <>You&apos;re on <span className="text-white">Mako Pro</span> until <span className="text-white">{fmtDate(data.paid_until)}</span>{card ? ", then it ends (cancelled)" : ""}.</> : founder ? <>Founder price for early members, kept while you stay subscribed.</> : <>Pick a plan.</>}
         </div>
         <div className="flex items-center h-8 rounded-full border border-white/[0.1] p-0.5">
           {(["month", "year"] as Period[]).map((p) => (
@@ -134,7 +140,7 @@ export function PlanTab() {
               <PricingCard.Period>/{period === "month" ? "month" : "year"}</PricingCard.Period>
               {price < list && <PricingCard.OriginalPrice>${list}</PricingCard.OriginalPrice>}
             </PricingCard.Price>
-            {data.intent ? <Paying s={data} onChange={set} /> : <Checkout s={data} period={period} onChange={set} />}
+            {card ? <ManageCard /> : data.intent ? <Paying s={data} onChange={set} /> : <Checkout s={data} period={period} onChange={set} />}
           </PricingCard.Header>
           <PricingCard.Body>
             <Features items={PRO_FEATURES} accent />
@@ -162,15 +168,29 @@ const btn = "h-10 w-full rounded-lg text-[14px] font-semibold transition-colors 
 
 function Checkout({ s, period, onChange }: { s: Resp; period: Period; onChange: (r: Resp) => void }) {
   const [open, setOpen] = useState(false);
-  const [network, setNetwork] = useState<Network>("np");
+  const [network, setNetwork] = useState<Network | "card">("card");
   const [payer, setPayer] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const pro = s.plan !== "free";
-  const valid = network === "np" || /^0x[0-9a-fA-F]{40}$/.test(payer.trim());
+  const valid = network === "np" || network === "card" || /^0x[0-9a-fA-F]{40}$/.test(payer.trim());
 
   const start = async () => {
     setErr(null); setBusy(true);
+    if (network === "card") {
+      // Same pop-up trick as crypto: open the tab inside the click.
+      const tab = window.open("", "_blank");
+      try {
+        const r = await fetch("/api/billing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "card", period }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.url) throw new Error(j.error ?? "Something went wrong");
+        if (tab) tab.location.href = j.url; else window.location.href = j.url;
+      } catch (e) {
+        tab?.close();
+        setErr(e instanceof Error ? e.message : "Something went wrong");
+      } finally { setBusy(false); }
+      return;
+    }
     // Open the tab inside the click so pop-up blockers allow it; point it at the invoice once it exists.
     const tab = network === "np" ? window.open("", "_blank") : null;
     try {
@@ -190,12 +210,14 @@ function Checkout({ s, period, onChange }: { s: Resp; period: Period; onChange: 
   }
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg border border-white/[0.08]">
-        {([["np", "Crypto"], ["hl", "Hyperliquid USDC"]] as const).map(([v, label]) => (
+      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg border border-white/[0.08]">
+        {([["card", "Card"], ["np", "Crypto"], ["hl", "HL USDC"]] as const).map(([v, label]) => (
           <button key={v} onClick={() => setNetwork(v)} className={cn("h-7 rounded-md text-[13px] font-medium transition-colors", network === v ? "bg-white/[0.1] text-white" : "text-[#8E8E96] hover:text-white")}>{label}</button>
         ))}
       </div>
-      {network === "np" ? (
+      {network === "card" ? (
+        <div className="text-[13px] text-[#8E8E96] leading-relaxed">Visa, Mastercard and more. Renews automatically, cancel any time.</div>
+      ) : network === "np" ? (
         <div className="text-[13px] text-[#8E8E96] leading-relaxed">USDC, USDT, BTC, ETH, SOL and more, from any wallet or exchange.</div>
       ) : (
         <input
@@ -210,8 +232,36 @@ function Checkout({ s, period, onChange }: { s: Resp; period: Period; onChange: 
       {err && <div className="text-[13px] text-[#F87171]">{err}</div>}
       <button onClick={start} disabled={!valid || busy} className={cn(btn, "bg-white text-black hover:bg-white/90 flex items-center justify-center gap-2")}>
         {busy && <CircleNotch size={14} className="animate-spin" />}
-        {network === "np" ? "Continue to payment" : "Continue"}
+        {network === "hl" ? "Continue" : "Continue to payment"}
       </button>
+    </div>
+  );
+}
+
+function ManageCard() {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const open = async () => {
+    setErr(null); setBusy(true);
+    const tab = window.open("", "_blank");
+    try {
+      const r = await fetch("/api/billing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "portal" }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.url) throw new Error(j.error ?? "Something went wrong");
+      if (tab) tab.location.href = j.url; else window.location.href = j.url;
+    } catch (e) {
+      tab?.close();
+      setErr(e instanceof Error ? e.message : "Something went wrong");
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <button onClick={open} disabled={busy} className={cn(btn, "border border-white/[0.16] text-white hover:border-white/[0.3] flex items-center justify-center gap-2")}>
+        {busy && <CircleNotch size={14} className="animate-spin" />}
+        Manage billing
+      </button>
+      <div className="text-[12.5px] text-[#8E8E96]">Change card, cancel or download invoices.</div>
+      {err && <div className="text-[13px] text-[#F87171]">{err}</div>}
     </div>
   );
 }
@@ -349,7 +399,7 @@ export function AdminTab() {
             <AdminLine
               key={String(p.created_at) + p.user_id + String(p.tx)}
               left={p.email || p.user_id}
-              right={`${p.source === "manual" ? (p.plan === "free" ? "Removed" : `Set ${p.plan}`) : `$${usd(Number(p.amount))} · ${NETWORK_LABEL[p.source as Network] ?? p.source}`}${p.ends ? ` · until ${fmtDate(p.ends)}` : ""} · ${fmtDate(p.created_at ?? null)}`}
+              right={`${p.source === "manual" ? (p.plan === "free" ? "Removed" : `Set ${p.plan}`) : `${p.amount != null ? `$${usd(Number(p.amount))}` : "Charge"} · ${p.source === "dodo" ? "Card" : NETWORK_LABEL[p.source as Network] ?? p.source}`}${p.ends ? ` · until ${fmtDate(p.ends)}` : ""} · ${fmtDate(p.created_at ?? null)}`}
               sub={p.note ?? undefined}
             />
           ))}
