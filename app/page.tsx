@@ -49,12 +49,7 @@ export default function Home() {
       <section className="more" aria-labelledby="more-title">
         <div className="more-in glow">
           <h2 id="more-title" className="h2">That’s four. There’s a lot more.</h2>
-          <p className="sub sub-sm">Every tool in Mako, from the order book heatmap to a 3D volatility surface.</p>
-          <ul className="more-tags">
-            {["Liquidation map", "Order book heatmap", "Footprint", "Positioning map", "Options levels", "Volatility surface", "Key levels", "Cost basis"].map((t) => (
-              <li key={t}>{t}</li>
-            ))}
-          </ul>
+          <p className="sub sub-sm">Every tool in Mako, from the order book heatmap to a 3D volatility surface, and more.</p>
           <Link href="/features" className="more-btn">
             See all features
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
