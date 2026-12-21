@@ -26,7 +26,10 @@ const ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
 const noStore = { "Cache-Control": "no-store" };
 
 async function respond(state: BillingState, admin: boolean) {
-  return NextResponse.json({ ...state, pay_to: PAY_ADDRESS, admin }, { headers: noStore });
+  // Card checkout shows only when Dodo is set up for this environment and both of the
+  // user's products exist (live has no keys or product ids until Dodo approves).
+  const card_enabled = dodoConfigured() && !!productFor(state.offer, "month") && !!productFor(state.offer, "year");
+  return NextResponse.json({ ...state, pay_to: PAY_ADDRESS, admin, card_enabled }, { headers: noStore });
 }
 
 export async function GET() {

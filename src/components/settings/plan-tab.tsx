@@ -22,7 +22,7 @@ import { Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settin
 import { setViewAsFree, useViewAsFree } from "@/lib/billing/use-plan";
 import * as PricingCard from "@/components/ui/pricing-card";
 
-type Resp = BillingState & { pay_to: string; admin: boolean };
+type Resp = BillingState & { pay_to: string; admin: boolean; card_enabled?: boolean };
 
 const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
 const usd = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
@@ -168,7 +168,8 @@ const btn = "h-10 w-full rounded-lg text-[14px] font-semibold transition-colors 
 
 function Checkout({ s, period, onChange }: { s: Resp; period: Period; onChange: (r: Resp) => void }) {
   const [open, setOpen] = useState(false);
-  const [network, setNetwork] = useState<Network | "card">("card");
+  const cardOn = !!s.card_enabled;
+  const [network, setNetwork] = useState<Network | "card">(cardOn ? "card" : "np");
   const [payer, setPayer] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -210,8 +211,8 @@ function Checkout({ s, period, onChange }: { s: Resp; period: Period; onChange: 
   }
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg border border-white/[0.08]">
-        {([["card", "Card"], ["np", "Crypto"], ["hl", "HL USDC"]] as const).map(([v, label]) => (
+      <div className={cn("grid gap-1 p-0.5 rounded-lg border border-white/[0.08]", cardOn ? "grid-cols-3" : "grid-cols-2")}>
+        {(cardOn ? ([["card", "Card"], ["np", "Crypto"], ["hl", "HL USDC"]] as const) : ([["np", "Crypto"], ["hl", "Hyperliquid USDC"]] as const)).map(([v, label]) => (
           <button key={v} onClick={() => setNetwork(v)} className={cn("h-7 rounded-md text-[13px] font-medium transition-colors", network === v ? "bg-white/[0.1] text-white" : "text-[#8E8E96] hover:text-white")}>{label}</button>
         ))}
       </div>
