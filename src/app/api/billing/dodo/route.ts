@@ -63,7 +63,9 @@ export async function POST(req: Request) {
     }
     const next = Date.parse(sub.next_billing_date);
     const until = Number.isFinite(next) ? new Date(next + GRACE_MS).toISOString() : null;
-    const charge = type === "payment.succeeded" && d.payment_id ? d : type === "subscription.renewed" && d.payment_id ? d : null;
+    // A $0 card check at the start of a free period isn't a charge.
+    const paidEvent = (type === "payment.succeeded" || type === "subscription.renewed") && !!d.payment_id && d.total_amount !== 0;
+    const charge = paidEvent ? d : null;
     const amount = charge && typeof charge.total_amount === "number" && String(charge.currency ?? "").toUpperCase() === "USD" ? charge.total_amount / 100 : null;
     const r = await db<BillingState & { user_id?: string; credited?: boolean }>("billing_dodo_sync", {
       p_user: user,

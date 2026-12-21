@@ -77,7 +77,12 @@ export async function POST(req: Request) {
       const origin = `https://${req.headers.get("x-forwarded-host") ?? new URL(req.url).host}`;
       const email = user?.primaryEmailAddress?.emailAddress ?? null;
       const name = [user?.firstName, user?.lastName].filter(Boolean).join(" ") || null;
+      // Already paid (crypto or a cancelled card): start charging when that time runs out,
+      // so switching to card doesn't pay twice for the same days.
+      const left = state.plan !== "free" && state.paid_until ? Date.parse(state.paid_until) - Date.now() : 0;
+      const trialDays = left > 0 ? Math.ceil(left / 86_400_000) : 0;
       const s = await createCheckout({
+        trialDays,
         productId,
         email,
         name,

@@ -67,6 +67,8 @@ export async function createCheckout(p: {
   returnUrl: string;
   cancelUrl: string;
   metadata: Record<string, string>;
+  /** Days before the first charge (Pro already paid until then). 0 = charge now. */
+  trialDays?: number;
 }): Promise<{ sessionId: string; url: string }> {
   const r = await api<{ session_id: string; checkout_url: string | null }>("POST", "/checkouts", {
     product_cart: [{ product_id: p.productId, quantity: 1 }],
@@ -74,6 +76,7 @@ export async function createCheckout(p: {
     return_url: p.returnUrl,
     cancel_url: p.cancelUrl,
     metadata: p.metadata,
+    ...(p.trialDays ? { subscription_data: { trial_period_days: Math.min(p.trialDays, 10_000) } } : {}),
   });
   if (!r.checkout_url) throw new Error("dodo checkout: no url");
   return { sessionId: r.session_id, url: r.checkout_url };

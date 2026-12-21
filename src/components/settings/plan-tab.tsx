@@ -216,7 +216,10 @@ function Checkout({ s, period, onChange }: { s: Resp; period: Period; onChange: 
         ))}
       </div>
       {network === "card" ? (
-        <div className="text-[13px] text-[#8E8E96] leading-relaxed">Visa, Mastercard and more. Tax is added at checkout. Renews automatically, cancel any time.</div>
+        <div className="text-[13px] text-[#8E8E96] leading-relaxed">
+          Visa, Mastercard and more. Tax is added at checkout.{" "}
+          {pro && s.paid_until ? <>First charge on <span className="text-white">{fmtDate(s.paid_until)}</span>, when your current Pro ends. Renews after that, cancel any time.</> : <>Renews automatically, cancel any time.</>}
+        </div>
       ) : network === "np" ? (
         <div className="text-[13px] text-[#8E8E96] leading-relaxed">USDC, USDT, BTC, ETH, SOL and more, from any wallet or exchange.</div>
       ) : (
