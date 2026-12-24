@@ -3,10 +3,10 @@ import Link from "next/link"
 // Four tools the page hasn't shown yet. Set `img` (a dark app screenshot in public/) to fill a tile;
 // until then it shows a placeholder.
 const TOOLS: { name: string; line: string; img?: string }[] = [
-  { name: "Order book heatmap", line: "Where size is sitting, and whether it stays there." },
+  { name: "Liquidation heatmap", line: "Where 11,000+ tracked wallets get liquidated.", img: "/t-liq.webp" },
   { name: "3D volatility surface", line: "What options are pricing in, across every expiry." },
   { name: "Options walls", line: "The strikes carrying the most gamma." },
-  { name: "Liquidation map", line: "Where 11,000+ tracked wallets get liquidated." },
+  { name: "Order book heatmap", line: "Where size is sitting, and whether it stays there." },
 ]
 
 export default function More() {
