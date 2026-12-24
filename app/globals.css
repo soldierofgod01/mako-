@@ -330,6 +330,8 @@ button, input { font: inherit; }
 .er-read b { font-weight: 600; color: #fff; }
 @container (max-width: 480px) { .er-read { display: none; } }
 @media (prefers-reduced-motion: reduce) { .draw, [data-seen] .draw { clip-path: none; transition: none; } .er-late, .er[data-seen] .er-late { opacity: 1; transition: none; } }
+/* the big frames sit above the page like the tool cards, but never move */
+.tour-stage, .cs { box-shadow: 0 1px 2px rgba(11, 18, 32, 0.3), 0 14px 26px -10px rgba(11, 18, 32, 0.34), 0 50px 70px -34px rgba(11, 18, 32, 0.55); }
 /* analytics tab: the app's own page */
 .an { background: #050507; color: #ededef; cursor: default; }
 .an-bar { display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 16px 0 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); overflow: hidden; }
