@@ -360,6 +360,11 @@ html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
 @starting-style { .mako-scrim { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mako-window, .mako-scrim { transition: none; } }
 
+/* Highlights that slide between tabs and rows (ui/glide.tsx). */
+.mako-glide { transition: transform 260ms cubic-bezier(.3, .9, .3, 1), width 260ms cubic-bezier(.3, .9, .3, 1), height 260ms cubic-bezier(.3, .9, .3, 1), opacity 120ms ease-out; }
+.mako-glide-fast { transition-duration: 130ms, 130ms, 130ms, 100ms; }
+.mako-glides [data-glide-row]:is(:hover, :focus-visible):not(:active) { background-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .mako-glide { transition: none; } }
 /* Switching pages fades instead of snapping. */
 .mako-page { transition: opacity 160ms ease-out; }
 @starting-style { .mako-page { opacity: 0; } }

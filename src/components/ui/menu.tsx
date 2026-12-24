@@ -146,7 +146,7 @@ export function Popover({ trigger, tip, tipSide, side = "bottom", align = "start
 export function CheckRow({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
-      type="button" role="checkbox" aria-checked={on} onClick={onClick}
+      type="button" role="checkbox" aria-checked={on} onClick={onClick} data-glide-row
       className="group w-full h-9 px-2.5 rounded-lg flex items-center gap-3 text-left text-[14px] text-txt-secondary outline-none transition-colors hover:text-txt-primary hover:bg-elevated-2 focus-visible:bg-elevated-2 active:bg-white/[0.08]"
     >
       <span className={cn("w-4 h-4 shrink-0 rounded border flex items-center justify-center transition-colors", on ? "bg-sel border-sel" : "border-white/[0.22] group-hover:border-white/[0.35]")}>
@@ -161,7 +161,7 @@ export function CheckRow({ on, onClick, children }: { on: boolean; onClick: () =
 export function PopRow({ icon, sub, onClick, children }: { icon?: React.ReactNode; sub?: string; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
-      type="button" onClick={onClick}
+      type="button" onClick={onClick} data-glide-row
       className={cn("w-full px-2.5 rounded-lg flex items-center gap-2.5 text-left text-[13px] text-txt-secondary outline-none transition-colors hover:text-txt-primary hover:bg-elevated-2 focus-visible:bg-elevated-2 active:bg-white/[0.08]", sub ? "py-1.5" : "h-8")}
     >
       {icon && <span className="w-[18px] shrink-0 flex justify-center">{icon}</span>}

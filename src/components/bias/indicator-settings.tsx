@@ -4,6 +4,7 @@
 // with Reset, and one-line explanations under dropdown choices.
 import { useEffect, useState } from "react";
 import { X } from "@phosphor-icons/react";
+import { Glide } from "@/components/ui/glide";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { CHART_INTERVALS } from "@/lib/hooks/use-orderflow";
@@ -63,9 +64,10 @@ export function IndicatorSettingsPanel({ target, iv, onClose }: { target: Settin
         <Button size="sm" onClick={target.reset} tip="Back to the default settings">Reset</Button>
         <Button square size="sm" onClick={onClose} aria-label="Close"><X size={14} /></Button>
       </div>
-      <div className="shrink-0 px-4 flex items-center gap-5 border-b border-white/[0.07]">
+      <div className="relative isolate shrink-0 px-4 flex items-center gap-5 border-b border-white/[0.07]">
+        <Glide on={tab} className="border-b-2 border-white" />
         {tabs.map((t) => (
-          <button key={t} onClick={() => setTab(t)} className={cn("h-10 text-[13px] font-semibold border-b-2 -mb-px transition-colors", tab === t ? "text-white border-white" : "text-txt-muted border-transparent hover:text-white")}>
+          <button key={t} data-glide={t} onClick={() => setTab(t)} className={cn("h-10 -mb-px text-[13px] font-semibold transition-colors", tab === t ? "text-white" : "text-txt-muted hover:text-white")}>
             {t === "inputs" ? "Inputs" : t === "style" ? "Style" : "Visibility"}
           </button>
         ))}

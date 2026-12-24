@@ -27,6 +27,8 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   pill?: boolean;
   /** Selected / switched on. Omit for buttons that have no on state. */
   on?: boolean;
+  /** Inside a box with <Glide>: its id there. The sliding highlight marks it, so it has no "on" background of its own. */
+  glide?: string;
   tip?: string;
   tipSide?: "top" | "bottom" | "left" | "right";
 }
@@ -36,7 +38,7 @@ export const PRESS =
   "select-none transition-[color,background-color,border-color,opacity,transform] duration-150 active:scale-[0.96] [&[aria-haspopup]]:active:scale-100 motion-reduce:transform-none focus-visible:outline-2 focus-visible:outline-white/70 focus-visible:-outline-offset-2 outline-none";
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = "ghost", size = "md", square, pill, on, tip, tipSide, className, type = "button", ...rest }, ref,
+  { variant = "ghost", size = "md", square, pill, on, glide, tip, tipSide, className, type = "button", ...rest }, ref,
 ) {
   const b = (
     <button
@@ -46,8 +48,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-pressed={on === undefined || rest["aria-haspopup"] ? undefined : on}
       className={cn(
         "shrink-0 flex items-center justify-center gap-1.5 font-medium whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none",
-        PRESS, square ? SQUARE[size] : PAD[size], pill ? "rounded-full" : "rounded-lg", on ? ON : VARIANT[variant], className,
+        PRESS, square ? SQUARE[size] : PAD[size], pill ? "rounded-full" : "rounded-lg", on ? (glide != null ? "text-sel" : ON) : VARIANT[variant], className,
       )}
+      data-glide={glide}
       {...rest}
     />
   );

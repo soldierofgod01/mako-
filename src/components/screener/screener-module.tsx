@@ -15,6 +15,7 @@ import { useCommands } from "@/lib/commands";
 import { cn } from "@/lib/utils";
 import { Button, PRESS } from "@/components/ui/button";
 import { CheckRow, PopRow, Popover } from "@/components/ui/menu";
+import { Glide, GlideList } from "@/components/ui/glide";
 import { Segmented } from "@/components/ui/segmented";
 import { Tip } from "@/components/ui/tip";
 import { UP, DN, UP_HEX, DN_HEX, usd, price, Dash, Pct, Lean, signed, fundingText, type FundUnit } from "./format";
@@ -275,14 +276,15 @@ export function ScreenerModule() {
       {/* Toolbar — title, views, search, funding unit, columns */}
       <div className="h-16 shrink-0 flex items-center gap-4 xl:gap-6 px-4 xl:px-6 border-b border-border">
         <span className="hidden lg:block text-[20px] font-semibold tracking-[-0.02em] text-txt-primary">Screener</span>
-        <div data-tour="screener-views" className="flex items-center h-full gap-5">
+        <div data-tour="screener-views" className="relative isolate flex items-center h-full gap-5">
+          <Glide on={view} className="border-b-2 border-txt-primary" />
           {(["market", "positioning"] as View[]).map((v) => (
             <button
-              key={v}
+              key={v} data-glide={v}
               onClick={() => setViewSaved(v)}
               className={cn(
-                "h-full text-[15px] font-medium capitalize border-b-2 -mb-px transition-colors outline-none focus-visible:text-txt-primary focus-visible:underline underline-offset-4",
-                view === v ? "text-txt-primary border-txt-primary" : "text-txt-muted border-transparent hover:text-txt-primary"
+                "h-full text-[15px] font-medium capitalize -mb-px transition-colors outline-none focus-visible:text-txt-primary focus-visible:underline underline-offset-4",
+                view === v ? "text-txt-primary" : "text-txt-muted hover:text-txt-primary"
               )}
             >
               {v}
@@ -313,14 +315,15 @@ export function ScreenerModule() {
       </div>
 
       {/* Preset pills */}
-      <div data-tour="screener-presets" className={cn("h-14 shrink-0 flex items-center gap-2 px-6 overflow-x-auto", (histNote || (view === "positioning" && data?.market?.baseline != null)) && "border-b border-border")}>
-        <PresetPill active={preset === "favs"} onClick={() => choosePreset("favs")} hint="Markets you've starred">
+      <div data-tour="screener-presets" className={cn("relative isolate h-14 shrink-0 flex items-center gap-2 px-6 overflow-x-auto", (histNote || (view === "positioning" && data?.market?.baseline != null)) && "border-b border-border")}>
+        <Glide on={preset} className="rounded-full bg-elevated-2" />
+        <PresetPill id="favs" active={preset === "favs"} onClick={() => choosePreset("favs")} hint="Markets you've starred">
           <Star size={15} weight={preset === "favs" ? "fill" : "regular"} className={preset === "favs" ? "text-warning" : undefined} />
           Favourites{favs.length ? <span className="text-txt-muted ds-num">{favs.length}</span> : null}
         </PresetPill>
         <span className="w-px h-5 bg-border mx-1 shrink-0" />
         {PRESETS.map((p) => (
-          <PresetPill key={p.id} active={preset === p.id} onClick={() => choosePreset(p.id)} hint={p.hint}>{p.label}</PresetPill>
+          <PresetPill key={p.id} id={p.id} active={preset === p.id} onClick={() => choosePreset(p.id)} hint={p.hint}>{p.label}</PresetPill>
         ))}
       </div>
 
@@ -433,8 +436,8 @@ export function ScreenerModule() {
   );
 }
 
-function PresetPill({ active, onClick, hint, children }: { active: boolean; onClick: () => void; hint: string; children: React.ReactNode }) {
-  return <Button pill size="lg" on={active} onClick={onClick} tip={hint} className="px-4! text-[14px]!">{children}</Button>;
+function PresetPill({ id, active, onClick, hint, children }: { id: string; active: boolean; onClick: () => void; hint: string; children: React.ReactNode }) {
+  return <Button glide={id} pill size="lg" on={active} onClick={onClick} tip={hint} className="px-4! text-[14px]!">{children}</Button>;
 }
 
 function ColumnPicker({ view, hidden, setHidden, reset }: { view: View; hidden: string[]; setHidden: (h: string[]) => void; reset: () => void }) {
@@ -446,6 +449,7 @@ function ColumnPicker({ view, hidden, setHidden, reset }: { view: View; hidden: 
     >
       <div className="px-2.5 pt-1 pb-1.5 text-[12px] font-medium text-txt-muted">Columns</div>
       {optional.length === 0 && <p className="px-2.5 py-2 text-[14px] text-txt-muted">No optional columns in this view.</p>}
+      <GlideList>
       {optional.map((c) => {
         const isOn = !hidden.includes(c.id);
         return <CheckRow key={c.id} on={isOn} onClick={() => setHidden(isOn ? [...hidden, c.id] : hidden.filter((h) => h !== c.id))}>{c.label}</CheckRow>;
@@ -453,6 +457,7 @@ function ColumnPicker({ view, hidden, setHidden, reset }: { view: View; hidden: 
       <div className="border-t border-border mt-1.5 pt-1.5">
         <PopRow icon={<ArrowCounterClockwise size={16} />} onClick={reset}>Reset order and columns</PopRow>
       </div>
+      </GlideList>
     </Popover>
   );
 }

@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { PRESS } from "@/components/ui/button";
 import { Popover } from "@/components/ui/menu";
+import { GlideList } from "@/components/ui/glide";
 import { cn } from "@/lib/utils";
 import { useClerk, useUser } from "@clerk/nextjs";
 import { CreditCard, GearSix, ShieldCheck, SignOut, User } from "@phosphor-icons/react";
@@ -94,7 +95,7 @@ export function AccountMenu() {
             </button>
           )}
 
-          <div className="border-t border-white/[0.06] pt-1.5">
+          <GlideList className="border-t border-white/[0.06] pt-1.5">
             <MenuRow icon={<User size={18} />} label="Profile" onClick={() => go("profile")} />
             <MenuRow icon={<GearSix size={18} />} label="Settings" onClick={() => go("trading")} kbd="," />
             <MenuRow
@@ -104,7 +105,7 @@ export function AccountMenu() {
               right={until ? <span className="text-[13px] text-txt-muted">Renews {until}</span> : plan.admin && !plan.pro ? <span className="text-[13px] text-txt-muted">Viewing as free</span> : null}
             />
             {plan.admin && <MenuRow icon={<ShieldCheck size={18} />} label="Admin" onClick={() => go("admin")} />}
-          </div>
+          </GlideList>
 
           <div className="border-t border-white/[0.06] mt-1.5 pt-1.5">
             <button
@@ -122,7 +123,7 @@ export function AccountMenu() {
 function MenuRow({ icon, label, onClick, right, kbd }: { icon: React.ReactNode; label: string; onClick: () => void; right?: React.ReactNode; kbd?: string }) {
   return (
     <button
-      onClick={onClick}
+      onClick={onClick} data-glide-row
       className="group w-full h-10 px-2.5 rounded-lg flex items-center gap-3 text-[14px] text-txt-secondary hover:text-white hover:bg-elevated-2 outline-none focus-visible:bg-elevated-2 active:bg-white/[0.08] transition-colors"
     >
       <span className="text-txt-muted group-hover:text-txt-secondary transition-colors flex">{icon}</span>

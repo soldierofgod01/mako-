@@ -7,6 +7,7 @@ import { createContext, useContext } from "react";
 import { useState } from "react";
 import { CaretDown, CopySimple, DotsThree, GearSix, Lock, LockOpen, Plus, SortAscending, SortDescending, Trash, X } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { Glide } from "@/components/ui/glide";
 import { Button, PRESS } from "@/components/ui/button";
 import { Menu as PickMenu, MenuItem as PickItem, Popover, PopRow } from "@/components/ui/menu";
 import { Segmented } from "@/components/ui/segmented";
@@ -274,9 +275,10 @@ function SettingsPanel({ d, ui, ctrl, onClose }: { d: Sel; ui: DrawUiState; ctrl
         <Button square size="sm" onClick={onClose} aria-label="Close"><X size={14} /></Button>
       </div>
       {frvp && (
-        <div className="shrink-0 px-4 flex items-center gap-5 border-b border-white/[0.07]">
+        <div className="relative isolate shrink-0 px-4 flex items-center gap-5 border-b border-white/[0.07]">
+          <Glide on={tab} className="border-b-2 border-white" />
           {(["source", "style", "show"] as const).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={cn("h-10 text-[13px] font-semibold border-b-2 -mb-px transition-colors", tab === t ? "text-white border-white" : "text-txt-muted border-transparent hover:text-white")}>
+            <button key={t} data-glide={t} onClick={() => setTab(t)} className={cn("h-10 -mb-px text-[13px] font-semibold transition-colors", tab === t ? "text-white" : "text-txt-muted hover:text-white")}>
               {t === "source" ? "Source" : t === "style" ? "Style" : "Show on"}
             </button>
           ))}

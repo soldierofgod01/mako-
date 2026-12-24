@@ -1,0 +1,94 @@
+"use client";
+// The highlight that slides to the next thing instead of blinking off and on.
+//   Glide      behind the picked tab or the selected row of a list
+//   GlideList  behind whatever row the pointer (or Tab) is on
+// Both write styles straight to the element, so moving it never re-renders a list.
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { cn } from "@/lib/utils";
+
+interface Spot { x: number; y: number; w: number; h: number }
+
+function spotOf(el: HTMLElement, box: HTMLElement): Spot {
+  let x = 0, y = 0;
+  let n: HTMLElement | null = el;
+  while (n && n !== box) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent as HTMLElement | null; }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+
+/** Moves `me` over `s`; the first time (or after hiding) it appears in place rather than flying in. */
+function moveTo(me: HTMLElement, s: Spot | null, slide: boolean) {
+  if (!s || !s.w) { me.style.opacity = "0"; delete me.dataset.at; return; }
+  const at = `${s.x},${s.y},${s.w},${s.h}`;
+  if (me.dataset.at === at) return;
+  const jump = !slide || me.dataset.at == null;
+  if (jump) me.style.transition = "none";
+  me.dataset.at = at;
+  me.style.transform = `translate(${s.x}px, ${s.y}px)`;
+  me.style.width = `${s.w}px`;
+  me.style.height = `${s.h}px`;
+  me.style.opacity = "1";
+  if (jump) { void me.offsetWidth; me.style.transition = ""; }
+}
+
+/**
+ * Goes first inside a `relative isolate` box. The highlighted child has data-glide={id}.
+ * `fast` is for lists you run through; the default suits tabs.
+ */
+export function Glide({ on, fast, className }: { on: string | number | null | undefined; fast?: boolean; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const id = on == null ? null : String(on);
+  const latest = useRef(id);
+  const place = useCallback((slide: boolean) => {
+    const me = ref.current, box = me?.parentElement;
+    if (!me || !box) return;
+    const el = latest.current == null ? null : box.querySelector<HTMLElement>(`[data-glide="${CSS.escape(latest.current)}"]`);
+    moveTo(me, el && spotOf(el, box), slide);
+  }, []);
+  // Every render: a filtered list can move the row without changing which one it is.
+  useLayoutEffect(() => { latest.current = id; place(true); });
+  useEffect(() => {
+    const box = ref.current?.parentElement;
+    if (!box) return;
+    // Resizing (window, late fonts, a badge loading) snaps; only picks slide.
+    const ro = new ResizeObserver(() => place(false));
+    ro.observe(box);
+    for (const el of box.querySelectorAll("[data-glide]")) ro.observe(el);
+    return () => ro.disconnect();
+  }, [place]);
+  return <span ref={ref} aria-hidden className={cn("mako-glide absolute left-0 top-0 -z-10 pointer-events-none opacity-0", fast && "mako-glide-fast", className)} />;
+}
+
+/** Rows inside carry data-glide-row; their own hover background is switched off. */
+export function GlideList({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const go = (t: EventTarget | null) => {
+    const me = ref.current, box = me?.parentElement;
+    if (!me || !box) return;
+    const row = (t as HTMLElement | null)?.closest?.<HTMLElement>("[data-glide-row]");
+    if (row && box.contains(row)) moveTo(me, spotOf(row, box), true);
+  };
+  const hide = () => { if (ref.current) moveTo(ref.current, null, false); };
+  return (
+    <div
+      {...rest} className={cn("mako-glides relative isolate", className)}
+      onPointerOver={(e) => go(e.target)} onPointerLeave={hide}
+      onFocus={(e) => { if ((e.target as HTMLElement).matches(":focus-visible")) go(e.target); }} onBlur={hide}
+    >
+      <span ref={ref} aria-hidden className="mako-glide mako-glide-fast absolute left-0 top-0 -z-10 pointer-events-none opacity-0 rounded-lg bg-white/[0.07]" />
+      {children}
+    </div>
+  );
+}
+
+/** Arrow keys for a list under a search box: up and down move, Enter runs. Returns true if it used the key. */
+export function listKeys(e: React.KeyboardEvent, at: number, n: number, move: (i: number) => void, run: () => void): boolean {
+  if (e.nativeEvent.isComposing || !n) return false;
+  if (e.key === "ArrowDown") move((at + 1) % n);
+  else if (e.key === "ArrowUp") move((at - 1 + n) % n);
+  else if (e.key === "Enter") run();
+  else return false;
+  e.preventDefault();
+  return true;
+}
+/** Scrolling under a still pointer also fires mouse events; only a real move should change the pick. */
+export const reallyMoved = (e: React.MouseEvent) => e.movementX !== 0 || e.movementY !== 0;

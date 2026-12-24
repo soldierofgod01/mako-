@@ -16,6 +16,7 @@ import { KeyLevelsPanel } from "./key-levels-panel";
 import { useVol } from "@/lib/vol/use-vol";
 import type { CohortsResponse } from "@/lib/hooks/use-orderflow";
 import { Button } from "@/components/ui/button";
+import { Glide } from "@/components/ui/glide";
 import { Segmented } from "@/components/ui/segmented";
 
 // ════════════════════════════════════════════════════════════════
@@ -178,9 +179,10 @@ export function AnalyticsModule() {
       <div className="sticky top-0 z-20 bg-bg-base/95 backdrop-blur border-b border-border">
         <div className="h-14 px-4 flex items-center gap-4">
           <CoinPicker coin={biasCoin} onPick={setBiasCoin} />
-          <div data-tour="analytics-views" className="flex items-center gap-1">
+          <div data-tour="analytics-views" className="relative isolate flex items-center gap-1">
+            <Glide on={view} className="rounded-full bg-elevated-2" />
             {VIEWS.map((v) => (
-              <Button key={v.id} pill size="sm" on={view === v.id} onClick={() => pickView(v.id)} className="px-3! text-[13px]!">
+              <Button key={v.id} glide={v.id} pill size="sm" on={view === v.id} onClick={() => pickView(v.id)} className="px-3! text-[13px]!">
                 {v.label}
                 {!pro && v.id !== "overview" && <ProBadge />}
               </Button>

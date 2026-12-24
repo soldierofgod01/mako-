@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import { useAppStore } from "@/stores/app-store";
 import { cn } from "@/lib/utils";
 import { Button, PRESS } from "@/components/ui/button";
+import { Glide } from "@/components/ui/glide";
 import { Tip } from "@/components/ui/tip";
 import { ChartBar, MagnifyingGlass, Pulse, Question, Rows, type Icon as PhIcon } from "@phosphor-icons/react";
 import { startMakoTour } from "./mako-tour";
@@ -24,18 +25,17 @@ const modules = [
   // edge; it's reachable at /?track. Grading runs in the database regardless.
 ];
 
-function RailItem({ label, icon: Icon, active, onClick, tip }: { label: string; icon: PhIcon; active?: boolean; onClick: () => void; tip?: string }) {
+function RailItem({ label, icon: Icon, active, onClick, tip, glide }: { label: string; icon: PhIcon; active?: boolean; onClick: () => void; tip?: string; glide?: string }) {
   return (
     <Tip label={tip} side="right">
     <button
       onClick={onClick}
+      data-glide={glide}
       aria-current={active ? "page" : undefined}
       className={cn(
         "group w-[54px] flex flex-col items-center gap-1 pt-2 pb-1.5 rounded-lg",
         PRESS,
-        active
-          ? "bg-white/[0.07] ring-1 ring-inset ring-white/[0.07]"
-          : "hover:bg-white/[0.04]"
+        !active && "hover:bg-white/[0.04]"
       )}
     >
       {/* Phosphor, regular weight (Sid's pick); the tile marks the active module. */}
@@ -87,9 +87,10 @@ export function SideNav() {
       <span className="w-6 h-px bg-white/[0.07] mb-3" />
 
       {/* Modules */}
-      <nav data-tour="nav" className="flex flex-col items-center gap-1.5">
+      <nav data-tour="nav" className="relative isolate flex flex-col items-center gap-1.5">
+          <Glide on={activeModule} className="rounded-lg bg-white/[0.07] ring-1 ring-inset ring-white/[0.07]" />
         {modules.map((m) => (
-          <RailItem key={m.id} label={m.label} icon={m.icon} active={activeModule === m.id} onClick={() => setActiveModule(m.id)} />
+          <RailItem key={m.id} glide={m.id} label={m.label} icon={m.icon} active={activeModule === m.id} onClick={() => setActiveModule(m.id)} />
         ))}
       </nav>
 

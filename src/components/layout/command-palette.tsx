@@ -19,6 +19,8 @@ import { Pct, price, usd } from "@/components/screener/format";
 import { DEFAULT_INDICATORS, INDICATORS, type Indicators } from "@/components/bias/orderflow-chart";
 import { STUDIES } from "@/components/bias/studies";
 import { VIEWS } from "@/components/analytics/analytics-module";
+import { reallyMoved } from "@/components/ui/glide";
+import { Lit } from "@/components/ui/lit";
 import { sendCommand } from "@/lib/commands";
 import { fuzzy } from "@/lib/fuzzy";
 import { CHART_INTERVALS, INTERVAL_LABEL, type ChartInterval } from "@/lib/hooks/use-orderflow";
@@ -72,12 +74,6 @@ function toInterval(s: string): ChartInterval | null {
   if (s in CHART_INTERVALS) return s as ChartInterval;
   const l = s.toLowerCase();
   return l in CHART_INTERVALS ? (l as ChartInterval) : null;
-}
-
-function Lit({ text, idx }: { text: string; idx: number[] }) {
-  if (!idx.length) return <>{text}</>;
-  const on = new Set(idx);
-  return <>{Array.from(text).map((c, i) => (on.has(i) ? <span key={i} className="text-white underline decoration-[#A9C7EC] decoration-2 underline-offset-[3px]">{c}</span> : c))}</>;
 }
 
 function KeyCap({ down, children }: { down?: boolean; children: React.ReactNode }) {
@@ -286,7 +282,7 @@ function Palette({ onClose }: { onClose: () => void }) {
                   return (
                     <div
                       key={it.id} id={`${uid}${n}`} data-i={n} role="option" aria-selected={on}
-                      onMouseMove={() => { if (!on) setSel(n); }} onClick={() => run(it)}
+                      onMouseMove={(e) => { if (!on && reallyMoved(e)) setSel(n); }} onClick={() => run(it)}
                       className="relative flex items-center gap-3 h-10 px-3 rounded-lg cursor-pointer select-none active:scale-[0.99] transition-transform motion-reduce:transform-none"
                     >
                       {on && <motion.span layoutId={`${uid}pill`} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 700, damping: 48 }} className="absolute inset-0 rounded-lg bg-white/[0.08]" />}

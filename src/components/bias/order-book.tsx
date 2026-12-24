@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import type { LiveFeed, LiveLevel } from "@/lib/bias/live-feed";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Glide } from "@/components/ui/glide";
 import { Segmented } from "@/components/ui/segmented";
 import { Tip } from "@/components/ui/tip";
 
@@ -67,8 +68,11 @@ export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin:
   return (
     <section className="ds-card-panel flex-1 flex flex-col overflow-hidden min-h-0">
       <div className="h-9 shrink-0 flex items-center gap-1 px-2 border-b border-border">
-        <TabBtn active={tab === "book"} onClick={() => pickTab("book")}>Order book</TabBtn>
-        <TabBtn active={tab === "trades"} onClick={() => pickTab("trades")}>Trades</TabBtn>
+        <div className="relative isolate flex items-center gap-1">
+          <Glide on={tab} className="rounded-full bg-elevated-2" />
+          <TabBtn id="book" active={tab === "book"} onClick={() => pickTab("book")}>Order book</TabBtn>
+          <TabBtn id="trades" active={tab === "trades"} onClick={() => pickTab("trades")}>Trades</TabBtn>
+        </div>
         <Segmented pill size="xs" label="Show sizes in" value={unit} onChange={pickUnit} className="ml-auto min-w-0 bg-void" optionClass="max-w-[76px]" options={[{ v: "coin", label: <span className="truncate">{coin}</span> }, { v: "usd", label: "USD" }]} />
       </div>
       {tab === "book" ? <Book feed={feed} coin={coin} unit={unit} /> : <Tape feed={feed} coin={coin} unit={unit} whaleMin={whaleMin} />}
@@ -76,9 +80,9 @@ export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin:
   );
 }
 
-function TabBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function TabBtn({ id, active, onClick, children }: { id: string; active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <Button pill size="sm" on={active} onClick={onClick} className="max-xl:px-2!">{children}</Button>
+    <Button glide={id} pill size="sm" on={active} onClick={onClick} className="max-xl:px-2!">{children}</Button>
   );
 }
 

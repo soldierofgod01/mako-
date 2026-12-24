@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { CaretDown, Check, DotsThree, LinkSimple, Stack, Star } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { Button, PRESS } from "@/components/ui/button";
+import { GlideList } from "@/components/ui/glide";
 import { Menu, MenuCell, MenuItem, MenuLabel, MenuSep, Popover } from "@/components/ui/menu";
 import { MAX_SETUPS, STARTER_SETUPS, setupLink, useSetups, type Setup } from "@/lib/prefs/setups";
 
@@ -70,9 +71,11 @@ export function SetupsMenu() {
           </div>
           {mine.length === 0 && <div className="px-2.5 py-2 text-txt-muted">Save how your chart looks now, then switch back with one key.</div>}
           <div className="max-h-[300px] overflow-y-auto">
+            <GlideList>
             {mine.map((s) => (
               <SetupRow key={s.id} s={s} active={s.id === activeId} onApply={() => { apply(s); setOpen(false); flash(`Setup: ${s.name}`); }} onFlash={flash} />
             ))}
+            </GlideList>
           </div>
 
           <div className="px-1 pt-1.5 pb-1">
@@ -101,8 +104,9 @@ export function SetupsMenu() {
 
           <div className="mt-1 pt-1.5 border-t border-white/[0.06]">
             <div className="px-2.5 pb-1 text-[11px] font-medium text-txt-muted">Starters</div>
+            <GlideList>
             {STARTER_SETUPS.map((s) => (
-              <div key={s.id} className="group flex items-center gap-2 h-9 px-2.5 rounded-lg hover:bg-elevated">
+              <div key={s.id} data-glide-row className="group flex items-center gap-2 h-9 px-2.5 rounded-lg hover:bg-elevated">
                 <button onClick={() => { apply(s); setOpen(false); flash(`Setup: ${s.name}`); }} className="flex-1 min-w-0 text-left text-txt-primary truncate outline-none focus-visible:underline">
                   {s.name}
                   <span className="ml-2 text-[12px] text-txt-muted">{STARTER_SUB[s.id]}</span>
@@ -113,6 +117,7 @@ export function SetupsMenu() {
                 >Save a copy</button>
               </div>
             ))}
+            </GlideList>
           </div>
           <div className="px-2.5 pt-1.5 pb-1 text-[11px] text-txt-muted border-t border-white/[0.06] mt-1">Press 1–9 to switch. Drawings stay per coin.</div>
       </Popover>
@@ -144,7 +149,7 @@ function SetupRow({ s, active, onApply, onFlash }: { s: Setup; active: boolean; 
     );
   }
   return (
-    <div className={cn("relative group flex items-center gap-2 h-9 px-2 rounded-lg", active ? "bg-elevated-2" : "hover:bg-elevated")}>
+    <div data-glide-row className={cn("group flex items-center gap-2 h-9 px-2 rounded-lg", active ? "bg-elevated-2" : "hover:bg-elevated")}>
       <span className={cn("w-5 h-5 shrink-0 rounded-md flex items-center justify-center text-[11px] font-semibold ds-num", s.slot ? "bg-elevated-2 text-txt-secondary" : "text-transparent")}>{s.slot ?? "·"}</span>
       <button onClick={onApply} className={cn("flex-1 min-w-0 text-left truncate", active ? "text-sel font-medium" : "text-txt-primary")}>{s.name}</button>
       {active && <Check size={13} className="text-sel shrink-0" />}

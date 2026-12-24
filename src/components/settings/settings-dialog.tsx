@@ -26,6 +26,7 @@ import { Avatar, preparePfp } from "./avatar";
 import { LargeSettings, Num, Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
 import { ColorSwatch } from "@/components/bias/draw-color";
 import { AdminTab, PlanTab } from "./plan-tab";
+import { Glide } from "@/components/ui/glide";
 import { usePlan } from "@/lib/billing/use-plan";
 
 const TABS: { id: SettingsTab; label: string }[] = [
@@ -62,9 +63,10 @@ export function SettingsDialog() {
               <Button square size="lg" onClick={close} aria-label="Close"><X size={18} /></Button>
             </div>
           </div>
-          <nav className="mt-4 flex items-center gap-1.5">
+          <nav className="relative isolate mt-4 flex items-center gap-1.5">
+            <Glide on={open} className="rounded-full bg-white/[0.1]" />
             {tabs.map((t) => (
-              <Button key={t.id} pill size="lg" on={open === t.id} onClick={() => openTab(t.id)} className={cn("px-4! text-[15px]!", open === t.id && "bg-white/[0.1]!")}>{t.label}</Button>
+              <Button key={t.id} glide={t.id} pill size="lg" on={open === t.id} onClick={() => openTab(t.id)} className="px-4! text-[15px]!">{t.label}</Button>
             ))}
           </nav>
         </div>

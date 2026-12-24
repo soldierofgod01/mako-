@@ -24,6 +24,8 @@ const warmupFor = (b: BiasResult | null | undefined) => HORIZONS.find((h) => h.i
 import { fmtPrice } from "@/lib/bias/format";
 import { cn } from "@/lib/utils";
 import { Button, PRESS } from "@/components/ui/button";
+import { Glide, listKeys, reallyMoved } from "@/components/ui/glide";
+import { Lit } from "@/components/ui/lit";
 import { Menu, MenuItem, Popover } from "@/components/ui/menu";
 import { Roll } from "@/components/ui/roll";
 import { Tip } from "@/components/ui/tip";
@@ -55,6 +57,7 @@ interface MarketRow {
   coin: string;
   markPrice: number;
   volume24hUsd: number;
+  priceChange24hPct?: number;
 }
 
 const usd = (x: number) => fmtUsd(x).replace("+", "");
@@ -373,9 +376,10 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
     // @container: on narrow chart columns the Indicators label and timeframe padding shrink so the
     // camera and settings buttons on the right stay visible.
     <div ref={barRef} className="@container h-10 shrink-0 flex items-center gap-2 px-2 border-b border-border">
-      <div className="flex items-center gap-0.5">
+      <div className="relative isolate flex items-center gap-0.5">
+        <Glide on={interval} className="rounded-full bg-elevated-2" />
         {shown.map((i) => (
-          <Button key={i} pill on={interval === i} onClick={() => onInterval(i)} className="@max-[860px]:px-2! ds-num">
+          <Button key={i} glide={i} pill on={interval === i} onClick={() => onInterval(i)} className="@max-[860px]:px-2! ds-num">
             {INTERVAL_LABEL[i]}
           </Button>
         ))}
@@ -545,7 +549,7 @@ const INDICATOR_GROUPS: { key: string; label: string; short: string; ids: Indica
 /** Standard TA studies: their own pill, and listed after the order-flow tools in All. */
 const TECH_GROUP = { key: "tech", label: "Technicals", short: "Technicals" };
 
-const ROW = "w-full flex items-start gap-3 px-3 py-1.5 text-left outline-none focus-visible:bg-elevated transition-colors";
+const ROW = "w-full flex items-start gap-3 px-2.5 py-1.5 rounded-lg text-left outline-none focus-visible:bg-elevated transition-colors";
 
 function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settings, interval, coin }: {
   indicators: Indicators; setIndicators: (f: (i: Indicators) => Indicators) => void;
@@ -569,11 +573,24 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
     : [];
   const toggle = (id: IndicatorId) => setIndicators((s) => ({ ...s, [id]: s[id] !== "off" ? "off" : "on" }));
   const addStudy = (t: StudyType) => setStudies((s) => [...s, newStudy(t, s)]);
-  const firstMatch = groups[0]?.items.find((i) => indicators[i.id] !== "off" || !unsupportedReason(i.id, interval, coin, settings));
+  // What the arrow keys can land on: everything but indicators this coin or timeframe can't show.
+  const picks: { key: string; run: () => void }[] = [
+    ...groups.flatMap((g) => g.items).filter((i) => indicators[i.id] !== "off" || !unsupportedReason(i.id, interval, coin, settings)).map((i) => ({ key: i.id as string, run: () => toggle(i.id) })),
+    ...techItems.map((d) => ({ key: `t:${d.type}`, run: () => addStudy(d.type) })),
+  ];
+  const [sel, setSel] = useState<string | null>(null);
+  const at = Math.max(0, picks.findIndex((p) => p.key === sel));
+  const pick = picks[at];
+  const listRef = useRef<HTMLDivElement>(null);
+  const moveTo = (i: number) => {
+    setSel(picks[i].key);
+    listRef.current?.querySelector(`[data-glide="${picks[i].key}"]`)?.scrollIntoView({ block: "nearest" });
+  };
+  const top = () => { setSel(null); if (listRef.current) listRef.current.scrollTop = 0; };
   return (
     <div data-tour="indicators" className="flex">
       <Popover
-        open={open} onOpenChange={(v) => { if (v) setQ(""); setOpen(v); }} focusRef={inputRef}
+        open={open} onOpenChange={(v) => { if (v) { setQ(""); setSel(null); } setOpen(v); }} focusRef={inputRef}
         className="w-[472px] flex flex-col max-h-[min(600px,var(--radix-popover-content-available-height))]"
         trigger={
           <Button aria-label="Indicators" className="aria-expanded:bg-elevated-2 aria-expanded:text-txt-primary">
@@ -589,30 +606,29 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
               <input
                 ref={inputRef}
                 value={q}
-                onChange={(e) => setQ(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter") return;
-                  if (firstMatch) toggle(firstMatch.id);
-                  else if (techItems[0]) addStudy(techItems[0].type);
-                }}
+                onChange={(e) => { setQ(e.target.value); top(); }}
+                onKeyDown={(e) => listKeys(e, at, picks.length, moveTo, () => pick?.run())}
                 placeholder="Search indicators"
                 className="flex-1 min-w-0 bg-transparent outline-none text-[13px] text-txt-primary placeholder:text-txt-muted"
               />
             </div>
-            <div className="mt-2 flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+            <div className="relative isolate mt-2 flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+              <Glide on={cat} className="rounded-full bg-elevated-2" />
               {[
                 { key: "all", short: "All", n: active },
                 ...INDICATOR_GROUPS.map((g) => ({ key: g.key, short: g.short, n: g.ids.filter((id) => byId.has(id) && indicators[id] !== "off").length })),
                 { key: TECH_GROUP.key, short: TECH_GROUP.short, n: studies.length },
               ].map((g) => (
-                <Button key={g.key} pill size="sm" on={cat === g.key} onClick={() => setCat(g.key)} className="px-2! gap-1!">
+                <Button key={g.key} glide={g.key} pill size="sm" on={cat === g.key} onClick={() => { setCat(g.key); top(); }} className="px-2! gap-1!">
                   {g.short}
                   {g.n > 0 && <span className="ds-num text-[11px] text-txt-muted">{g.n}</span>}
                 </Button>
               ))}
             </div>
           </div>
-          <div className="overflow-y-auto overscroll-contain py-1.5">
+          <div ref={listRef} className="overflow-y-auto overscroll-contain p-1.5">
+            <div className="relative isolate">
+            <Glide fast on={pick?.key} className="rounded-lg bg-white/[0.07]" />
             {groups.map((g) => (
               <div key={g.label}>
                 {g.items.map((i) => {
@@ -621,12 +637,12 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
                   const locked = !!why && !isOn; // can always switch an indicator off
                   return (
                     <button
-                      key={i.id}
-                      disabled={locked}
+                      key={i.id} data-glide={i.id}
+                      disabled={locked} onMouseMove={(e) => { if (!locked && reallyMoved(e)) setSel(i.id); }}
                       onClick={() => toggle(i.id)}
                       role="checkbox"
                       aria-checked={isOn}
-                      className={cn(ROW, locked ? "cursor-default" : "hover:bg-elevated active:bg-elevated-2")}
+                      className={cn(ROW, locked ? "cursor-default" : "active:bg-white/[0.05]")}
                     >
                       <span className={cn("mt-[2px] w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors", isOn ? "bg-sel border-sel" : "border-white/[0.22]", locked && "opacity-40")}>
                         {isOn && <Check size={11} weight="bold" className="text-black" />}
@@ -644,9 +660,9 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
               const n = studies.filter((s) => s.type === d.type).length;
               return (
                 <button
-                  key={d.type}
+                  key={d.type} data-glide={`t:${d.type}`} onMouseMove={(e) => { if (reallyMoved(e)) setSel(`t:${d.type}`); }}
                   onClick={() => addStudy(d.type)}
-                  className={cn("group hover:bg-elevated active:bg-elevated-2", ROW)}
+                  className={cn("group active:bg-white/[0.05]", ROW)}
                 >
                   <span className={cn("mt-[2px] w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors", n ? "bg-sel border-sel" : "border-white/[0.22]")}>
                     {n ? <span className="text-[11px] font-bold text-black ds-num leading-none">{n}</span> : <Plus size={10} weight="bold" className="text-txt-muted group-hover:text-txt-primary" />}
@@ -662,6 +678,7 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
               );
             })}
             {!groups.length && !techItems.length && <div className="px-3 py-6 text-center text-[13px] text-txt-muted">No indicator matches “{q}”{cat !== "all" && " in this group"}</div>}
+            </div>
           </div>
       </Popover>
     </div>
@@ -672,7 +689,9 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
 export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
+  const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const { data } = useQuery({
     queryKey: ["bias-markets"],
     queryFn: async (): Promise<MarketRow[]> => {
@@ -685,15 +704,22 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
     enabled: open,
   });
 
+  const s = q.trim().toUpperCase();
   const rows = useMemo(() => {
     const all = data ?? [];
-    const s = q.trim().toUpperCase();
-    return (s ? all.filter((m) => m.symbol.includes(s)) : all).slice(0, 60);
-  }, [data, q]);
+    if (!s) return all.slice(0, 60);
+    // Names that start with it come first.
+    const hit = all.filter((m) => m.coin.toUpperCase().includes(s));
+    const first = (m: MarketRow) => m.coin.toUpperCase().startsWith(s);
+    return [...hit.filter(first), ...hit.filter((m) => !first(m))].slice(0, 60);
+  }, [data, s]);
+  const at = Math.min(sel, Math.max(0, rows.length - 1));
+  const pick = (c: string) => { onPick(c); setOpen(false); };
+  const moveTo = (i: number) => { setSel(i); listRef.current?.querySelector(`[data-glide="${rows[i].coin}"]`)?.scrollIntoView({ block: "nearest" }); };
 
   return (
     <Popover
-      open={open} onOpenChange={(v) => { if (v) setQ(""); setOpen(v); }} focusRef={inputRef} className="w-[300px] overflow-hidden"
+      open={open} onOpenChange={(v) => { if (v) { setQ(""); setSel(0); } setOpen(v); }} focusRef={inputRef} className="w-[340px] overflow-hidden"
       trigger={
         <button type="button" className={cn("flex items-center gap-2 h-9 pl-1.5 pr-2.5 rounded-lg hover:bg-elevated aria-expanded:bg-elevated-2", PRESS)}>
           <TokenIcon symbol={coin} size={22} />
@@ -703,37 +729,43 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
         </button>
       }
     >
-          <div className="flex items-center gap-2 px-3 h-10 border-b border-border">
-            <MagnifyingGlass size={14} className="text-txt-muted" />
+          <div className="flex items-center gap-2.5 px-4 h-11 border-b border-border">
+            <MagnifyingGlass size={16} className="text-txt-muted" />
             <input
               ref={inputRef}
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => { setQ(e.target.value); setSel(0); if (listRef.current) listRef.current.scrollTop = 0; }}
+              onKeyDown={(e) => listKeys(e, at, rows.length, moveTo, () => pick(rows[at].coin))}
               placeholder="Search Hyperliquid perps"
-              className="flex-1 bg-transparent outline-none text-[13px] placeholder:text-txt-muted"
+              className="flex-1 bg-transparent outline-none text-[14px] placeholder:text-txt-muted"
             />
           </div>
-          <div className="max-h-[360px] overflow-y-auto py-1">
-            {!data && <div className="px-3 py-4 text-[12px] text-txt-muted">Loading markets…</div>}
-            {data && rows.length === 0 && <div className="px-3 py-4 text-[12px] text-txt-muted">No match</div>}
-            {rows.map((m) => (
-              <button
-                key={m.coin}
-                onClick={() => {
-                  onPick(m.coin);
-                  setOpen(false);
-                  setQ("");
-                }}
-                className={cn(
-                  "w-full flex items-center gap-2.5 px-3 h-9 text-left ds-row-hover outline-none focus-visible:bg-elevated active:bg-white/[0.06]",
-                  m.coin === coin && "bg-elevated"
-                )}
-              >
-                <TokenIcon symbol={m.coin} size={18} />
-                <span className="text-[13px] font-medium text-txt-primary flex-1">{m.coin}</span>
-                <span className="ds-num text-[12px] text-txt-muted">{fmtUsd(m.volume24hUsd).replace("+", "")}</span>
-              </button>
-            ))}
+          <div ref={listRef} className="max-h-[372px] overflow-y-auto overscroll-contain p-1.5">
+            <div className="relative isolate">
+              <Glide fast on={rows[at]?.coin} className="rounded-lg bg-white/[0.08]" />
+              {!data && <div className="px-3 py-4 text-[13px] text-txt-muted">Loading markets…</div>}
+              {data && rows.length === 0 && <div className="px-3 py-4 text-[13px] text-txt-muted">No market matches “{q.trim()}”</div>}
+              {rows.map((m, i) => {
+                const hit = s ? m.coin.toUpperCase().indexOf(s) : -1;
+                const chg = m.priceChange24hPct;
+                return (
+                  <button
+                    key={m.coin} data-glide={m.coin} tabIndex={-1}
+                    onMouseMove={(e) => { if (reallyMoved(e)) setSel(i); }}
+                    onClick={() => pick(m.coin)}
+                    className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-left outline-none active:scale-[0.99] transition-transform motion-reduce:transform-none"
+                  >
+                    <TokenIcon symbol={m.coin} size={20} />
+                    <span className="text-[13px] font-semibold text-txt-primary"><Lit text={m.coin} idx={hit < 0 ? [] : Array.from({ length: s.length }, (_, k) => hit + k)} /></span>
+                    {m.coin === coin && <Check size={13} weight="bold" className="text-txt-muted" />}
+                    <span className="ml-auto ds-num text-[13px] text-txt-secondary">{fmtPrice(m.markPrice)}</span>
+                    <span className={cn("w-[58px] text-right ds-num text-[12px]", chg == null ? "text-txt-muted" : chg >= 0 ? "text-positive" : "text-negative")}>
+                      {chg == null ? fmtUsd(m.volume24hUsd).replace("+", "") : `${chg >= 0 ? "+" : "−"}${Math.abs(chg).toFixed(2)}%`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
     </Popover>
   );
