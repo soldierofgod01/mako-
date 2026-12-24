@@ -23,6 +23,7 @@
 import { selectCohorts, MAX_MONTHLY_TURNOVER, type LeaderboardRow } from "../src/lib/cohorts/cohorts";
 import { bucketLiqs, heatRowsFromPoints, type LiqMapCoin, type LiqMapMeta, type LiqPoint } from "../src/lib/liqmap/liqmap";
 import { supabaseRpc } from "../src/lib/track/supabase";
+import { newerRunExists, shouldTakeOver } from "./continuity";
 
 const HL_INFO = process.env.HL_INFO_URL ?? "https://api.hyperliquid.xyz/info";
 const HL_WS = process.env.HL_WS_URL ?? "wss://api.hyperliquid.xyz/ws";
@@ -518,12 +519,24 @@ function sampleBooks() {
   }
 }
 
+// A backlog goes out in small saves, oldest first, and stops at the first failure. Sending it
+// whole made each retry bigger than the last (155 KB → 25 MB) until the database fell over.
+const HEAT_CHUNK = 100;            // rows per save (2 min of 50 coins)
+const HEAT_CHUNKS_PER_FLUSH = 5;
+const HEAT_BACKLOG = 3_000;        // ~1 h; older frames are dropped
+let flushingHeat = false;
 async function flushHeat() {
-  if (!pendingHeat.length) return;
-  const batch = pendingHeat.splice(0);
-  if (DRY_RUN) { log("DRY heat", batch.length); return; }
-  try { await supabaseRpc("book_heat_ingest", { p_token: TOKEN, p_rows: batch }); }
-  catch (e) { log("heat write failed (will retry)", String(e).slice(0, 120)); if (pendingHeat.length < 2_000) pendingHeat.unshift(...batch); }
+  if (!pendingHeat.length || flushingHeat) return;
+  if (DRY_RUN) { log("DRY heat", pendingHeat.splice(0).length); return; }
+  flushingHeat = true;
+  try {
+    for (let i = 0; i < HEAT_CHUNKS_PER_FLUSH && pendingHeat.length; i++) {
+      const batch = pendingHeat.splice(0, HEAT_CHUNK);
+      try { await supabaseRpc("book_heat_ingest", { p_token: TOKEN, p_rows: batch }); }
+      catch (e) { log("heat write failed (will retry)", String(e).slice(0, 120)); pendingHeat.unshift(...batch); break; }
+    }
+    if (pendingHeat.length > HEAT_BACKLOG) pendingHeat.splice(0, pendingHeat.length - HEAT_BACKLOG);
+  } finally { flushingHeat = false; }
 }
 
 // ── Build + write the map ────────────────────────────────────────
@@ -645,12 +658,18 @@ async function write() {
 }
 
 // ── Continuity (same pattern as the flow recorder) ───────────────
-async function heartbeatAge(): Promise<number | null> {
+/** Seconds since the last write, null if there is none, undefined if the database didn't answer. */
+async function heartbeatAge(): Promise<number | null | undefined> {
   try { return (await supabaseRpc<{ age_s: number | null }>("liq_heartbeat", {})).age_s; }
-  catch { return null; }
+  catch { return undefined; }
 }
 async function dispatchNext() {
   if (!GH_TOKEN || !GH_REPO) return;
+  const runId = Number(process.env.GITHUB_RUN_ID ?? 0);
+  if (runId && await newerRunExists({ repo: GH_REPO, token: GH_TOKEN, workflow: WORKFLOW_FILE, runId, branch: process.env.GITHUB_REF_NAME ?? "main" })) {
+    log("a newer recorder is already running — no handoff");
+    return;
+  }
   for (let i = 0; i < 5; i++) {
     try {
       const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${WORKFLOW_FILE}/dispatches`, {
@@ -669,8 +688,7 @@ async function dispatchNext() {
 async function main() {
   const start = Date.now();
   if (RUN_MODE === "schedule") {
-    const age = await heartbeatAge();
-    if (age !== null && age < 600) { log(`wallet recorder already live (${age}s) — exiting`); process.exit(0); }
+    if (!(await shouldTakeOver(heartbeatAge, 600, log))) process.exit(0);
   }
   await pollCtx();
   pickBookCoins();
