@@ -64,7 +64,7 @@ export default function Dome() {
       const b = cv.getBoundingClientRect()
       w = b.width
       h = b.height
-      // centre the glow a little below the middle of the range card
+      // centre the glow a little below the middle of the hero card
       const c = cv.parentElement?.querySelector(".rc")?.getBoundingClientRect()
       mx = c ? c.left + c.width * 0.58 - b.left : w * 0.62
       mr = c ? c.width * 1.42 : w * 0.8
@@ -97,7 +97,7 @@ export default function Dome() {
       ctx.fillStyle = PARCHMENT
       ctx.fillRect(0, 0, w, h)
 
-      // sits behind the range card, on the right of the hero
+      // sits behind the hero card, on the right of the hero
       const cx = mx, cy = my, R = mr, Q = Math.min(h * 0.7, mr * 0.84)
       // Soft halo, then the dome, then the backlight on top so its swell stays visible.
       ellipse(ctx, w, h, cx - dx * w * 0.6, cy - dy * h * 0.5, R * 0.53 * swell, Q * 0.58 * swell, [

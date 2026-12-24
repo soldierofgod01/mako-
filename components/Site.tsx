@@ -1,4 +1,5 @@
 import Waitlist from "@/components/Waitlist"
+import AsciiRidges from "@/components/AsciiRidges"
 
 export const DISCORD = "https://discord.gg/mRQn7WWSG"
 export const DiscordMark = ({ size }: { size: number }) => (
@@ -28,34 +29,22 @@ export function SiteNav({ home = true }: { home?: boolean }) {
   )
 }
 
-export function SiteClose() {
+/** The last block on every page: waitlist, footer line, then the name on the ASCII ridges. */
+export function SiteEnd() {
   return (
+    <>
       <section className="close" id="join-close" aria-labelledby="close-title">
-        <div className="close-in">
-          <h2 id="close-title" className="h2">Read the market before you trade it</h2>
-          <p className="sub sub-sm">Mako is in private beta. Join the waitlist and we’ll email you when your spot opens.</p>
-          <div className="join">
-            <Waitlist id="email-close" />
-          </div>
-          <a href={DISCORD} className="close-alt" target="_blank" rel="noopener noreferrer">
-            <DiscordMark size={16} />
-            Or come say hi in the Discord
-          </a>
+        <h2 id="close-title" className="close-title">Read the market before you trade it</h2>
+        <p className="sub sub-sm">Mako is in private beta. Join the waitlist and we’ll email you when your spot opens.</p>
+        <div className="join">
+          <Waitlist id="email-close" />
         </div>
       </section>
-  )
-}
-
-export function SiteFoot() {
-  return (
       <footer className="foot">
         <div className="foot-in">
-          <span className="brand">
-            <img src="/mako-star.webp" alt="" width={24} height={24} />
-            <span className="wordmark">MAKO</span>
-          </span>
           <p>Market information, not financial advice. Trading perpetuals carries a high risk of loss.</p>
           <div className="foot-right">
+            <a href="/features" className="foot-link">Features</a>
             <a href={DISCORD} className="foot-link" target="_blank" rel="noopener noreferrer">
               <DiscordMark size={16} />
               Discord
@@ -63,6 +52,11 @@ export function SiteFoot() {
             <span>© {new Date().getFullYear()} Mako</span>
           </div>
         </div>
+        <div className="land">
+          <AsciiRidges />
+          <span className="land-name" data-name="MAKO" aria-hidden="true">MAKO</span>
+        </div>
       </footer>
+    </>
   )
 }

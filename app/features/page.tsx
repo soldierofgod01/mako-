@@ -1,5 +1,5 @@
 import type { Metadata } from "next"
-import { SiteNav, SiteFoot, SiteClose } from "@/components/Site"
+import { SiteNav, SiteEnd } from "@/components/Site"
 import PointerGlow from "@/components/PointerGlow"
 
 export const metadata: Metadata = {
@@ -130,8 +130,7 @@ export default function FeaturesPage() {
         </div>
       </section>
 
-      <SiteClose />
-      <SiteFoot />
+      <SiteEnd />
     </main>
   )
 }
