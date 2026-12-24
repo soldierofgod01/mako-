@@ -48,6 +48,8 @@ export function SiteEnd() {
               Discord
             </a>
             <span>© {new Date().getFullYear()} Mako</span>
+            {/* credit required by the chart library's licence */}
+            <a href="https://www.tradingview.com/" className="foot-link" target="_blank" rel="noopener noreferrer" title="TradingView Lightweight Charts™, copyright © 2025 TradingView, Inc.">Charts by TradingView</a>
           </div>
         </div>
         <EndMark />
