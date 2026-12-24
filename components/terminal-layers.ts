@@ -21,7 +21,7 @@ abstract class Layer implements ISeriesPrimitive<Time> {
 export interface Profile { bins: { lo: number; hi: number; vol: number; buy: number }[]; poc: number; vah: number; val: number }
 
 /** Volume spread across each candle's range, split by who was aggressive. Value area = 70%. */
-export function volumeProfile(bars: Bar[], n = 64): Profile | null {
+export function volumeProfile(bars: Bar[], n = 80): Profile | null {
   const cs = bars.filter((c) => c.v > 0)
   if (cs.length < 5) return null
   const lo = Math.min(...cs.map((c) => c.l)), hi = Math.max(...cs.map((c) => c.h)), step = (hi - lo) / n
@@ -62,7 +62,7 @@ export function vwap(bars: Bar[]) {
 export class ProfileLayer extends Layer {
   protected z = "normal" as const
   data: Profile | null = null
-  frac = 0.24
+  frac = 0.22
   protected draw(target: Target) {
     const s = this.series, p = this.data
     if (!s || !p) return
