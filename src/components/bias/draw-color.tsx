@@ -47,7 +47,7 @@ export function ColorSwatch({ value, onChange, size = 22, title = "Colour", alph
     <span className="inline-flex items-center gap-2">
       <button
         ref={ref}
-        title={title}
+        aria-label={title}
         onClick={() => {
           const r = ref.current?.getBoundingClientRect();
           if (!r) return;
@@ -59,7 +59,7 @@ export function ColorSwatch({ value, onChange, size = 22, title = "Colour", alph
         <span className="absolute inset-0" style={{ background: value }} />
       </button>
       {withHex && (
-        <button onClick={() => ref.current?.click()} className="flex items-center gap-1.5 text-[12.5px] ds-num">
+        <button onClick={() => ref.current?.click()} className="flex items-center gap-1.5 text-[13px] ds-num">
           <span className="font-semibold text-white">{splitColor(value).hex.slice(1)}</span>
           <span className="text-[#8E8E96]">{Math.round(splitColor(value).a * 100)}%</span>
         </button>
@@ -131,7 +131,7 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
       )}
       <div className="mt-2.5 flex items-center gap-1.5">
         <div className="flex-1 h-7 px-2 flex items-center gap-1 rounded-md bg-elevated border border-white/[0.1]">
-          <span className="text-[11.5px] text-[#8E8E96]">#</span>
+          <span className="text-[12px] text-[#8E8E96]">#</span>
           <input
             value={hexTxt}
             onChange={(e) => {
@@ -151,7 +151,7 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
               onKeyDown={(e) => e.stopPropagation()}
               className="w-full bg-transparent outline-none text-[12px] ds-num text-txt-primary text-right"
             />
-            <span className="text-[11.5px] text-[#8E8E96]">%</span>
+            <span className="text-[12px] text-[#8E8E96]">%</span>
           </div>
         )}
       </div>
@@ -161,9 +161,9 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
           <button
             key={p}
             onClick={() => { const { r, g, b } = hexToRgb(p); const h = rgbToHsv(r, g, b); setHsv(h); setHexTxt(p.slice(1)); onChange(joinColor(p, alpha ? a : 1)); }}
-            className={cn("aspect-square rounded-[4px] border transition-transform hover:scale-110", cur === p ? "border-white" : "border-black/40")}
+            className={cn("aspect-square rounded-md border transition-transform hover:scale-110", cur === p ? "border-white" : "border-black/40")}
             style={{ background: p }}
-            title={p}
+            aria-label={p}
           />
         ))}
       </div>

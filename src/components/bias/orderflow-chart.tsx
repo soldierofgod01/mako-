@@ -28,7 +28,8 @@ import {
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
-import { ChevronDown, ChevronUp, Eye, EyeOff, Settings2, X } from "lucide-react";
+import { CaretDown, CaretUp, Eye, EyeSlash, GearSix, X } from "@phosphor-icons/react";
+import { Button } from "@/components/ui/button";
 import type { FieldValue, Values } from "./chart-settings";
 import { absorptionMarks, heikinAshi, volumeProfile, vwapSeries, type VolumeProfile } from "@/lib/bias/chart-math";
 import { fmtUsd } from "@/lib/bias/engine";
@@ -1998,14 +1999,14 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
       {/* Legend — price pane */}
       <div className="absolute left-1.5 top-1.5 z-20 pointer-events-none select-none rounded-md bg-bg-base/80 px-1.5 py-1">
-        <div className="flex items-center gap-2 text-[13.5px] whitespace-nowrap">
+        <div className="flex items-center gap-2 text-[13px] whitespace-nowrap">
           <span className="font-semibold text-txt-primary">{coin}-PERP</span>
           <span className="text-txt-muted">Hyperliquid</span>
           <span className="text-txt-muted">·</span>
           <span className="text-txt-secondary">{interval}</span>
         </div>
         {leg && (
-          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 ds-num text-[12.5px] whitespace-nowrap">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 ds-num text-[13px] whitespace-nowrap">
             <span className="text-txt-muted">O <span style={toneStyle}>{leg.o.toFixed(prec)}</span></span>
             <span className="text-txt-muted">H <span style={toneStyle}>{leg.h.toFixed(prec)}</span></span>
             <span className="text-txt-muted">L <span style={toneStyle}>{leg.l.toFixed(prec)}</span></span>
@@ -2025,13 +2026,13 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
           <button
             data-snap-skip
             onClick={() => setLegend(!legendOpen)}
-            title={legendOpen ? "Hide indicator list" : "Show indicator list"}
+            aria-label={legendOpen ? "Hide indicator list" : "Show indicator list"}
             className={cn(
               "pointer-events-auto mt-1 flex items-center gap-1 h-6 min-w-6 justify-center rounded-md px-1 -ml-1 text-[12px] text-txt-muted hover:text-txt-primary hover:bg-white/[0.08]",
               !legendOpen && "border border-border bg-elevated/90 px-1.5 ml-0",
             )}
           >
-            {legendOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+            {legendOpen ? <CaretUp size={14} /> : <CaretDown size={14} />}
             {!legendOpen && <span className="ds-num">{priceInds.length + priceStudies.length}</span>}
           </button>
         )}
@@ -2086,13 +2087,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
       {!chart && <div className="absolute inset-0 flex items-center justify-center text-[12px] text-txt-muted">Loading chart…</div>}
       {awayFromLive && chart && (
-        <button
-          onClick={resetView}
-          title="Scroll to the latest bar"
-          className="absolute bottom-9 right-[86px] z-20 h-7 px-2.5 rounded-full border border-border bg-elevated/95 text-[12px] text-txt-secondary hover:text-txt-primary flex items-center gap-1"
-        >
+        <Button size="sm" pill variant="soft" onClick={resetView} tip="Scroll to the latest bar" tipSide="top" className="absolute bottom-9 right-[86px] z-20">
           Latest <span aria-hidden>»</span>
-        </button>
+        </Button>
       )}
     </div>
     </div>
@@ -2105,13 +2102,11 @@ function LegendRow({ label, value, values, hidden, blocked, onHide, onRemove, on
 }) {
   // TradingView-style row: the whole row is a target (double-click = settings), and the
   // hover buttons are 24px squares rather than bare 14px icons.
-  const btn = "h-6 w-6 rounded-md flex items-center justify-center text-[#A6A6AD] hover:text-white hover:bg-white/[0.1] transition-colors";
   return (
     <div
       onDoubleClick={onSettings}
-      title={onSettings ? "Double-click for settings" : undefined}
       className={cn(
-        "group flex items-center gap-2 h-[26px] pl-1.5 pr-0.5 -ml-1.5 text-[12.5px] pointer-events-auto w-fit rounded-md border border-transparent cursor-default transition-colors",
+        "group flex items-center gap-2 h-[26px] pl-1.5 pr-0.5 -ml-1.5 text-[13px] pointer-events-auto w-fit rounded-md border border-transparent cursor-default transition-colors",
         settingsOpen ? "bg-white/[0.07] border-white/[0.1]" : "hover:bg-white/[0.05] hover:border-white/[0.08]",
       )}
     >
@@ -2119,18 +2114,12 @@ function LegendRow({ label, value, values, hidden, blocked, onHide, onRemove, on
       <span className={cn(hidden || blocked ? "text-txt-dim" : "text-txt-secondary")}>{label}</span>
       {value && <span className={cn(blocked ? "text-txt-muted" : "ds-num", !blocked && (hidden ? "text-txt-dim" : "text-txt-primary"))}>{value}</span>}
       {!hidden && values?.map((v, i) => <span key={i} className="ds-num" style={{ color: v.color }}>{v.text}</span>)}
-      <span className={cn("items-center gap-0.5", settingsOpen ? "flex" : "hidden group-hover:flex")}>
+      <span className={cn("items-center gap-0.5", settingsOpen ? "flex" : "hidden group-hover:flex group-focus-within:flex")}>
         {onSettings && (
-          <button onClick={onSettings} className={cn(btn, settingsOpen && "text-white bg-white/[0.1]")} title="Settings">
-            <Settings2 className="w-[15px] h-[15px]" />
-          </button>
+          <Button square size="xs" on={settingsOpen || undefined} onClick={onSettings} tip="Settings (or double-click the row)"><GearSix size={15} /></Button>
         )}
-        <button onClick={onHide} className={btn} title={hidden ? "Show" : "Hide"}>
-          {hidden ? <EyeOff className="w-[15px] h-[15px]" /> : <Eye className="w-[15px] h-[15px]" />}
-        </button>
-        <button onClick={onRemove} className={btn} title="Remove">
-          <X className="w-[15px] h-[15px]" />
-        </button>
+        <Button square size="xs" onClick={onHide} tip={hidden ? "Show" : "Hide"}>{hidden ? <EyeSlash size={15} /> : <Eye size={15} />}</Button>
+        <Button square size="xs" onClick={onRemove} tip="Remove"><X size={14} /></Button>
       </span>
     </div>
   );
@@ -2177,14 +2166,14 @@ function MagCard({ mag, prec, width, height }: { mag: { x: number; y: number; ki
   const fmtT = (t: number | null) => (t == null ? "" : new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
   return (
     <div className="absolute z-30 pointer-events-none select-none rounded-lg border border-white/10 bg-panel/95 shadow-xl overflow-hidden" style={{ left, top, width: W }}>
-      <div className="flex items-center justify-between px-2 h-[26px] text-[10.5px] text-txt-muted border-b border-white/[0.06]">
+      <div className="flex items-center justify-between px-2 h-[26px] text-[11px] text-txt-muted border-b border-white/[0.06]">
         <span>{mag.kind === "liq" ? "Liquidations · USD" : "Resting orders · USD"}</span>
         <span className="ds-num">{grid.times.map(fmtT).filter(Boolean).join(" · ")}</span>
       </div>
       {grid.rows.map((r, i) => {
         const hot = i === best;
         return (
-          <div key={r.px} className={`grid grid-cols-[1fr_1fr_1fr_76px] h-6 items-center ds-num text-[11.5px] ${hot ? "bg-[#F5E23D] text-black font-semibold" : "text-txt-primary"}`}>
+          <div key={r.px} className={`grid grid-cols-[1fr_1fr_1fr_76px] h-6 items-center ds-num text-[12px] ${hot ? "bg-[#F5E23D] text-black font-semibold" : "text-txt-primary"}`}>
             {r.vals.map((v, j) => {
               const centre = i === 3 && j === 1;
               const est = r.est?.[j];

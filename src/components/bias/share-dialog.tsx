@@ -6,6 +6,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, CopySimple, DownloadSimple, LinkSimple, X, XLogo } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { Button, PRESS } from "@/components/ui/button";
+import { Tip } from "@/components/ui/tip";
 import { ColorSwatch } from "./draw-color";
 import {
   capture, captureBias, chartLink, compose, fileName, loadSnapStyle, saveSnapStyle, SNAP_PRESETS, toBlob,
@@ -26,13 +28,7 @@ export function ShareButton({ snapRef, biasRef, panelOpen, setSnapWide, coin, in
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button
-        onClick={() => setOpen(true)}
-        title="Screenshot: download, copy or share this chart"
-        className={cn("h-8 w-8 rounded-lg flex items-center justify-center transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-elevated")}
-      >
-        <Camera size={18} />
-      </button>
+      <Button square on={open || undefined} onClick={() => setOpen(true)} tip="Screenshot: download, copy or share this chart"><Camera size={18} /></Button>
       {open && createPortal(<ScreenshotDialog snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide} coin={coin} interval={interval} label={label} onClose={() => setOpen(false)} />, document.body)}
     </>
   );
@@ -146,19 +142,19 @@ function ScreenshotDialog({ snapRef, biasRef, panelOpen, setSnapWide, coin, inte
   const set = (p: Partial<SnapStyle>) => setSt((s) => ({ ...s, ...p }));
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onMouseDown={onClose}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(960px,calc(100vw-48px))] max-h-[calc(100vh-48px)] flex flex-col rounded-2xl border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
+    <div role="dialog" aria-modal="true" aria-label="Screenshot" className="mako-ui fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onMouseDown={onClose}>
+      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(960px,calc(100vw-48px))] max-h-[calc(100vh-48px)] flex flex-col rounded-xl border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
         <div className="h-14 shrink-0 px-5 flex items-center justify-between">
-          <span className="text-[16px] font-semibold text-white">Screenshot</span>
-          <button onClick={onClose} title="Close" className="h-8 w-8 rounded-lg flex items-center justify-center text-[#B4B4BA] hover:text-white hover:bg-elevated-2"><X size={16} /></button>
+          <span className="text-[15px] font-semibold text-white">Screenshot</span>
+          <Button square onClick={onClose} aria-label="Close"><X size={16} /></Button>
         </div>
 
         <div className="flex-1 min-h-0 px-5">
           <div className="h-[min(480px,calc(100vh-300px))] flex items-center justify-center">
-            {err ? <span className="text-[13px] text-[#B4B4BA]">{err}</span>
+            {err ? <span className="text-[13px] text-txt-secondary">{err}</span>
               // eslint-disable-next-line @next/next/no-img-element -- a local data: URL preview
               : url ? <img src={url} alt="Screenshot preview" className="max-w-full max-h-full object-contain rounded-lg shadow-[0_8px_32px_rgba(0,0,0,0.5)]" />
-              : <span className="text-[13px] text-[#8E8E96] animate-pulse">Capturing the chart…</span>}
+              : <span className="text-[13px] text-txt-muted animate-pulse">Capturing the chart…</span>}
           </div>
         </div>
 
@@ -166,13 +162,11 @@ function ScreenshotDialog({ snapRef, biasRef, panelOpen, setSnapWide, coin, inte
           <Field label="Capture area">
             <div className="h-9 flex items-center rounded-lg bg-elevated border border-white/[0.08] p-[2px]">
               {([["chart", "Chart"], ["chart+bias", "Chart + Bias"]] as const).map(([v, l]) => (
-                <button
-                  key={v}
+                <Tip key={v} label={v === "chart+bias" && biasState === "none" ? "Open the Bias panel to include it" : undefined}><span className="h-full flex"><button
                   disabled={v === "chart+bias" && biasState !== "ready"}
-                  title={v === "chart+bias" && biasState === "none" ? "Open the Bias panel to include it" : undefined}
                   onClick={() => set({ area: v })}
-                  className={cn("h-full px-3 rounded-md text-[13px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed", st.area === v ? "bg-white/[0.14] text-white" : "text-[#9B9BA0] hover:text-white")}
-                >{v === "chart+bias" && biasState === "loading" && cap ? <span className="animate-pulse">{l}</span> : l}</button>
+                  className={cn("h-full px-3 rounded-md text-[13px] font-semibold disabled:opacity-40", PRESS, st.area === v ? "bg-white/[0.14] text-white" : "text-txt-secondary hover:text-white")}
+                >{v === "chart+bias" && biasState === "loading" && cap ? <span className="animate-pulse">{l}</span> : l}</button></span></Tip>
               ))}
             </div>
           </Field>
@@ -188,20 +182,18 @@ function ScreenshotDialog({ snapRef, biasRef, panelOpen, setSnapWide, coin, inte
               <ColorSwatch value={st.c2} onChange={(c) => set({ c2: c.slice(0, 7), frame: true, border: st.border || 24 })} size={34} alpha={false} title="End colour" />
               <span className="w-px h-6 bg-elevated-2 mx-1" />
               {SNAP_PRESETS.map((p) => (
-                <button
-                  key={p.name}
-                  title={p.name}
+                <Tip key={p.name} label={p.name}><button
                   onClick={() => set({ c1: p.c1, c2: p.c2, frame: true, border: st.border || 24 })}
                   className={cn("w-7 h-7 rounded-full border-2 transition-transform hover:scale-110", st.frame && st.c1 === p.c1 && st.c2 === p.c2 ? "border-white" : "border-transparent")}
                   style={{ background: `linear-gradient(135deg, ${p.c1}, ${p.c2})` }}
-                />
+                /></Tip>
               ))}
             </div>
           </Field>
         </div>
 
         <div className="shrink-0 h-16 px-5 flex items-center gap-2 border-t border-white/[0.07]">
-          <span className="text-[12.5px] text-[#B4B4BA] min-w-0 truncate">{note}</span>
+          <span className="text-[13px] text-txt-secondary min-w-0 truncate">{note}</span>
           <div className="ml-auto flex items-center gap-2">
             <Btn onClick={() => act("link")} icon={<LinkSimple size={16} />}>Copy link</Btn>
             <Btn onClick={() => act("x")} icon={<XLogo size={16} />} disabled={!url}>Post on X</Btn>
@@ -217,8 +209,8 @@ function ScreenshotDialog({ snapRef, biasRef, panelOpen, setSnapWide, coin, inte
 function Field({ label, value, className, children }: { label: string; value?: string; className?: string; children: React.ReactNode }) {
   return (
     <div className={className}>
-      <div className="mb-1.5 flex items-center justify-between gap-3 text-[12.5px]">
-        <span className="text-[#B4B4BA]">{label}</span>
+      <div className="mb-1.5 flex items-center justify-between gap-3 text-[13px]">
+        <span className="text-txt-secondary">{label}</span>
         {value && <span className="text-white ds-num font-medium">{value}</span>}
       </div>
       {children}
@@ -238,12 +230,6 @@ function Slider({ value, min, max, onChange }: { value: number; min: number; max
 }
 function Btn({ onClick, icon, children, disabled, primary }: { onClick: () => void; icon: React.ReactNode; children: React.ReactNode; disabled?: boolean; primary?: boolean }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className={cn("h-9 px-3.5 rounded-lg flex items-center gap-2 text-[13px] font-semibold transition-colors disabled:opacity-40", primary ? "bg-white text-black hover:bg-white/90" : "bg-elevated border border-white/[0.1] text-white hover:bg-white/[0.1]")}
-    >
-      {icon}{children}
-    </button>
+    <Button size="lg" variant={primary ? "primary" : "soft"} onClick={onClick} disabled={disabled}>{icon}{children}</Button>
   );
 }

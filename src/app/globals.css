@@ -339,3 +339,28 @@ html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
 
 /* Analytics: a view you've already seen this page load doesn't replay its draw-in. */
 [data-mako-still] :is(.mako-reveal, .mako-grow, .mako-grow-x, .mako-fade, .mako-rise) { animation: none; }
+
+/* ─── Terminal type and greys (trial, Dec 2026) ───
+   Text comes in 11 / 12 / 13 / 15 / 20 / 24px and four greys. Muted passes 4.5:1 on
+   every Terminal surface; dim is only for things that are off or disabled.
+   Scoped to the Terminal and its popups; move into @theme to apply app-wide. */
+.mako-ui {
+  --color-txt-secondary: #B4B4BA;
+  --color-txt-muted: #8E8E96;
+  --color-txt-dim: #5A5A62;
+}
+.mako-ui .ds-row-hover:hover { background-color: rgba(255, 255, 255, 0.04); }
+
+/* Popups grow from their button. Transitions, so closing mid-open reverses smoothly. */
+.mako-pop {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-popover-content-transform-origin));
+  transition: opacity 140ms cubic-bezier(.22, .8, .3, 1), transform 140ms cubic-bezier(.22, .8, .3, 1);
+}
+@starting-style { .mako-pop[data-state="open"] { opacity: 0; transform: scale(.97); } }
+.mako-pop[data-state="closed"] { opacity: 0; transform: scale(.985); transition-duration: 90ms; animation: makoPopExit 90ms linear both; pointer-events: none; }
+/* Radix unmounts when this ends; the transition above does the visible work. */
+@keyframes makoPopExit { to { --mako-pop-exit: 1; } }
+.mako-tip { transition: opacity 100ms ease-out; }
+@starting-style { .mako-tip { opacity: 0; } }
+.mako-tip-now { transition: none; }
+@media (prefers-reduced-motion: reduce) { .mako-pop, .mako-pop[data-state="closed"], .mako-tip { transform: none; transition: none; animation: none; } }
