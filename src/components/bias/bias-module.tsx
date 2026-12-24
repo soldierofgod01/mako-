@@ -685,7 +685,7 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
         <button type="button" className={cn("flex items-center gap-2 h-9 pl-1.5 pr-2.5 rounded-lg hover:bg-elevated aria-expanded:bg-elevated-2", PRESS)}>
           <TokenIcon symbol={coin} size={22} />
           <span className="text-[15px] font-semibold text-txt-primary">{coin}</span>
-          <span className="text-[11px] text-txt-muted">-PERP</span>
+          <span className="text-[11px] text-txt-muted whitespace-nowrap">-PERP</span>
           <CaretDown size={14} className="text-txt-muted" />
         </button>
       }
