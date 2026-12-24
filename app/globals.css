@@ -65,19 +65,19 @@ button, input { font: inherit; }
 .sub { margin: 22px auto 0; max-width: 560px; font-size: 17px; line-height: 1.6; color: var(--muted); text-wrap: pretty; }
 .join { margin-top: 32px; width: 100%; display: flex; justify-content: center; scroll-margin-top: 120px; }
 /* waitlist form */
-.wl { width: 100%; max-width: 500px; }
-/* one solid white bar with a crisp ink outline and an ink button. Tried and dropped: a violet button (Sid: AI slop), a black bar. */
-.wl-box { display: flex; align-items: center; gap: 6px; height: 62px; padding: 5px; border-radius: 16px; background: #fff; border: 2px solid var(--ink); box-shadow: 0 18px 34px -16px rgba(11, 18, 32, 0.45); transition: box-shadow 0.2s; }
-.wl-box:focus-within { box-shadow: 0 0 0 4px rgba(11, 18, 32, 0.14), 0 18px 34px -16px rgba(11, 18, 32, 0.45); }
-.wl input { flex: 1; min-width: 0; height: 100%; padding: 0 8px 0 16px; border: 0; background: none; color: var(--ink); font-size: 17px; outline: none; }
+.wl { width: 100%; max-width: 440px; }
+/* Field and button side by side, 46px. Dimness is fixed by the outline and hint text alone.
+   Tried and dropped: a violet button (Sid: AI slop), a black bar, a 62px outlined bar (too prominent, too close to the dome). */
+.wl-box { display: flex; gap: 8px; }
+.wl input { flex: 1; min-width: 0; height: 46px; padding: 0 16px; border-radius: 10px; border: 1.5px solid rgba(11, 18, 32, 0.34); background: #fff; color: var(--ink); transition: border-color 0.15s, box-shadow 0.15s; }
+.wl input:hover { border-color: rgba(11, 18, 32, 0.5); }
+.wl input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(11, 18, 32, 0.12); }
 .wl input::placeholder { color: rgba(11, 18, 32, 0.58); }
-.wl button { flex: none; height: 100%; padding: 0 24px; border: 0; border-radius: 10px; background: var(--ink); color: #fff; font-size: 16px; font-weight: 600; white-space: nowrap; cursor: pointer; transition: background 0.15s, transform 0.15s; }
+.wl button { flex: none; height: 46px; padding: 0 20px; border: 0; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 600; white-space: nowrap; cursor: pointer; box-shadow: 0 8px 16px -8px rgba(11, 18, 32, 0.55); transition: background 0.15s; }
 .wl button:hover { background: #26334c; }
-.wl button:active { transform: scale(0.98); }
-.wl button:focus-visible { outline: 2px solid #fff; outline-offset: -5px; }
 .wl button:disabled { opacity: 0.6; cursor: progress; }
 .wl-msg { flex-basis: 100%; margin: 6px 0 0; min-height: 1.4em; font-size: 13px; color: var(--down); text-align: center; }
-@media (max-width: 480px) { .wl-box { height: 58px; } .wl input { padding-left: 12px; font-size: 16px; } .wl button { padding: 0 16px; font-size: 15px; } }
+@media (max-width: 480px) { .wl input { padding: 0 12px; } .wl button { padding: 0 16px; } }
 .wl-done { margin: 0; font-weight: 600; color: var(--ink); }
 
 /* shared column */
