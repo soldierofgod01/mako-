@@ -136,7 +136,7 @@ button, input { font: inherit; }
 .rc-tile .rc-l { font-size: 0.88em; }
 
 /* one card, three reads: it morphs, so nothing goes blank between two reads */
-.rd { --move: 0.9s; --ease: cubic-bezier(0.65, 0, 0.35, 1); background: #070709; overflow: hidden; isolation: isolate; }
+.rd { --move: 0.65s; --ease: cubic-bezier(0.65, 0, 0.35, 1); background: #070709; overflow: hidden; isolation: isolate; }
 .rd-glow { position: absolute; inset: 0; z-index: -1; opacity: 0; transition: opacity var(--move) ease-in-out; }
 .rd-glow[data-on] { opacity: 1; }
 .rd-top { margin-bottom: 1em; }
@@ -149,8 +149,8 @@ button, input { font: inherit; }
 .rd-coin[aria-pressed="true"] img { opacity: 1; }
 .rd-coin:focus-visible { outline: 2px solid #78b8f9; outline-offset: 2px; }
 .sw { display: grid; }
-.sw > * { grid-area: 1 / 1; visibility: hidden; opacity: 0; filter: blur(3px); transition: opacity 0.45s ease-in-out, filter 0.45s, visibility 0s 0.45s; }
-.sw > [data-on] { visibility: visible; opacity: 1; filter: none; transition: opacity 0.6s ease-in-out 0.12s, filter 0.6s 0.12s, visibility 0s; }
+.sw > * { grid-area: 1 / 1; visibility: hidden; opacity: 0; filter: blur(3px); transition: opacity 0.3s ease-in-out, filter 0.3s, visibility 0s 0.3s; }
+.sw > [data-on] { visibility: visible; opacity: 1; filter: none; transition: opacity 0.42s ease-in-out 0.08s, filter 0.42s 0.08s, visibility 0s; }
 .rc-r .sw { justify-items: end; }
 .rd-n, .rd-title { transition: color var(--move) ease-in-out; }
 .rd .rc-bar { margin: 1.5em 0 0.5em; background: #17171b; }

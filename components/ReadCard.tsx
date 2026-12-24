@@ -54,8 +54,9 @@ const READS: Read[] = [
     say: "ZEC: expanded, about 4.2% expected range over the next 4 hours.",
   },
 ]
-const HOLD = 4000
-const MOVE = 900 // ms, one clock for the numbers; the marker, pill, colours and glow match it in CSS
+const FIRST = 1500 // the first change comes early, so people see it before they scroll
+const HOLD = 2400
+const MOVE = 650 // ms, one clock for the numbers; the marker, pill, colours and glow match it in CSS
 
 const nth = (n: number) => (n % 100 > 10 && n % 100 < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th")
 const show = (n: Num, v = n.v) => {
@@ -95,20 +96,23 @@ function Count({ n, color }: { n: Num; color: string }) {
 export default function ReadCard() {
   const box = useRef<HTMLDivElement>(null)
   const hold = useRef(false)
+  const fresh = useRef(true)
   const [i, go] = useState(0)
 
-  // Moves on every 4s while on screen; waits while the pointer or keyboard focus is on the card.
+  // Moves on every 2.4s while on screen; waits while the pointer or keyboard focus is on the card.
   useEffect(() => {
     const el = box.current
     if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return
-    let seen = false, left = HOLD
+    let seen = false, left = fresh.current ? FIRST : HOLD
     const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting }, { threshold: 0.4 })
     io.observe(el)
     const id = setInterval(() => {
       if (!seen || hold.current || document.hidden) return
-      left -= 200
-      if (left <= 0) go((a) => (a + 1) % READS.length)
-    }, 200)
+      left -= 100
+      if (left > 0) return
+      fresh.current = false
+      go((a) => (a + 1) % READS.length)
+    }, 100)
     return () => { io.disconnect(); clearInterval(id) }
   }, [i])
 
@@ -131,7 +135,7 @@ export default function ReadCard() {
         <div className="rd-coins">
           <span className="rd-pill" style={{ transform: `translateX(${i * 100}%)` }} />
           {READS.map((r, k) => (
-            <button key={r.coin} type="button" className="rd-coin" aria-pressed={k === i} aria-label={r.say} onClick={() => go(k)}>
+            <button key={r.coin} type="button" className="rd-coin" aria-pressed={k === i} aria-label={r.say} onClick={() => { fresh.current = false; go(k) }}>
               <img src={r.icon} alt="" width={20} height={20} />
               {r.coin}
             </button>
