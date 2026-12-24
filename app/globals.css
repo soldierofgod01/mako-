@@ -320,13 +320,13 @@ button, input { font: inherit; }
 .foot-right { display: flex; align-items: center; gap: 20px; }
 .foot-link { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; transition: color 0.15s; }
 .foot-link:hover { color: var(--ink); }
-.end { position: relative; height: calc(20.8vw + 340px); margin-top: 8px; overflow: hidden; }
+.end { --w: min(100vw - 48px, 1192px); position: relative; height: calc(var(--w) * 0.208 + 225px); margin-top: 8px; overflow: hidden; }
 .dome-foot { position: absolute; inset: 0; width: 100%; height: 100%; }
-.mark { position: absolute; left: 0; bottom: 0; display: block; width: 100%; height: auto; overflow: hidden; pointer-events: none; }
+.mark { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: block; width: var(--w); height: auto; overflow: hidden; pointer-events: none; }
 .mark-n { display: none; }
 .mark-l path { fill: var(--paper); }
 @media (max-width: 640px) {
-  .end { height: calc(79vw + 190px); }
+  .end { --w: 100vw; height: calc(79vw + 150px); }
   .mark-w { display: none; }
   .mark-n { display: block; }
 }

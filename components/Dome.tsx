@@ -68,8 +68,8 @@ export default function Dome({ foot = false }: { foot?: boolean }) {
       if (foot) {
         mx = w * 0.5
         my = h
-        mr = w * 1.04
-        mq = h * 1.1
+        mr = w * 1.15
+        mq = h * 1.14
       } else {
       // centre the glow a little below the middle of the hero card
       const c = cv.parentElement?.querySelector(".rc")?.getBoundingClientRect()

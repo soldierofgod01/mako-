@@ -26,7 +26,7 @@ export default function EndMark() {
   return (
     <div className="end">
       <Dome foot />
-      <Mark className="mark-w" viewBox="0 0 1440 300" star={{ x: -11.1, y: 24.2, width: 559.1, height: 275.8 }} />
+      <Mark className="mark-w" viewBox="-11 0 1327 300" star={{ x: -11.1, y: 24.2, width: 559.1, height: 275.8 }} />
       <Mark className="mark-n" viewBox="540 -330 796 630" star={{ x: 638, y: -285.7, width: 600, height: 296.0 }} />
     </div>
   )
