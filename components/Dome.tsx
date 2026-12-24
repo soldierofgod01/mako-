@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react"
 // - the dome breathes: radius 1 + sin(spin*0.8)*amt*0.07, backlight 1 + sin(spin*0.8)*amt*0.35
 // - the inner backlight drifts on a slow figure-of-eight and the halo drifts the other way,
 //   so the light moves across the dome instead of only pulsing in place
-// - the inner glow shifts between mid blue and ice blue
+// - the inner glow's hue shifts between violet and blue
 // Grain is static and light (overlay at 12%); a shimmering version read as too grainy.
 
 const PARCHMENT = "#FAFAF9"
@@ -17,9 +17,9 @@ const SPEED = 1.0
 
 type Stop = [number, string]
 const MAIN: Stop[] = [
-  [0, "#0b1f3f"],
-  [0.204, "#123a74"],
-  [0.411, "#2f74c8"],
+  [0, "#6950fa"],
+  [0.204, "#4D2FF9"],
+  [0.411, "#5667FF"],
   [0.618, "#78B8F9"],
   [0.825, "#FFFFFF"],
   [0.853, "rgba(255,255,255,0)"],
@@ -57,13 +57,18 @@ export default function Dome() {
     tctx.putImageData(img, 0, 0)
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    let w = 0, h = 0, dpr = 1, raf = 0
+    let w = 0, h = 0, dpr = 1, raf = 0, mx = 0, my = 0, mr = 0
     let pattern: CanvasPattern | null = null
     const resize = () => {
       dpr = Math.min(1.5, window.devicePixelRatio || 1)
       const b = cv.getBoundingClientRect()
       w = b.width
       h = b.height
+      // centre the glow a little below the middle of the range card
+      const c = cv.parentElement?.querySelector(".rc")?.getBoundingClientRect()
+      mx = c ? c.left + c.width * 0.58 - b.left : w * 0.62
+      mr = c ? c.width * 1.42 : w * 0.8
+      my = c ? c.top + c.height * 0.6 - b.top : h * 0.58
       cv.width = Math.max(1, Math.round(w * dpr))
       cv.height = Math.max(1, Math.round(h * dpr))
       pattern = ctx.createPattern(tile, "repeat")
@@ -82,9 +87,9 @@ export default function Dome() {
       // drift of the inner light (fractions of width/height), figure-of-eight
       const dx = Math.sin(spin * 0.31) * 0.07
       const dy = Math.sin(spin * 0.62) * 0.025
-      // 0 → 1 → 0 hue mix for the inner glow (mid blue ↔ ice blue)
+      // 0 → 1 → 0 hue mix for the inner glow (violet ↔ blue)
       const mix = (1 - Math.cos(spin * 0.23)) / 2
-      const ir = Math.round(70 + (120 - 70) * mix), ig = Math.round(140 + (184 - 140) * mix), ib = Math.round(225 + (249 - 225) * mix)
+      const ir = Math.round(139 + (86 - 139) * mix), ig = Math.round(120 + (140 - 120) * mix), ib = Math.round(251 + (255 - 251) * mix)
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.globalCompositeOperation = "source-over"
@@ -92,17 +97,18 @@ export default function Dome() {
       ctx.fillStyle = PARCHMENT
       ctx.fillRect(0, 0, w, h)
 
-      const cx = w * 0.5, cy = h * 0.7
+      // sits behind the range card, on the right of the hero
+      const cx = mx, cy = my, R = mr, Q = Math.min(h * 0.7, mr * 0.84)
       // Soft halo, then the dome, then the backlight on top so its swell stays visible.
-      ellipse(ctx, w, h, cx - dx * w * 0.6, cy - dy * h * 0.5, w * 0.53 * swell, h * 0.29 * swell, [
-        [0, `rgba(120,184,249,${0.143 * back})`],
-        [0.8, "rgba(120,184,249,0)"],
+      ellipse(ctx, w, h, cx - dx * w * 0.6, cy - dy * h * 0.5, R * 0.53 * swell, Q * 0.58 * swell, [
+        [0, `rgba(86,103,255,${0.143 * back})`],
+        [0.8, "rgba(86,103,255,0)"],
       ])
-      ellipse(ctx, w, h, cx, cy, w * 1.0 * swell, h * 0.5 * swell, MAIN)
-      ellipse(ctx, w, h, cx + dx * w, cy + dy * h, w * 0.42 * swell, h * 0.19 * swell, [
+      ellipse(ctx, w, h, cx, cy, R * swell, Q * swell, MAIN)
+      ellipse(ctx, w, h, cx + dx * w, cy + dy * h, R * 0.42 * swell, Q * 0.38 * swell, [
         [0, `rgba(${ir},${ig},${ib},${Math.min(1, 0.396 * back)})`],
-        [0.38, `rgba(47,116,200,${0.154 * back})`],
-        [0.72, "rgba(47,116,200,0)"],
+        [0.38, `rgba(77,47,249,${0.154 * back})`],
+        [0.72, "rgba(77,47,249,0)"],
       ])
 
       if (pattern) {

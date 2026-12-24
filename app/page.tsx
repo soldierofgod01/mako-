@@ -1,11 +1,13 @@
 import Dome from "@/components/Dome"
-import Shot from "@/components/Shot"
-import Board from "@/components/Board"
+import RangeCard from "@/components/RangeCard"
+import ChartSlider from "@/components/ChartSlider"
+import CoinWall from "@/components/CoinWall"
 import Waitlist from "@/components/Waitlist"
-import Walkthrough from "@/components/Walkthrough"
+import Tour from "@/components/Tour"
 import Stats from "@/components/Stats"
 import { SiteNav, SiteFoot, SiteClose } from "@/components/Site"
 import Link from "next/link"
+import PointerGlow from "@/components/PointerGlow"
 
 export default function Home() {
   return (
@@ -15,9 +17,7 @@ export default function Home() {
       <section className="hero" id="top">
         <div className="hero-in">
           <h1 className="headline">
-            The order flow terminal
-            {" "}<br />
-            that reads Hyperliquid for you
+            The order flow terminal that reads Hyperliquid for you
           </h1>
           <p className="sub">
             Every terminal shows you the data. Mako reads the flow, the funding and the crowd on Hyperliquid and tells you what it means.
@@ -33,28 +33,41 @@ export default function Home() {
             <strong>Hyperliquid</strong>
           </p>
         </div>
-        <div className="dome-anchor">
-          <Dome />
+        <Dome />
+        <div className="hero-card">
+          <RangeCard />
         </div>
-        <div className="shot-wrap">
-          <Shot />
-        </div>
-        <Stats />
+      </section>
+      <Stats />
+
+      <section className="flow wrap" aria-labelledby="flow-title">
+        <h2 id="flow-title" className="h2">Read the flow, not just the price</h2>
+        <p className="lede">Price tells you what happened. Order flow tells you why: who was aggressive, where size actually traded, and which levels the market is leaning on.</p>
+        <ChartSlider />
       </section>
 
-      <Walkthrough />
+      <Tour />
 
+      <PointerGlow />
       <section className="more" aria-labelledby="more-title">
-        <h2 id="more-title" className="more-title">Also inside: order book and liquidation heatmaps, options walls, a 3D volatility surface.</h2>
-        <Link href="/features" className="more-btn">See all features</Link>
+        <div className="more-in glow">
+          <h2 id="more-title" className="h2">There’s a lot more inside.</h2>
+          <p className="sub sub-sm">Every tool in Mako, from the order book heatmap to a 3D volatility surface, and more.</p>
+          <Link href="/features" className="more-btn">
+            See all features
+            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </Link>
+        </div>
       </section>
 
       <section className="markets" id="markets">
-        <div className="markets-head">
-          <h2 className="sec-title">Every perp on Hyperliquid</h2>
-          <p className="sec-body">Majors, memes and the newest listings. Open any coin and see which side is pushing, where funding is leaning and how the crowd is positioned.</p>
-        </div>
-        <Board />
+        <h2 className="h2">
+          Every Hyperliquid perp,
+          {" "}<br />
+          read for you
+        </h2>
+        <p className="sub sub-sm">Majors, memes and the newest listings. Open any coin and see which side is pushing, where funding is leaning and how the crowd is positioned.</p>
+        <CoinWall />
       </section>
 
       <SiteClose />
