@@ -155,7 +155,7 @@ export function ExpectedCone({ price, spot, nodes, now, source = "options" }: { 
       {hovNode && (() => {
         const s = coneSigma(nodes, hovNode.days);
         return (
-          <div className="pointer-events-none absolute top-1 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap" style={{ left: Math.max(4, Math.min((hx ?? 0) + 14, w - 190)) }}>
+          <div className="pointer-events-none absolute top-1 ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap" style={{ left: Math.max(4, Math.min((hx ?? 0) + 14, w - 190)) }}>
             <div className="text-txt-secondary">{hovNode.label} · {hovNode.days < 1 ? `${Math.round(hovNode.days * 24)}h` : `${Math.round(hovNode.days)}d`}</div>
             <div className="text-[#D9C2FF]">{fmtPx(spot * Math.exp(-s))} – {fmtPx(spot * Math.exp(s))}</div>
             <div className="text-txt-muted">±{(s * 100).toFixed(1)}% (1σ) · {source === "options" ? "IV" : "RV"} {(hovNode.sigma * 100).toFixed(1)}</div>
@@ -163,7 +163,7 @@ export function ExpectedCone({ price, spot, nodes, now, source = "options" }: { 
         );
       })()}
       {hovPx && (
-        <div className="pointer-events-none absolute top-1 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap" style={{ left: Math.max(4, Math.min((hx ?? 0) + 14, w - 190)) }}>
+        <div className="pointer-events-none absolute top-1 ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap" style={{ left: Math.max(4, Math.min((hx ?? 0) + 14, w - 190)) }}>
           <div className="text-txt-secondary">{new Date(hovPx.t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</div>
           <div className="text-txt-primary">{fmtPx(hovPx.c)}</div>
         </div>

@@ -34,7 +34,8 @@ export function IndicatorSettingsPanel({ target, iv, onClose }: { target: Settin
   const [forKey, setForKey] = useState(target.key);
   if (forKey !== target.key) { setForKey(target.key); setTab(tabs[0]); }
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    // defaultPrevented: a menu open on top took this Esc.
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) onClose(); };
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [onClose]);

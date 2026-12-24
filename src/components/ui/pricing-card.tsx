@@ -10,12 +10,12 @@ const GLOWS = {
 } as const;
 
 function Card({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("relative w-full rounded-2xl border border-white/[0.08] bg-[#070709] p-1.5", className)} {...props} />;
+  return <div className={cn("relative w-full rounded-xl border border-white/[0.08] bg-bg-base p-1.5", className)} {...props} />;
 }
 
 function Header({ className, children, glow, ...props }: React.ComponentProps<"div"> & { glow?: keyof typeof GLOWS }) {
   return (
-    <div className={cn("relative mb-1 overflow-hidden rounded-xl border border-white/[0.06] bg-[#0B0B0E] p-4", className)} {...props}>
+    <div className={cn("relative mb-1 overflow-hidden rounded-xl border border-white/[0.06] bg-popover p-4", className)} {...props}>
       {/* Top glass sheen */}
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-40" style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.015) 45%, transparent 100%)" }} />
       {glow && <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: GLOWS[glow] }} />}
@@ -29,11 +29,11 @@ function Plan({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function PlanName({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("flex items-center gap-2 text-[14.5px] font-medium text-[#B4B4BA]", className)} {...props} />;
+  return <div className={cn("flex items-center gap-2 text-[15px] font-medium text-txt-secondary", className)} {...props} />;
 }
 
 function Badge({ className, ...props }: React.ComponentProps<"span">) {
-  return <span className={cn("rounded-full border border-white/[0.16] px-2 py-0.5 text-[12.5px] text-white/80", className)} {...props} />;
+  return <span className={cn("rounded-full border border-white/[0.16] px-2 py-0.5 text-[13px] text-white/80", className)} {...props} />;
 }
 
 function Price({ className, ...props }: React.ComponentProps<"div">) {
@@ -45,11 +45,11 @@ function MainPrice({ className, ...props }: React.ComponentProps<"span">) {
 }
 
 function Period({ className, ...props }: React.ComponentProps<"span">) {
-  return <span className={cn("pb-0.5 text-[14px] text-[#8E8E96]", className)} {...props} />;
+  return <span className={cn("pb-0.5 text-[14px] text-txt-muted", className)} {...props} />;
 }
 
 function OriginalPrice({ className, ...props }: React.ComponentProps<"span">) {
-  return <span className={cn("ds-num ml-auto pb-0.5 text-[15px] text-[#6B6B72] line-through", className)} {...props} />;
+  return <span className={cn("ds-num ml-auto pb-0.5 text-[15px] text-txt-muted line-through", className)} {...props} />;
 }
 
 function Body({ className, ...props }: React.ComponentProps<"div">) {
@@ -57,7 +57,7 @@ function Body({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 function Description({ className, ...props }: React.ComponentProps<"p">) {
-  return <p className={cn("text-[13.5px] text-[#8E8E96]", className)} {...props} />;
+  return <p className={cn("text-[14px] text-txt-muted", className)} {...props} />;
 }
 
 function List({ className, ...props }: React.ComponentProps<"ul">) {
@@ -65,7 +65,7 @@ function List({ className, ...props }: React.ComponentProps<"ul">) {
 }
 
 function ListItem({ className, ...props }: React.ComponentProps<"li">) {
-  return <li className={cn("flex items-start gap-2.5 text-[14px] text-[#B4B4BA]", className)} {...props} />;
+  return <li className={cn("flex items-start gap-2.5 text-[14px] text-txt-secondary", className)} {...props} />;
 }
 
 export { Card, Header, Plan, PlanName, Badge, Price, MainPrice, Period, OriginalPrice, Body, Description, List, ListItem };

@@ -17,6 +17,8 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, CircleNotch, X } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { Button, PRESS } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
 import { NETWORK_LABEL, type BillingState, type Network, type Period } from "@/lib/billing/plans";
 import { Row, Section, Seg, Select, Toggle } from "@/components/bias/draw-settings";
 import { setViewAsFree, useViewAsFree } from "@/lib/billing/use-plan";
@@ -76,7 +78,7 @@ export function PlanTab() {
   const [period, setPeriod] = useState<Period>("month");
   const set = (r: Resp) => qc.setQueryData(["billing"], r);
 
-  if (isLoading) return <div className="pt-2 text-[14px] text-[#8E8E96]">Loading your plan…</div>;
+  if (isLoading) return <div className="pt-2 text-[14px] text-txt-muted">Loading your plan…</div>;
   if (error || !data) return <div className="pt-2 text-[14px] text-[#F87171]">{error instanceof Error ? error.message : "Couldn't load your plan"}</div>;
 
   const pro = data.plan !== "free";
@@ -92,16 +94,13 @@ export function PlanTab() {
   return (
     <div className="flex flex-col gap-4 pt-1">
       <div className="flex items-center justify-between">
-        <div className="text-[14px] text-[#9B9BA0]">
+        <div className="text-[14px] text-txt-secondary">
           {card && !card.cancel_at_end ? <>You&apos;re on <span className="text-white">Mako Pro</span>. Renews by card on <span className="text-white">{fmtDate(renews)}</span>.</> : pro ? <>You&apos;re on <span className="text-white">Mako Pro</span> until <span className="text-white">{fmtDate(data.paid_until)}</span>{card ? ". Card renewal is cancelled" : data.card ? ". Card subscription cancelled, no more charges" : ""}.</> : founder ? <>Founder price for early members, kept while you stay subscribed.</> : <>Pick a plan.</>}
         </div>
-        <div className="flex items-center h-8 rounded-full border border-white/[0.1] p-0.5">
-          {(["month", "year"] as Period[]).map((p) => (
-            <button key={p} onClick={() => setPeriod(p)} className={cn("h-full px-3 rounded-full text-[13.5px] font-medium transition-colors", period === p ? "bg-white/[0.1] text-white" : "text-[#8E8E96] hover:text-white")}>
-              {p === "month" ? "Monthly" : "Yearly"}{p === "year" && save > 0 && <span className="ml-1 text-[#A9C7EC]">−{save}%</span>}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          pill label="Billing period" value={period} onChange={setPeriod} optionClass="px-3! text-[14px]!"
+          options={[{ v: "month", label: "Monthly" }, { v: "year", label: <>Yearly{save > 0 && <span className="text-[#A9C7EC]">−{save}%</span>}</> }]}
+        />
       </div>
 
       <div className="grid grid-cols-2 grid-rows-[auto_1fr] gap-x-3">
@@ -114,14 +113,14 @@ export function PlanTab() {
             <PricingCard.Price>
               <PricingCard.MainPrice>$0</PricingCard.MainPrice>
             </PricingCard.Price>
-            <div className="h-9 rounded-lg border border-white/[0.08] flex items-center justify-center text-[14px] text-[#6B6B72]">{pro ? "Included" : "Your plan"}</div>
+            <div className="h-9 rounded-lg border border-white/[0.08] flex items-center justify-center text-[14px] text-txt-muted">{pro ? "Included" : "Your plan"}</div>
           </PricingCard.Header>
           <PricingCard.Body>
             <Features items={FREE_FEATURES} />
             <PricingCard.List className="pt-1">
               {FREE_MISSING.map((f) => (
-                <PricingCard.ListItem key={f} className="text-[#5E5E66]">
-                  <X size={14} weight="bold" className="mt-[3px] shrink-0 text-[#4A4A52]" />
+                <PricingCard.ListItem key={f} className="text-txt-muted">
+                  <X size={14} weight="bold" className="mt-[3px] shrink-0 text-txt-dim" />
                   <span className="line-through decoration-[#4A4A52]">{f}</span>
                 </PricingCard.ListItem>
               ))}
@@ -156,7 +155,7 @@ function Features({ items, accent }: { items: string[]; accent?: boolean }) {
     <PricingCard.List>
       {items.map((f, i) => (
         <PricingCard.ListItem key={f} className={i === 0 && accent ? "text-white" : undefined}>
-          <Check size={14} weight="bold" className={cn("mt-[3px] shrink-0", accent ? "text-[#A9C7EC]" : "text-[#6B6B72]")} />
+          <Check size={14} weight="bold" className={cn("mt-[3px] shrink-0", accent ? "text-[#A9C7EC]" : "text-txt-muted")} />
           <span>{f}</span>
         </PricingCard.ListItem>
       ))}
@@ -164,7 +163,7 @@ function Features({ items, accent }: { items: string[]; accent?: boolean }) {
   );
 }
 
-const btn = "h-10 w-full rounded-lg text-[14px] font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed";
+const btn = cn("h-10 w-full rounded-lg text-[14px] font-semibold disabled:opacity-40 disabled:pointer-events-none", PRESS);
 
 function Checkout({ s, period, onChange }: { s: Resp; period: Period; onChange: (r: Resp) => void }) {
   const [open, setOpen] = useState(false);
@@ -211,18 +210,17 @@ function Checkout({ s, period, onChange }: { s: Resp; period: Period; onChange: 
   }
   return (
     <div className="flex flex-col gap-2">
-      <div className={cn("grid gap-1 p-0.5 rounded-lg border border-white/[0.08]", cardOn ? "grid-cols-3" : "grid-cols-2")}>
-        {(cardOn ? ([["card", "Card"], ["np", "Crypto"], ["hl", "HL USDC"]] as const) : ([["np", "Crypto"], ["hl", "Hyperliquid USDC"]] as const)).map(([v, label]) => (
-          <button key={v} onClick={() => setNetwork(v)} className={cn("h-7 rounded-md text-[13px] font-medium transition-colors", network === v ? "bg-white/[0.1] text-white" : "text-[#8E8E96] hover:text-white")}>{label}</button>
-        ))}
-      </div>
+      <Segmented
+        fill label="Pay with" value={network} onChange={setNetwork}
+        options={cardOn ? [{ v: "card", label: "Card" }, { v: "np", label: "Crypto" }, { v: "hl", label: "HL USDC" }] : [{ v: "np", label: "Crypto" }, { v: "hl", label: "Hyperliquid USDC" }]}
+      />
       {network === "card" ? (
-        <div className="text-[13px] text-[#8E8E96] leading-relaxed">
+        <div className="text-[13px] text-txt-muted leading-relaxed">
           Visa, Mastercard and more. Tax is added at checkout.{" "}
           {pro && s.paid_until ? <>First charge on <span className="text-white">{fmtDate(s.paid_until)}</span>, when your current Pro ends. Renews after that, cancel any time.</> : <>Renews automatically, cancel any time.</>}
         </div>
       ) : network === "np" ? (
-        <div className="text-[13px] text-[#8E8E96] leading-relaxed">USDC, USDT, BTC, ETH, SOL and more, from any wallet or exchange.</div>
+        <div className="text-[13px] text-txt-muted leading-relaxed">USDC, USDT, BTC, ETH, SOL and more, from any wallet or exchange.</div>
       ) : (
         <input
           value={payer}
@@ -230,7 +228,7 @@ function Checkout({ s, period, onChange }: { s: Resp; period: Period; onChange: 
           onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && valid) void start(); }}
           placeholder="Your Hyperliquid address 0x…"
           spellCheck={false}
-          className="h-9 px-2.5 rounded-lg bg-[#070709] border border-white/[0.12] focus:border-white/[0.25] outline-none text-[13.5px] ds-num text-white placeholder:text-[#5A5A62]"
+          className="h-9 px-2.5 rounded-lg bg-bg-base border border-white/[0.12] focus:border-white/[0.25] outline-none text-[14px] ds-num text-white placeholder:text-txt-muted"
         />
       )}
       {err && <div className="text-[13px] text-[#F87171]">{err}</div>}
@@ -264,7 +262,7 @@ function ManageCard() {
         {busy && <CircleNotch size={14} className="animate-spin" />}
         Manage billing
       </button>
-      <div className="text-[12.5px] text-[#8E8E96]">Change card, cancel or download invoices.</div>
+      <div className="text-[13px] text-txt-muted">Change card, cancel or download invoices.</div>
       {err && <div className="text-[13px] text-[#F87171]">{err}</div>}
     </div>
   );
@@ -277,10 +275,10 @@ function CopyField({ label, value, mono = true }: { label: string; value: string
   };
   return (
     <div>
-      {label && <div className="text-[12.5px] text-[#8E8E96] pb-1">{label}</div>}
-      <button onClick={copy} title="Copy" className="w-full h-9 px-2.5 rounded-lg bg-[#070709] border border-white/[0.12] hover:border-white/[0.25] flex items-center justify-between gap-3">
+      {label && <div className="text-[13px] text-txt-muted pb-1">{label}</div>}
+      <button onClick={copy} aria-label="Copy address" className="w-full h-9 px-2.5 rounded-lg bg-bg-base border border-white/[0.12] hover:border-white/[0.25] outline-none focus-visible:border-white/60 active:bg-elevated transition-colors flex items-center justify-between gap-3">
         <span className={cn("text-[13px] text-white truncate", mono && "ds-num")}>{value}</span>
-        <span className="shrink-0 flex items-center gap-1 text-[13px] text-[#9B9BA0]">{done ? <><Check size={13} />Copied</> : <><Copy size={13} />Copy</>}</span>
+        <span className="shrink-0 flex items-center gap-1 text-[13px] text-txt-secondary">{done ? <><Check size={13} />Copied</> : <><Copy size={13} />Copy</>}</span>
       </button>
     </div>
   );
@@ -296,11 +294,11 @@ function Paying({ s, onChange }: { s: Resp; onChange: (r: Resp) => void }) {
   };
   const waiting = (
     <div className="flex items-center justify-between pt-1">
-      <span className="flex items-center gap-2 text-[13px] text-[#9B9BA0]">
+      <span className="flex items-center gap-2 text-[13px] text-txt-secondary">
         <CircleNotch size={13} className="animate-spin text-[#A9C7EC]" />
         Waiting for payment
       </span>
-      <button onClick={cancel} disabled={busy} className="text-[13px] text-[#8E8E96] hover:text-white disabled:opacity-50">Cancel</button>
+      <button onClick={cancel} disabled={busy} className="text-[13px] text-txt-muted hover:text-white disabled:opacity-50">Cancel</button>
     </div>
   );
   if (i.network === "np") {
@@ -313,7 +311,7 @@ function Paying({ s, onChange }: { s: Resp; onChange: (r: Resp) => void }) {
   }
   return (
     <div className="flex flex-col gap-2">
-      <div className="text-[13.5px] text-[#B4B4BA] leading-relaxed">
+      <div className="text-[14px] text-txt-secondary leading-relaxed">
         From <span className="text-white ds-num">{short(i.payer ?? "")}</span>, use Hyperliquid&apos;s <span className="text-white">Send</span> (not Deposit) to send exactly <span className="text-white ds-num">{usd(i.amount)} USDC</span> to:
       </div>
       <CopyField label="" value={s.pay_to} />
@@ -357,17 +355,17 @@ export function AdminTab() {
       void qc.invalidateQueries({ queryKey: ["billing"] });
     } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Failed" }); } finally { setBusy(false); }
   };
-  const input = "h-9 px-2.5 rounded-lg bg-elevated border border-white/[0.12] focus:border-white/[0.25] outline-none text-[14px] text-white placeholder:text-[#5A5A62]";
+  const input = "h-9 px-2.5 rounded-lg bg-elevated border border-white/[0.12] focus:border-white/[0.25] outline-none text-[14px] text-white placeholder:text-txt-muted";
   return (
     <div className="flex flex-col gap-5">
       <Section title="Preview">
         <Row label="View the app as a free user">
           <AsFreeToggle />
         </Row>
-        <div className="text-[13px] text-[#8E8E96]">Admins see everything. Turn this on to see the locks and upgrade prompts free users get. Only changes this browser.</div>
+        <div className="text-[13px] text-txt-muted">Admins see everything. Turn this on to see the locks and upgrade prompts free users get. Only changes this browser.</div>
       </Section>
       <Section title="Set a plan by hand">
-        <div className="text-[13.5px] text-[#8E8E96] pb-2">For founder seats sold directly, testers and fixes. The user must have signed in to Mako once. Months are added to any time they have left.</div>
+        <div className="text-[14px] text-txt-muted pb-2">For founder seats sold directly, testers and fixes. The user must have signed in to Mako once. Months are added to any time they have left.</div>
         <Row label="Email">
           <input value={email} onChange={(e) => setEmail(e.target.value)} onKeyDown={(e) => e.stopPropagation()} placeholder="trader@example.com" className={cn(input, "w-[260px]")} />
         </Row>
@@ -383,8 +381,8 @@ export function AdminTab() {
           <input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.stopPropagation()} placeholder="e.g. paid 19 USDC, tx 0x…" maxLength={300} className={cn(input, "w-[260px]")} />
         </Row>
         <div className="pt-2 flex items-center justify-end gap-3">
-          {msg && <span className={cn("text-[13.5px]", msg.ok ? "text-[#1FB880]" : "text-[#F87171]")}>{msg.text}</span>}
-          <button onClick={submit} disabled={busy || !email.includes("@")} className="h-9 px-4 rounded-lg border border-white/[0.16] text-[14px] font-semibold text-white hover:border-white/[0.3] disabled:opacity-40">{busy ? "Saving…" : plan === "free" ? "Remove Pro" : "Set plan"}</button>
+          {msg && <span className={cn("text-[14px]", msg.ok ? "text-[#1FB880]" : "text-[#F87171]")}>{msg.text}</span>}
+          <Button size="lg" variant="soft" onClick={submit} disabled={busy || !email.includes("@")} className="text-[14px]!">{busy ? "Saving…" : plan === "free" ? "Remove Pro" : "Set plan"}</Button>
         </div>
       </Section>
 
@@ -397,8 +395,8 @@ export function AdminTab() {
       )}
 
       <Section title="Recent payments">
-        {!data ? <div className="text-[13.5px] text-[#8E8E96]">Loading…</div>
-          : !data.payments.length ? <div className="text-[13.5px] text-[#8E8E96]">None yet</div>
+        {!data ? <div className="text-[14px] text-txt-muted">Loading…</div>
+          : !data.payments.length ? <div className="text-[14px] text-txt-muted">None yet</div>
           : data.payments.slice(0, 25).map((p) => (
             <AdminLine
               key={String(p.created_at) + p.user_id + String(p.tx)}
@@ -424,10 +422,10 @@ export function AdminTab() {
 function AdminLine({ left, right, sub, dim }: { left: string; right: string; sub?: string; dim?: boolean }) {
   return (
     <div className="min-h-[34px] py-1 flex items-center justify-between gap-3 border-b border-white/[0.04] last:border-0">
-      <span className={cn("text-[13.5px] truncate", dim ? "text-[#8E8E96]" : "text-[#E4E4E7]")}>{left}</span>
+      <span className={cn("text-[14px] truncate", dim ? "text-txt-muted" : "text-txt-primary")}>{left}</span>
       <span className="flex flex-col items-end min-w-0">
-        <span className="text-[13px] text-[#9B9BA0] ds-num truncate max-w-[380px]">{right}</span>
-        {sub && <span className="text-[11px] text-[#6B6B72] truncate max-w-[380px]">{sub}</span>}
+        <span className="text-[13px] text-txt-secondary ds-num truncate max-w-[380px]">{right}</span>
+        {sub && <span className="text-[11px] text-txt-muted truncate max-w-[380px]">{sub}</span>}
       </span>
     </div>
   );

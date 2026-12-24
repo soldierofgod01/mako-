@@ -134,13 +134,13 @@ export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number
         <SideCard label="Tracked shorts" s={view.shorts} long={false} px={px} rise={1} />
       </div>
       <section className={cn(CARD, "flex-1 min-h-[360px] flex flex-col min-w-0 mako-rise")} style={{ animationDelay: "120ms" }}>
-        <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} Price &amp; Entry Profile</h3>
+        <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} Price &amp; Entry Profile</h3>
         <div className="flex-1 min-h-0 px-2 pt-2">
           <ProfileChart candles={week} view={view} />
         </div>
         <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-          <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: LONG_C }} />Long entries</span>
-          <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: SHORT_C }} />Short entries</span>
+          <span className="flex items-center gap-1.5 text-[12px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: LONG_C }} />Long entries</span>
+          <span className="flex items-center gap-1.5 text-[12px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: SHORT_C }} />Short entries</span>
           <span className="text-[11px] text-txt-muted">
             Last 7 days, 1h · {from10k ? `${from10k.positions.toLocaleString("en-US")} positions from Mako's ~10k tracked wallets` : `${tracked} tracked wallets`} · bars = $ entered per price zone · hover for wallets
           </span>
@@ -174,7 +174,7 @@ function SideCard({ label, s, long, px, rise }: { label: string; s: Side; long: 
           sub={`of ${long ? "long" : "short"} notional${s.anyLossShare != null ? ` · ${Math.round(s.anyLossShare * 100)}% at any loss` : ""}`} />
         <Stat label="Largest wallet" value={s.topShare != null ? `${Math.round(s.topShare * 100)}%` : "—"} sub={`of ${long ? "long" : "short"} notional`} />
       </div>
-      <p className="text-[13px] text-[#C2C2C8] leading-[1.45] mt-2">{readFor(s, long, px)}</p>
+      <p className="text-[13px] text-txt-secondary leading-[1.45] mt-2">{readFor(s, long, px)}</p>
     </div>
   );
 }
@@ -182,7 +182,7 @@ function SideCard({ label, s, long, px, rise }: { label: string; s: Side; long: 
 const Stat = ({ label, value, sub }: { label: string; value: string; sub: string }) => (
   <div className="min-w-0">
     <div className="text-[12px] text-txt-muted">{label}</div>
-    <div className="ds-num text-[16px] font-semibold text-txt-primary mt-0.5 truncate">{value}</div>
+    <div className="ds-num text-[15px] font-semibold text-txt-primary mt-0.5 truncate">{value}</div>
     <div className="ds-num text-[12px] text-txt-muted leading-snug">{sub.split(" · ").map((x, i, a) => <span key={i}><span className="whitespace-nowrap">{x}{i < a.length - 1 ? " ·" : ""}</span>{i < a.length - 1 ? " " : ""}</span>)}</div>
   </div>
 );
@@ -284,7 +284,7 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
       {rows && (
         <div className="absolute inset-0 pointer-events-none">
           {hover && (
-            <div className="absolute rounded-md border border-border bg-elevated-2 px-2.5 py-1.5 text-[11.5px] leading-[1.5] whitespace-nowrap"
+            <div className="absolute rounded-md border border-border bg-elevated-2 px-2.5 py-1.5 text-[12px] leading-[1.5] whitespace-nowrap"
               style={{ top: Math.max(0, hover.y - 46), right: `calc(100% - ${rows.plotW - hover.wLong - hover.wShort - 8}px)` }}>
               <div className="text-txt-primary ds-num">{rng(hover.bin.lo, hover.bin.hi)}</div>
               {hover.bin.long > 0 && <div className="text-txt-secondary"><span style={{ color: LONG_C }}>Longs</span> {usdShort(hover.bin.long)} · {hover.bin.nLong} wallet{hover.bin.nLong === 1 ? "" : "s"}</div>}

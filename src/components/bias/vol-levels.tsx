@@ -5,6 +5,8 @@ import { niceScale, useSize } from "@/components/analytics/mini-chart";
 import { fmtPx } from "@/components/bias/vol-cone";
 import { fmtUsd } from "@/lib/bias/engine";
 import { cn } from "@/lib/utils";
+import { Segmented } from "@/components/ui/segmented";
+import { Tip } from "@/components/ui/tip";
 import { WALL_SCOPES, type WallScope } from "@/lib/vol/options";
 import { fmtExpiry, fmtPct, levelsView, pctFrom, type LevelsView } from "@/lib/vol/levels";
 import type { VolState } from "@/lib/vol/use-vol";
@@ -52,14 +54,7 @@ function ScopeToggle({ scope, setScope }: { scope: WallScope; setScope: (s: Wall
   const order: WallScope[] = ["near", "30d", "all"];
   const short: Record<WallScope, string> = { near: "Next expiry", "30d": "30 days", all: "All" };
   return (
-    <div className="flex items-center h-7 rounded-lg border border-border-strong p-0.5">
-      {order.map((m) => (
-        <button key={m} onClick={() => setScope(m)} title={WALL_SCOPES.find((o) => o.v === m)!.sub}
-          className={cn("h-full px-2.5 rounded-md text-[12px] font-medium", scope === m ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary")}>
-          {short[m]}
-        </button>
-      ))}
-    </div>
+    <Segmented size="sm" label="Which expiries" value={scope} onChange={setScope} options={order.map((m) => ({ v: m, label: short[m], tip: WALL_SCOPES.find((o) => o.v === m)!.sub }))} />
   );
 }
 
@@ -143,8 +138,8 @@ function LevelRows({ v, showWalls }: { v: LevelsView; showWalls: boolean }) {
   const range = (key: string, label: string, lo: number, hi: number, pct: number, note: string) => {
     const outside = v.spot > hi ? "above" : v.spot < lo ? "below" : null;
     return (
-      <div key={key} className="flex items-baseline gap-2 py-[3px] text-[12.5px]">
-        <span className="w-[86px] shrink-0 text-txt-secondary truncate" title={note}>{label}</span>
+      <div key={key} className="flex items-baseline gap-2 py-[3px] text-[13px]">
+        <Tip label={note}><span className="w-[86px] shrink-0 text-txt-secondary truncate">{label}</span></Tip>
         <span className="ds-num text-txt-primary whitespace-nowrap">{fmtPx(lo)} – {fmtPx(hi)}</span>
         <span className="ml-auto ds-num whitespace-nowrap text-txt-muted">
           {outside ? <span className="text-txt-primary">price {outside}</span> : `±${pct.toFixed(1)}%`}
@@ -174,13 +169,13 @@ function LevelRows({ v, showWalls }: { v: LevelsView; showWalls: boolean }) {
 function Row({ dot, name, px, spot, sub }: { dot: string; name: string; px?: number; spot: number; sub: string }) {
   return (
     <div className="py-[3px]">
-      <div className="flex items-baseline gap-2 text-[12.5px]">
+      <div className="flex items-baseline gap-2 text-[13px]">
         <span className="w-2 h-2 rounded-full shrink-0 translate-y-[-1px]" style={{ background: dot }} />
         <span className="text-txt-secondary truncate">{name}</span>
         {px != null && <span className="ml-auto ds-num text-txt-primary whitespace-nowrap">{fmtPx(px)}</span>}
         {px != null && <span className="ds-num text-txt-muted w-[52px] text-right whitespace-nowrap">{fmtPct(pctFrom(px, spot))}</span>}
       </div>
-      <div className="pl-4 text-[11.5px] text-txt-muted truncate">{sub}</div>
+      <div className="pl-4 text-[12px] text-txt-muted truncate">{sub}</div>
     </div>
   );
 }

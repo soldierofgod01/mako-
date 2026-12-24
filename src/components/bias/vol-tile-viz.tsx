@@ -31,7 +31,7 @@ export function WindowBars({ items, mark }: { items: { label: string; v: number 
           <div className={`flex justify-between ${MONO}`}><span>{i.label}</span><span className="text-txt-secondary">{i.v != null ? i.v.toFixed(0) : "—"}</span></div>
           <div className="relative mt-1 h-[4px] rounded-full bg-white/[0.08]">
             <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${clamp01((i.v ?? 0) / max) * 100}%`, background: RV_C }} />
-            {mark && <div className="absolute -top-[3px] h-[10px] w-[2px] rounded-full" style={{ left: `${clamp01(mark.v / max) * 100}%`, background: IV_C }} title={`${mark.label} ${mark.v.toFixed(1)}`} />}
+            {mark && <div className="absolute -top-[3px] h-[10px] w-[2px] rounded-full" style={{ left: `${clamp01(mark.v / max) * 100}%`, background: IV_C }} />}
           </div>
         </div>
       ))}
@@ -97,7 +97,7 @@ export function DistanceTrack({ pct, range = 10, color = "#E4E4E7" }: { pct: num
     <div className={`flex items-center gap-2 ${MONO}`}>
       <span>−{range}%</span>
       <span className="relative flex-1 h-[4px] rounded-full bg-white/[0.08]">
-        <span className="absolute top-[-4px] left-1/2 -translate-x-1/2 h-[12px] w-[2px] rounded-full bg-white/45" title="price" />
+        <span className="absolute top-[-4px] left-1/2 -translate-x-1/2 h-[12px] w-[2px] rounded-full bg-white/45" />
         <span className="absolute inset-y-0 rounded-full bg-white/20" style={{ left: `${Math.min(50, f)}%`, width: `${Math.abs(f - 50)}%` }} />
         <span className="absolute top-1/2 h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${f}%`, background: color, boxShadow: `0 0 8px ${color}99` }} />
       </span>

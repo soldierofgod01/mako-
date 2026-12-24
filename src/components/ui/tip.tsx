@@ -50,7 +50,7 @@ export function Tip({ label, side = "bottom", children }: { label?: React.ReactN
             side={side}
             sideOffset={6}
             collisionPadding={8}
-            className={cn("mako-ui mako-tip z-[90] max-w-[280px] rounded-md border border-white/[0.12] bg-elevated-2 px-2 py-1 text-[12px] font-medium leading-[1.4] text-txt-primary shadow-lg pointer-events-none select-none", instant && "mako-tip-now")}
+            className={cn("mako-tip z-[90] max-w-[280px] rounded-md border border-white/[0.12] bg-elevated-2 px-2 py-1 text-[12px] font-medium leading-[1.4] text-txt-primary shadow-lg pointer-events-none select-none", instant && "mako-tip-now")}
           >
             {label}
           </T.Content>

@@ -61,7 +61,7 @@ export function ColorSwatch({ value, onChange, size = 22, title = "Colour", alph
       {withHex && (
         <button onClick={() => ref.current?.click()} className="flex items-center gap-1.5 text-[13px] ds-num">
           <span className="font-semibold text-white">{splitColor(value).hex.slice(1)}</span>
-          <span className="text-[#8E8E96]">{Math.round(splitColor(value).a * 100)}%</span>
+          <span className="text-txt-muted">{Math.round(splitColor(value).a * 100)}%</span>
         </button>
       )}
       {open && createPortal(<ColorPicker value={value} onChange={onChange} at={open} onClose={() => setOpen(null)} alpha={alpha} anchor={ref} />, document.body)}
@@ -131,7 +131,7 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
       )}
       <div className="mt-2.5 flex items-center gap-1.5">
         <div className="flex-1 h-7 px-2 flex items-center gap-1 rounded-md bg-elevated border border-white/[0.1]">
-          <span className="text-[12px] text-[#8E8E96]">#</span>
+          <span className="text-[12px] text-txt-muted">#</span>
           <input
             value={hexTxt}
             onChange={(e) => {
@@ -151,11 +151,11 @@ function ColorPicker({ value, onChange, at, onClose, alpha, anchor }: { value: s
               onKeyDown={(e) => e.stopPropagation()}
               className="w-full bg-transparent outline-none text-[12px] ds-num text-txt-primary text-right"
             />
-            <span className="text-[12px] text-[#8E8E96]">%</span>
+            <span className="text-[12px] text-txt-muted">%</span>
           </div>
         )}
       </div>
-      <div className="mt-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8E8E96]">Presets</div>
+      <div className="mt-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-txt-muted">Presets</div>
       <div className="mt-1 grid grid-cols-10 gap-[3px]">
         {PRESETS.map((p) => (
           <button

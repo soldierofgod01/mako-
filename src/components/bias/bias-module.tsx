@@ -1,8 +1,8 @@
 "use client";
 import { useBookHeat, useLiqHeat, useLiqMap } from "@/lib/liqmap/use-liqmap";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowCounterClockwise, CaretDown, CaretRight, ChartBar, Check, Info, ListDashes, MagnifyingGlass, Plus, SidebarSimple } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowsVertical, CaretDown, CaretRight, ChartBar, Check, Info, ListDashes, MagnifyingGlass, Plus, SidebarSimple } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { useOrderflow, CHART_INTERVALS, INTERVAL_LABEL, horizonForInterval, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
 import { CHART_TYPES, DEFAULT_INDICATORS, INDICATORS, OrderflowChart, PARKED_INDICATORS, type ChartType, type IndicatorId, type Indicators, type ScaleMode, type ViewCmd } from "./orderflow-chart";
@@ -173,7 +173,7 @@ export function BiasModule() {
   const biasLocked = !pro && biasCoin.toUpperCase() !== "BTC";
 
   return (
-    <div className="mako-ui flex-1 flex flex-col gap-2 overflow-hidden">
+    <div className="flex-1 flex flex-col gap-2 overflow-hidden">
       <MarketBar coin={biasCoin} onPick={setBiasCoin} of={of} vol={vol} panelOpen={panelOpen} onTogglePanel={togglePanel} bookOpen={bookOpen} onToggleBook={toggleBook} />
       <div className="flex-1 flex gap-2 min-h-0">
         <div className="flex-1 min-w-0 flex flex-col gap-2">
@@ -339,11 +339,26 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
   const pinned = usePrefs((s) => s.trading.pinned);
   const openSettings = usePrefs((s) => s.openSettings);
   const [tfOpen, setTfOpen] = useState(false);
-  const shown = pinned.includes(interval) ? pinned : [...pinned, interval];
+  // Only as many pinned timeframes as fit: the rest stay in the ▾ menu, so the buttons on the
+  // right (reset, camera, settings) are never pushed off a narrow chart.
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barW, setBarW] = useState(0);
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    setBarW(el.clientWidth);
+    const ro = new ResizeObserver(([e]) => setBarW(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const slim = barW > 0 && barW < 520;
+  const fits = barW === 0 ? 99 : Math.max(1, Math.floor((barW - (barW >= 860 ? 470 : slim ? 276 : 372)) / (barW >= 860 ? 50 : 43)));
+  const all = pinned.includes(interval) ? pinned : [...pinned, interval];
+  const shown = all.length <= fits ? all : all.filter((i) => i !== interval).slice(0, fits - 1).concat(interval).sort((a, b) => all.indexOf(a) - all.indexOf(b));
   return (
     // @container: on narrow chart columns the Indicators label and timeframe padding shrink so the
     // camera and settings buttons on the right stay visible.
-    <div className="@container h-10 shrink-0 flex items-center gap-2 px-2 border-b border-border">
+    <div ref={barRef} className="@container h-10 shrink-0 flex items-center gap-2 px-2 border-b border-border">
       <div className="flex items-center gap-0.5">
         {shown.map((i) => (
           <Button key={i} pill on={interval === i} onClick={() => onInterval(i)} className="@max-[860px]:px-2! ds-num">
@@ -380,9 +395,22 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
 
       {/* Price scale — right side, like TradingView's bottom-right controls */}
       <div className="ml-auto flex items-center gap-0.5">
-        <Button on={scaleMode === "pct"} onClick={() => onScaleMode(scaleMode === "pct" ? "normal" : "pct")} tip="Percentage scale" className="@max-[860px]:px-2! ds-num">%</Button>
-        <Button on={scaleMode === "log"} onClick={() => onScaleMode(scaleMode === "log" ? "normal" : "log")} tip="Logarithmic scale" className="@max-[860px]:px-2! ds-num">log</Button>
-        <Button onClick={() => onView("fit")} tip="Auto-fit the price axis" className="@max-[860px]:px-2! ds-num">auto</Button>
+        {slim ? (
+          <Menu
+            tip="Price scale" align="end" className="w-[170px]"
+            trigger={<Button square aria-label="Price scale" className="aria-expanded:bg-elevated-2 aria-expanded:text-txt-primary"><ArrowsVertical size={18} /></Button>}
+          >
+            <MenuItem on={scaleMode === "pct"} onSelect={() => onScaleMode(scaleMode === "pct" ? "normal" : "pct")}>Percentage</MenuItem>
+            <MenuItem on={scaleMode === "log"} onSelect={() => onScaleMode(scaleMode === "log" ? "normal" : "log")}>Logarithmic</MenuItem>
+            <MenuItem onSelect={() => onView("fit")}>Auto-fit price</MenuItem>
+          </Menu>
+        ) : (
+          <>
+            <Button on={scaleMode === "pct"} onClick={() => onScaleMode(scaleMode === "pct" ? "normal" : "pct")} tip="Percentage scale" className="@max-[860px]:px-2! ds-num">%</Button>
+            <Button on={scaleMode === "log"} onClick={() => onScaleMode(scaleMode === "log" ? "normal" : "log")} tip="Logarithmic scale" className="@max-[860px]:px-2! ds-num">log</Button>
+            <Button onClick={() => onView("fit")} tip="Auto-fit the price axis" className="@max-[860px]:px-2! ds-num">auto</Button>
+          </>
+        )}
         <Button square onClick={() => onView("reset")} tip="Reset chart view"><ArrowCounterClockwise size={18} /></Button>
         <span className="w-px h-5 bg-border mx-1" />
         <ShareButton snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide} coin={coin} interval={interval} label={INTERVAL_LABEL[interval] ?? interval} />
@@ -630,8 +658,7 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
 export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const boxRef = useRef<HTMLDivElement>(null);
-
+  const inputRef = useRef<HTMLInputElement>(null);
   const { data } = useQuery({
     queryKey: ["bias-markets"],
     queryFn: async (): Promise<MarketRow[]> => {
@@ -644,20 +671,6 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
     enabled: open,
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
-
   const rows = useMemo(() => {
     const all = data ?? [];
     const s = q.trim().toUpperCase();
@@ -665,23 +678,21 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
   }, [data, q]);
 
   return (
-    <div ref={boxRef} className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className={cn("flex items-center gap-2 h-9 pl-1.5 pr-2.5 rounded-lg hover:bg-elevated", PRESS)}
-      >
-        <TokenIcon symbol={coin} size={22} />
-        <span className="text-[15px] font-semibold text-txt-primary">{coin}</span>
-        <span className="text-[11px] text-txt-muted">-PERP</span>
-        <CaretDown size={14} className="text-txt-muted" />
-      </button>
-      {open && (
-        <div className="absolute left-0 top-11 z-50 w-[300px] rounded-xl border border-white/[0.12] bg-popover shadow-2xl overflow-hidden">
+    <Popover
+      open={open} onOpenChange={(v) => { if (v) setQ(""); setOpen(v); }} focusRef={inputRef} className="w-[300px] overflow-hidden"
+      trigger={
+        <button type="button" className={cn("flex items-center gap-2 h-9 pl-1.5 pr-2.5 rounded-lg hover:bg-elevated aria-expanded:bg-elevated-2", PRESS)}>
+          <TokenIcon symbol={coin} size={22} />
+          <span className="text-[15px] font-semibold text-txt-primary">{coin}</span>
+          <span className="text-[11px] text-txt-muted">-PERP</span>
+          <CaretDown size={14} className="text-txt-muted" />
+        </button>
+      }
+    >
           <div className="flex items-center gap-2 px-3 h-10 border-b border-border">
             <MagnifyingGlass size={14} className="text-txt-muted" />
             <input
-              autoFocus
+              ref={inputRef}
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search Hyperliquid perps"
@@ -700,7 +711,7 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
                   setQ("");
                 }}
                 className={cn(
-                  "w-full flex items-center gap-2.5 px-3 h-9 text-left ds-row-hover",
+                  "w-full flex items-center gap-2.5 px-3 h-9 text-left ds-row-hover outline-none focus-visible:bg-elevated active:bg-white/[0.06]",
                   m.coin === coin && "bg-elevated"
                 )}
               >
@@ -710,9 +721,7 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
               </button>
             ))}
           </div>
-        </div>
-      )}
-    </div>
+    </Popover>
   );
 }
 

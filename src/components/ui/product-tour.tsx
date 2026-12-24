@@ -15,6 +15,7 @@
 // ════════════════════════════════════════════════════════════════
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { Button } from "./button";
 
 export type TourPlacement = "top" | "bottom" | "left" | "right";
 export type TourStep = {
@@ -196,7 +197,7 @@ export function Tour({ steps, open, step, onStep, onClose, labels }: {
           {/* Spotlight: a hole in the dim layer, drawn with a giant box-shadow. */}
           <motion.div
             aria-hidden
-            className="fixed pointer-events-none rounded-[14px]"
+            className="fixed pointer-events-none rounded-xl"
             initial={false}
             animate={spot}
             transition={spring}
@@ -214,7 +215,7 @@ export function Tour({ steps, open, step, onStep, onClose, labels }: {
             aria-modal="true"
             aria-labelledby="mako-tour-title"
             aria-describedby="mako-tour-body"
-            className="fixed top-0 left-0 rounded-[14px] border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden"
+            className="fixed top-0 left-0 rounded-xl border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)] overflow-hidden"
             style={{ width: CARD_W, visibility: pos && !waiting ? "visible" : "hidden" }}
             initial={false}
             animate={pos ? { x: pos.x, y: pos.y } : undefined}
@@ -232,9 +233,9 @@ export function Tour({ steps, open, step, onStep, onClose, labels }: {
                 <div className="text-[12px] font-medium text-txt-muted ds-num">
                   {first && !cur.target ? "Quick tour · about 30 seconds" : `${step + 1} of ${steps.length}`}
                 </div>
-                <h2 id="mako-tour-title" className="mt-1.5 text-[17px] font-semibold leading-[1.3] tracking-[-0.01em] text-txt-primary">{cur.title}</h2>
-                <div id="mako-tour-body" className="mt-2 text-[14px] leading-[1.55] text-[#B4B4BA]">{cur.body}</div>
-                {cur.hint && <div className="mt-3 text-[12.5px] leading-[1.5] text-txt-muted">{cur.hint}</div>}
+                <h2 id="mako-tour-title" className="mt-1.5 text-[20px] font-semibold leading-[1.3] tracking-[-0.01em] text-txt-primary">{cur.title}</h2>
+                <div id="mako-tour-body" className="mt-2 text-[14px] leading-[1.55] text-txt-secondary">{cur.body}</div>
+                {cur.hint && <div className="mt-3 text-[13px] leading-[1.5] text-txt-muted">{cur.hint}</div>}
               </motion.div>
             </AnimatePresence>
 
@@ -250,22 +251,23 @@ export function Tour({ steps, open, step, onStep, onClose, labels }: {
                 ))}
               </div>
               {!last && (
-                <button onClick={() => onClose(false)} className="h-8 px-2 text-[13px] text-txt-muted hover:text-txt-primary transition-colors">
+                <Button onClick={() => onClose(false)}>
                   {labels?.skip ?? "Skip"}
-                </button>
+                </Button>
               )}
               {!first && (
-                <button onClick={back} className="h-8 px-3 rounded-full text-[13px] font-medium text-txt-secondary hover:text-txt-primary hover:bg-white/[0.06] transition-colors">
+                <Button pill onClick={back}>
                   {labels?.back ?? "Back"}
-                </button>
+                </Button>
               )}
-              <button
+              <Button
+                pill variant="primary"
                 ref={nextRef}
                 onClick={next}
-                className="h-8 px-4 rounded-full bg-[#EDEDEF] text-[#0B0B0E] text-[13px] font-semibold hover:bg-white transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:ring-offset-2 focus-visible:ring-offset-popover"
+                className="px-4!"
               >
                 {last ? labels?.done ?? "Done" : first ? labels?.start ?? "Start tour" : labels?.next ?? "Next"}
-              </button>
+              </Button>
             </div>
           </motion.div>
         </motion.div>

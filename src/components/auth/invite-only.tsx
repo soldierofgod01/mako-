@@ -9,7 +9,7 @@ export function InviteOnly({ email }: { email?: string }) {
       <div className="ds-card-panel w-full max-w-[400px] px-8 py-9 text-center">
         {/* eslint-disable-next-line @next/next/no-img-element -- tiny static logo */}
         <img src="/mako-star.png" alt="Mako" width={36} height={36} className="w-9 h-9 mx-auto mb-5 object-contain" />
-        <div className="text-[17px] font-semibold text-txt-primary mb-2">Mako is invite-only right now</div>
+        <div className="text-[20px] font-semibold text-txt-primary mb-2">Mako is invite-only right now</div>
         <p className="text-[13px] text-txt-secondary leading-[1.55] mb-6">
           You&apos;re signed in{email ? <> as <span className="text-txt-primary">{email}</span></> : null}, but this account
           doesn&apos;t have beta access yet. We&apos;ll let you know when it opens up.

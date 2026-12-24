@@ -6,6 +6,9 @@ import { useSize } from "@/components/analytics/mini-chart";
 import { TokenIcon } from "@/components/scanner/token-icon";
 import type { ScreenerRow } from "@/lib/screener/build";
 import { cn } from "@/lib/utils";
+import { Button, PRESS } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
+import { Tip } from "@/components/ui/tip";
 import { UP_HEX, DN_HEX, usd, price, Pct, Lean, signed, fundingText, type FundUnit } from "./format";
 
 // ════════════════════════════════════════════════════════════════
@@ -316,21 +319,18 @@ export function PositioningMap({
       <div className="flex-1 min-w-0 flex flex-col ds-card-panel overflow-hidden">
         {/* Controls */}
         <div className="h-12 shrink-0 flex items-center gap-2 px-4 border-b border-border overflow-x-auto whitespace-nowrap">
-          <div className="flex items-center h-8 shrink-0 rounded-lg border border-border-strong p-0.5" title="Price-change window">
-            {(["1h", "4h", "24h"] as Win[]).map((v) => (
-              <button key={v} onClick={() => pickWin(v)} className={cn("h-full px-2.5 rounded-md text-[12.5px] font-medium", win === v ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary")}>{v}</button>
-            ))}
-          </div>
+          <Segmented label="Price-change window" value={win} onChange={pickWin} options={[{ v: "1h", label: "1h", tip: "Price change over 1 hour" }, { v: "4h", label: "4h", tip: "Price change over 4 hours" }, { v: "24h", label: "24h", tip: "Price change over 24 hours" }]} />
           <span className="w-px h-5 bg-border mx-1.5 shrink-0" />
           {ZONES.map((z) => {
             const off = zonesOff.includes(z.id);
             return (
+              <Tip key={z.id} label={off ? `Show ${z.label}` : `Hide ${z.label}`}>
               <button
-                key={z.id}
                 onClick={() => toggleZone(z.id)}
-                title={off ? `Show ${z.label}` : `Hide ${z.label}`}
+                aria-pressed={!off}
                 className={cn(
-                  "h-8 px-3 rounded-full border text-[12.5px] font-medium inline-flex items-center gap-2 shrink-0 transition-colors",
+                  "h-8 px-3 rounded-full border text-[13px] font-medium inline-flex items-center gap-2 shrink-0",
+                  PRESS,
                   off ? "border-border text-txt-dim" : "border-border-strong text-txt-secondary hover:text-txt-primary"
                 )}
               >
@@ -338,21 +338,13 @@ export function PositioningMap({
                 {z.label}
                 <span className={cn("ds-num", off ? "text-txt-dim" : "text-txt-muted")}>{zoneCounts[z.id]}</span>
               </button>
+              </Tip>
             );
           })}
-          <button
-            onClick={() => setPanelOpen((o) => !o)}
-            className={cn("xl:hidden ml-auto h-8 px-3 rounded-full border text-[12.5px] font-medium shrink-0", panelOpen ? "bg-elevated-2 border-border-strong text-txt-primary" : "border-border-strong text-txt-secondary hover:text-txt-primary")}
-          >
-            Notable · {notes.length}
-          </button>
-          <button
-            onClick={toggleAll}
-            title="Coins with no tracked wallets read on funding alone"
-            className={cn("xl:ml-auto h-8 px-3 rounded-full border text-[12.5px] font-medium shrink-0", showAll ? "bg-elevated-2 border-border-strong text-sel" : "border-border text-txt-muted hover:text-txt-primary")}
-          >
+          <Button pill on={panelOpen} onClick={() => setPanelOpen((o) => !o)} className="xl:hidden ml-auto px-3 border border-border-strong">Notable · {notes.length}</Button>
+          <Button pill on={showAll} onClick={toggleAll} tip="Coins with no tracked wallets read on funding alone" className="xl:ml-auto px-3 border border-border">
             Funding-only {showAll ? "shown" : `hidden${hiddenNoWallets ? ` · ${hiddenNoWallets}` : ""}`}
-          </button>
+          </Button>
         </div>
 
         <div ref={ref} className="relative flex-1 min-h-0">
@@ -467,7 +459,7 @@ export function PositioningMap({
           {hv && hv.r.coin !== selected && <HoverCard d={hv} w={w} h={h} />}
         </div>
 
-        <div className="h-9 shrink-0 flex items-center gap-5 px-5 border-t border-border text-[12.5px] text-txt-muted whitespace-nowrap overflow-hidden">
+        <div className="h-9 shrink-0 flex items-center gap-5 px-5 border-t border-border text-[13px] text-txt-muted whitespace-nowrap overflow-hidden">
           <span>Across: price change in {win} · Up: positioning · Size: open interest</span>
           <span className="ml-auto ds-num">
             {dots.length} markets{waiting > 0 && <> · {waiting} waiting for {win} history</>} · click to select, double-click to open
@@ -484,24 +476,22 @@ export function PositioningMap({
         <div className="ds-card-panel shrink-0 px-5 py-4">
           <div className="flex items-center mb-3">
             <span className="text-[14px] font-semibold text-txt-primary">Market</span>
-            <span className="ml-auto text-[12.5px] text-txt-muted">last {win}</span>
-            <button onClick={() => setPanelOpen(false)} title="Close" className="xl:hidden ml-2 w-6 h-6 rounded-md flex items-center justify-center text-txt-muted hover:text-txt-primary hover:bg-elevated">
-              <X size={13} />
-            </button>
+            <span className="ml-auto text-[13px] text-txt-muted">last {win}</span>
+            <Button square size="xs" onClick={() => setPanelOpen(false)} aria-label="Close" className="xl:hidden ml-2"><X size={13} /></Button>
           </div>
           <div className="grid grid-cols-2 gap-3 mb-3.5">
             <div>
               <div className="text-[12px] text-txt-muted mb-0.5">Median move</div>
-              <div className="ds-num text-[18px] font-semibold"><Pct v={mkt} /></div>
+              <div className="ds-num text-[20px] font-semibold"><Pct v={mkt} /></div>
             </div>
             <div>
               <div className="text-[12px] text-txt-muted mb-0.5">Avg positioning</div>
-              <div className={cn("ds-num text-[18px] font-semibold", avgPos == null ? "text-txt-muted" : posCls(avgPos))}>{avgPos == null ? "—" : posTxt(avgPos)}</div>
+              <div className={cn("ds-num text-[20px] font-semibold", avgPos == null ? "text-txt-muted" : posCls(avgPos))}>{avgPos == null ? "—" : posTxt(avgPos)}</div>
             </div>
           </div>
           <div className="flex h-2 rounded-full overflow-hidden gap-[2px]">
             {ZONES.map((z) => zoneCounts[z.id] > 0 && (
-              <div key={z.id} title={`${z.label} · ${zoneCounts[z.id]}`} style={{ width: `${(zoneCounts[z.id] / total) * 100}%`, background: z.c, opacity: z.id === "n" ? 0.45 : z.a > 0.05 ? 1 : 0.6 }} />
+              <div key={z.id} aria-label={`${z.label}: ${zoneCounts[z.id]}`} style={{ width: `${(zoneCounts[z.id] / total) * 100}%`, background: z.c, opacity: z.id === "n" ? 0.45 : z.a > 0.05 ? 1 : 0.6 }} />
             ))}
           </div>
           <div className="mt-2 flex justify-between text-[12px] text-txt-muted ds-num">
@@ -510,7 +500,7 @@ export function PositioningMap({
             <span className="text-[#F6465D]">{Math.round(((zoneCounts.ss + zoneCounts.ls) / total) * 100)}% short</span>
           </div>
           {sharpsShortShare != null && (
-            <p className="mt-3 pt-3 border-t border-border text-[12.5px] text-txt-muted leading-[1.5]">
+            <p className="mt-3 pt-3 border-t border-border text-[13px] text-txt-muted leading-[1.5]">
               Sharps net short on <span className="ds-num text-txt-secondary">{Math.round(sharpsShortShare * 100)}%</span> of coins, so a short read is the norm right now.
             </p>
           )}
@@ -535,20 +525,20 @@ export function PositioningMap({
                 onMouseEnter={() => setHover(n.coin)}
                 onMouseLeave={() => setHover(null)}
                 onClick={() => setSelected(n.coin === selected ? null : n.coin)}
-                className={cn("text-left rounded-lg border px-3.5 py-3 transition-colors", selected === n.coin || hover === n.coin ? "bg-elevated border-border-strong" : "bg-panel/40 border-border hover:bg-elevated")}
+                className={cn("text-left rounded-lg border px-3.5 py-3 outline-none transition-[color,background-color,border-color,transform] duration-150 active:scale-[0.985] motion-reduce:transform-none focus-visible:border-white/50", selected === n.coin || hover === n.coin ? "bg-elevated border-border-strong" : "bg-panel/40 border-border hover:bg-elevated")}
               >
                 <div className="flex items-center gap-2">
                   <TokenIcon symbol={n.coin} size={18} />
                   <span className="text-[14px] font-semibold text-txt-primary">{n.coin}</span>
-                  <span className="ml-auto ds-num text-[13.5px] font-semibold"><Pct v={n.move} /></span>
+                  <span className="ml-auto ds-num text-[14px] font-semibold"><Pct v={n.move} /></span>
                 </div>
-                <p className={cn("mt-1.5 text-[13.5px] font-medium", KIND_CLS[n.kind])}>{n.head}</p>
+                <p className={cn("mt-1.5 text-[14px] font-medium", KIND_CLS[n.kind])}>{n.head}</p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {n.chips.map((c) => (
                     <span key={c} className="h-6 px-2 rounded-md bg-elevated-2 text-[12px] text-txt-secondary ds-num inline-flex items-center">{c}</span>
                   ))}
                 </div>
-                {n.detail && <p className="mt-2 text-[12.5px] text-txt-muted">{n.detail}</p>}
+                {n.detail && <p className="mt-2 text-[13px] text-txt-muted">{n.detail}</p>}
               </button>
             ))}
           </div>
@@ -572,12 +562,10 @@ function SelectedCard({ r, d, win, mkt, fund, fav, onOpen, onClose }: {
     <div className="ds-card-panel shrink-0 px-5 py-4">
       <div className="flex items-center gap-2.5 mb-3">
         <TokenIcon symbol={r.coin} size={24} />
-        <span className="text-[16px] font-semibold text-txt-primary">{r.coin}</span>
+        <span className="text-[15px] font-semibold text-txt-primary">{r.coin}</span>
         {fav && <Star weight="fill" className="w-3.5 h-3.5 text-warning" />}
         <span className="ml-auto ds-num text-[14px] text-txt-primary">{price(r.price)}</span>
-        <button onClick={onClose} title="Clear selection" className="w-7 h-7 -mr-1.5 rounded-md flex items-center justify-center text-txt-muted hover:text-txt-primary hover:bg-elevated">
-          <X size={14} />
-        </button>
+        <Button square size="sm" onClick={onClose} tip="Clear selection" className="-mr-1.5"><X size={14} /></Button>
       </div>
       {row(`Price ${win}`, <span>{chg == null ? "—" : <Pct v={chg} />}<span className="ml-1.5 text-txt-muted">mkt {pctTxt(mkt)}</span></span>)}
       {row("Positioning", (
@@ -592,12 +580,7 @@ function SelectedCard({ r, d, win, mkt, fund, fav, onOpen, onClose }: {
       {row(`Funding ${fund === "apr" ? "APR" : fund}`, <span className="text-txt-secondary">{fundingText(r, fund)}</span>)}
       {row("Open interest", <span className="text-txt-primary">{usd(r.oiUsd)}</span>)}
       {row(`OI ${win}`, <Pct v={oiChgFor(r, win)} />)}
-      <button
-        onClick={() => onOpen(r.coin)}
-        className="mt-3 w-full h-9 rounded-lg border border-border-strong bg-elevated-2 text-[13px] font-medium text-txt-primary hover:bg-elevated inline-flex items-center justify-center gap-2"
-      >
-        Open in Terminal <ArrowRight size={14} />
-      </button>
+      <Button size="lg" variant="soft" onClick={() => onOpen(r.coin)} className="mt-3 w-full gap-2!">Open in Terminal <ArrowRight size={14} /></Button>
     </div>
   );
 }

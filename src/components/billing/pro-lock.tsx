@@ -7,6 +7,7 @@ import { LockSimple } from "@phosphor-icons/react";
 import { usePrefs } from "@/lib/prefs/prefs";
 import { usePlan } from "@/lib/billing/use-plan";
 import { cn } from "@/lib/utils";
+import { PRESS } from "@/components/ui/button";
 
 /** Tiny lock glyph for locked tabs and toggles. */
 export function ProBadge({ className }: { className?: string }) {
@@ -26,11 +27,11 @@ export function UpgradePrompt({ title, line, compact }: { title: string; line?: 
         className={cn("pointer-events-none absolute border border-[#A9C7EC]/[0.16]", compact ? "-inset-x-6 -inset-y-5 rounded-[22px]" : "-inset-x-9 -inset-y-7 rounded-[28px]")}
         style={{ background: "linear-gradient(180deg, rgba(169,199,236,0.05), rgba(169,199,236,0) 60%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), 0 18px 40px -12px rgba(0,0,0,0.7)" }}
       />
-      <div className={cn("relative font-semibold text-white tracking-[-0.01em]", compact ? "text-[15px]" : "text-[19px]")}>{title}</div>
-      {line && <div className={cn("relative mt-1.5 text-[#A1A1A8] leading-relaxed", compact ? "text-[12.5px]" : "text-[13.5px]")}>{line}</div>}
+      <div className={cn("relative font-semibold text-white tracking-[-0.01em]", compact ? "text-[15px]" : "text-[20px]")}>{title}</div>
+      {line && <div className={cn("relative mt-1.5 text-txt-secondary leading-relaxed", compact ? "text-[13px]" : "text-[14px]")}>{line}</div>}
       <button
         onClick={() => openSettings("plan")}
-        className={cn("relative mt-4 rounded-full bg-white text-black font-semibold hover:bg-white/90 transition-colors", compact ? "h-8 px-4 text-[12.5px]" : "h-9 px-5 text-[13px]")}
+        className={cn("relative mt-4 rounded-full bg-white text-black font-semibold hover:bg-white/90", PRESS, compact ? "h-8 px-4 text-[13px]" : "h-9 px-5 text-[13px]")}
       >
         Get Pro{monthPrice != null ? ` · $${monthPrice}/mo` : ""}
       </button>

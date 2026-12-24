@@ -182,14 +182,15 @@ export function IncomingSetupDialog({ onOpenTerminal }: { onOpenTerminal: () => 
   let count = 0;
   try { count = Object.values(JSON.parse(incoming.data["mako:chart:indicators:v2"] ?? "{}")).filter((v) => v === "on").length; } catch { /* ignore */ }
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60" onMouseDown={() => setIncoming(null)}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-[400px] rounded-xl border border-white/[0.12] bg-popover p-5 shadow-2xl">
+    <div role="dialog" aria-modal="true" aria-label="Shared setup" className="mako-scrim fixed inset-0 z-[70] flex items-center justify-center bg-black/60" onMouseDown={() => setIncoming(null)}>
+      <div onMouseDown={(e) => e.stopPropagation()} className="mako-window w-[400px] rounded-xl border border-white/[0.12] bg-popover p-5 shadow-2xl">
         <div className="text-[12px] text-txt-muted">Setup shared with you</div>
         <div className="mt-1 text-[20px] font-semibold text-white">{incoming.name}</div>
         <div className="mt-1 text-[13px] text-txt-secondary">{[tf, count ? `${count} indicator${count === 1 ? "" : "s"}` : null, incoming.look ? "chart colours" : null].filter(Boolean).join(" · ")}</div>
         <div className="mt-5 flex justify-end gap-2">
-          <button onClick={() => setIncoming(null)} className="h-9 px-4 rounded-lg text-[13px] text-txt-secondary hover:text-white">Cancel</button>
-          <button
+          <Button size="lg" onClick={() => setIncoming(null)}>Cancel</Button>
+          <Button
+            size="lg" variant="primary"
             onClick={() => {
               const st = useSetups.getState();
               const c = st.copy(incoming);
@@ -197,8 +198,7 @@ export function IncomingSetupDialog({ onOpenTerminal }: { onOpenTerminal: () => 
               setIncoming(null);
               onOpenTerminal();
             }}
-            className="h-9 px-4 rounded-lg bg-white text-[13px] font-semibold text-black hover:bg-white/90"
-          >Save a copy & open</button>
+          >Save a copy & open</Button>
         </div>
       </div>
     </div>

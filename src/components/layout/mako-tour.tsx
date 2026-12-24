@@ -11,7 +11,7 @@ import { usePrefs } from "@/lib/prefs/prefs";
 import { useSetups } from "@/lib/prefs/setups";
 
 const Kbd = ({ children }: { children: React.ReactNode }) => (
-  <span className="inline-flex h-5 min-w-5 px-1.5 mx-0.5 rounded-[5px] border border-white/[0.14] text-[12px] text-txt-secondary items-center justify-center align-[1px] ds-num">{children}</span>
+  <span className="inline-flex h-5 min-w-5 px-1.5 mx-0.5 rounded-md border border-white/[0.14] text-[12px] text-txt-secondary items-center justify-center align-[1px] ds-num">{children}</span>
 );
 
 type MakoStep = TourStep & { module?: "screener" | "terminal" | "analytics" };

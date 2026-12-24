@@ -2,6 +2,8 @@
 import { fmtUsd } from "@/lib/bias/engine";
 import type { VolState } from "@/lib/vol/use-vol";
 import { cn } from "@/lib/utils";
+import { ArrowCounterClockwise } from "@phosphor-icons/react";
+import { Button } from "@/components/ui/button";
 import { Panel, TimeChart, type SeriesSpec } from "@/components/analytics/charts";
 import { useState } from "react";
 import { niceScale, useSize, XYChart } from "@/components/analytics/mini-chart";
@@ -165,18 +167,18 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
           <div key={t.label} className="rounded-lg border border-border bg-tile px-4 py-3 flex flex-col mako-rise" style={{ animationDelay: `${i * 50}ms` }}>
             <div className="text-[12px] text-txt-muted truncate">{t.label}</div>
             <div className="mt-0.5 flex items-baseline gap-2 min-w-0">
-              <span className={cn("ds-num text-[16px] font-semibold whitespace-nowrap", t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>
+              <span className={cn("ds-num text-[15px] font-semibold whitespace-nowrap", t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>
                 {t.value}
               </span>
               {t.sub && <span className="ds-num text-[12px] text-txt-muted truncate">{t.sub}</span>}
             </div>
             {t.viz && <div className="mt-2.5 min-h-[26px] flex flex-col justify-center">{t.viz}</div>}
-            <p className="text-[12.5px] text-[#C2C2C8] leading-[1.45] mt-1.5">{t.read}</p>
+            <p className="text-[13px] text-txt-secondary leading-[1.45] mt-1.5">{t.read}</p>
           </div>
         ))}
       </div>
       <VolCharts vol={vol} spot={spot} view={view} />
-      <p className="px-1 pt-4 pb-6 text-[11.5px] text-txt-muted max-w-[900px] leading-[1.55]">
+      <p className="px-1 pt-4 pb-6 text-[12px] text-txt-muted max-w-[900px] leading-[1.55]">
         Implied vol and the chain come from Deribit; realised vol from Hyperliquid 1h candles, annualised. Gamma is from open interest,
         calls and puts combined — which side dealers hold isn&rsquo;t public, so no direction is shown. Descriptive, not a trade call.
       </p>
@@ -314,14 +316,11 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
         {sel && sel.smile.length >= 4 && (
           <div className="hidden lg:flex w-[30%] min-w-[260px] flex-col border-l border-border pl-3">
             <div className="flex items-center gap-2 px-1 pt-0.5 min-h-[24px]">
-              <span className="text-[12.5px] font-semibold text-txt-primary whitespace-nowrap">Smile · {fmtExp(sel.expiry)}{peek != null && peek !== pinned?.expiry && <span className="ml-1.5 font-normal text-txt-muted">preview</span>}</span>
+              <span className="text-[13px] font-semibold text-txt-primary whitespace-nowrap">Smile · {fmtExp(sel.expiry)}{peek != null && peek !== pinned?.expiry && <span className="ml-1.5 font-normal text-txt-muted">preview</span>}</span>
               {isCustom && defaultRow && (
-                <button onClick={() => setPick(null)} title={`Back to ${fmtExp(defaultRow.expiry)} (nearest 30 days)`} aria-label="Reset smile to the default expiry"
-                  className="h-6 w-6 grid place-items-center rounded-md bg-elevated-2 border border-white/25 text-[15px] leading-none text-txt-primary hover:bg-white/15 hover:border-white/40">
-                  ↺
-                </button>
+                <Button square size="xs" variant="soft" onClick={() => setPick(null)} tip={`Back to ${fmtExp(defaultRow.expiry)} (nearest 30 days)`}><ArrowCounterClockwise size={13} /></Button>
               )}
-              <span className="ml-auto ds-num text-[11.5px] text-txt-muted whitespace-nowrap">{sel.days < 1 ? `${Math.round(sel.days * 24)}h` : `${Math.round(sel.days)}d`}{sel.move != null ? ` · ±${sel.move.toFixed(1)}%` : ""}</span>
+              <span className="ml-auto ds-num text-[12px] text-txt-muted whitespace-nowrap">{sel.days < 1 ? `${Math.round(sel.days * 24)}h` : `${Math.round(sel.days)}d`}{sel.move != null ? ` · ±${sel.move.toFixed(1)}%` : ""}</span>
             </div>
             <div className="flex-1 min-h-0">
               <XYChart
@@ -332,7 +331,7 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
                 xFormat={fmtK} yFormat={(v) => (Number.isInteger(v) ? v.toFixed(0) : v.toFixed(1))} vlines={[{ x: sel.fwd, label: "price" }]} xLabel="Strike"
               />
             </div>
-            <div className="flex justify-center gap-4 pb-1 text-[11.5px] text-txt-secondary">
+            <div className="flex justify-center gap-4 pb-1 text-[12px] text-txt-secondary">
               <span className="flex items-center gap-1.5"><span className="w-3 h-[2px] rounded" style={{ background: PUT_C }} />OTM puts</span>
               <span className="flex items-center gap-1.5"><span className="w-3 h-[2px] rounded" style={{ background: CALL_C }} />OTM calls</span>
             </div>
@@ -484,7 +483,7 @@ function GexBars({ vol, spot }: { vol: VolState; spot: number }) {
         </svg>
       )}
       {hov && (
-        <div className="pointer-events-none absolute top-1 left-3 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
+        <div className="pointer-events-none absolute top-1 left-3 ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
           <div className="text-txt-secondary">Strike {fmtStrike(hov.strike)}</div>
           <div style={{ color: CALL_C }}>Calls {usd(hov.calls)}</div>
           <div style={{ color: PUT_C }}>Puts {usd(hov.puts)}</div>
@@ -541,7 +540,7 @@ function OiExpiryBars({ rows: all, spot, hl }: { rows: { expiry: number; days: n
         </svg>
       )}
       {hov && (
-        <div className="pointer-events-none absolute top-1 left-3 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
+        <div className="pointer-events-none absolute top-1 left-3 ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
           <div className="text-txt-secondary">{fmtExp(hov.expiry)} · {hov.days < 1 ? `${Math.round(hov.days * 24)}h` : `${Math.round(hov.days)}d`}</div>
           <div style={{ color: CALL_C }}>Calls {usd(hov.c)}</div>
           <div style={{ color: PUT_C }}>Puts {usd(hov.p)}</div>

@@ -123,7 +123,7 @@ export function Sparkline({
         </svg>
       )}
       {hv && (
-        <div className="pointer-events-none absolute -top-6 right-0 ds-num text-[11.5px] text-txt-primary bg-elevated-2 rounded px-1.5 py-0.5 whitespace-nowrap">
+        <div className="pointer-events-none absolute -top-6 right-0 ds-num text-[12px] text-txt-primary bg-elevated-2 rounded px-1.5 py-0.5 whitespace-nowrap">
           {fmtDate(hv.t)} · {format(hv.v)}
         </div>
       )}
@@ -278,7 +278,7 @@ export function XYChart({
         )}
       </div>
       {hx != null && (
-        <div className="pointer-events-none absolute top-1 left-3 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
+        <div className="pointer-events-none absolute top-1 left-3 ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
           <div className="text-txt-secondary">{xLabel ? `${xLabel} ` : ""}{xFormat(nearest(series[0], hx).x)}</div>
           {series.map((s) => { const p = nearest(s, hx); return <div key={s.label} style={{ color: s.color }}>{s.label} {yFormat(p.y)}</div>; })}
         </div>
@@ -362,7 +362,7 @@ export function EntryMap({
         )}
       </div>
       {hb && (
-        <div className="pointer-events-none absolute top-1 left-3 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
+        <div className="pointer-events-none absolute top-1 left-3 ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
           <div className="text-txt-secondary">{fmt(hb.lo)} – {fmt(hb.hi)}</div>
           <div className="text-positive">Longs {usd(hb.long)}</div>
           <div className="text-negative">Shorts {usd(hb.short)}</div>
@@ -388,7 +388,7 @@ export function Gauge({ value, min, max, center, leftLabel, rightLabel, format, 
         {c != null && <div className="absolute -inset-y-1 w-px bg-border-strong" style={{ left: `${c * 100}%` }} />}
         <div className="absolute -top-[4px] w-[3px] h-4 rounded-full" style={{ left: `calc(${pos * 100}% - 1.5px)`, background: color }} />
       </div>
-      <div className="flex justify-between mt-1.5 text-[11.5px] text-txt-muted">
+      <div className="flex justify-between mt-1.5 text-[12px] text-txt-muted">
         <span>{leftLabel} · {format(min)}</span>
         <span>{format(max)} · {rightLabel}</span>
       </div>

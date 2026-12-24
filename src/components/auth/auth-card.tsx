@@ -6,6 +6,7 @@
 // Invite links from the Clerk dashboard (?__clerk_ticket=…) are
 // accepted automatically.
 // ════════════════════════════════════════════════════════════════
+import { PRESS } from "@/components/ui/button";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSignIn, useSignUp } from "@clerk/nextjs/legacy";
@@ -40,7 +41,7 @@ function GoogleMark() {
 const GOOGLE_ON = process.env.NEXT_PUBLIC_AUTH_GOOGLE === "1";
 
 const pill =
-  "h-11 w-full rounded-full text-[14px] font-medium inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
+  "h-11 w-full rounded-full text-[14px] font-medium inline-flex items-center justify-center gap-2 disabled:opacity-50 disabled:pointer-events-none " + PRESS;
 
 export function AuthCard() {
   const router = useRouter();

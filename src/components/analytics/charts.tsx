@@ -35,13 +35,13 @@ export function Panel({ title, note, legend, children, height = 230, action, cla
   return (
     <section className={`relative rounded-lg border border-border bg-tile flex flex-col min-w-0 ${rise != null ? "mako-rise" : ""} ${className ?? ""}`}
       style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
-      <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{title}</h3>
+      <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{title}</h3>
       {action && <div className="absolute right-2.5 top-2">{action}</div>}
       <div className="px-2 pt-2" style={{ height }}>{children}</div>
-      {read && <p className="px-5 pt-2.5 text-center text-[12.5px] leading-[1.45] text-[#D4D4D8]">{read}</p>}
+      {read && <p className="px-5 pt-2.5 text-center text-[13px] leading-[1.45] text-txt-secondary">{read}</p>}
       <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
         {legend?.map((l) => (
-          <span key={l.label} className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary">
+          <span key={l.label} className="flex items-center gap-1.5 text-[12px] text-txt-secondary">
             <span className="w-3 h-[2px] rounded" style={{ background: l.color }} />
             {l.label}
           </span>
@@ -197,7 +197,7 @@ export function BarChart({ data, format, highlight, xEvery = 1 }: { data: { labe
         </svg>
       )}
       {hov && (
-        <div className="pointer-events-none absolute top-1 ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap"
+        <div className="pointer-events-none absolute top-1 ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap"
           style={{ left: Math.max(4, Math.min(L + (hi! + 1) * band + 6, w - 120)) }}>
           <div className="text-txt-secondary">{hov.label}</div>
           <div style={{ color: hov.value >= 0 ? "#1FB880" : "#F0643C" }}>{format(hov.value)}</div>
@@ -209,7 +209,7 @@ export function BarChart({ data, format, highlight, xEvery = 1 }: { data: { labe
 
 export const Stat = ({ label, value, tone }: { label: string; value: string; tone?: "pos" | "neg" }) => (
   <div className="flex flex-col items-center">
-    <span className="text-[10.5px] uppercase tracking-[0.05em] text-txt-muted">{label}</span>
+    <span className="text-[11px] uppercase tracking-[0.05em] text-txt-muted">{label}</span>
     <span className={cn("ds-num text-[15px] font-semibold", tone === "pos" ? "text-positive" : tone === "neg" ? "text-negative" : "text-txt-primary")}>{value}</span>
   </div>
 );

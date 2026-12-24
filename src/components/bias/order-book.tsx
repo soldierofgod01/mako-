@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LiveFeed, LiveLevel } from "@/lib/bias/live-feed";
 import { cn } from "@/lib/utils";
-import { Button, PRESS } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
 import { Tip } from "@/components/ui/tip";
 
 // ════════════════════════════════════════════════════════════════
@@ -68,21 +69,7 @@ export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin:
       <div className="h-9 shrink-0 flex items-center gap-1 px-2 border-b border-border">
         <TabBtn active={tab === "book"} onClick={() => pickTab("book")}>Order book</TabBtn>
         <TabBtn active={tab === "trades"} onClick={() => pickTab("trades")}>Trades</TabBtn>
-        <div className="ml-auto min-w-0 flex items-center rounded-full bg-void border border-border p-0.5">
-          {(["coin", "usd"] as Unit[]).map((u) => (
-            <button
-              key={u}
-              onClick={() => pickUnit(u)}
-              className={cn(
-                "h-5 px-1.5 xl:px-2 max-w-[76px] truncate rounded-full text-[11px] font-medium",
-                PRESS,
-                unit === u ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-secondary"
-              )}
-            >
-              {u === "coin" ? coin : "USD"}
-            </button>
-          ))}
-        </div>
+        <Segmented pill size="xs" label="Show sizes in" value={unit} onChange={pickUnit} className="ml-auto min-w-0 bg-void" optionClass="max-w-[76px]" options={[{ v: "coin", label: <span className="truncate">{coin}</span> }, { v: "usd", label: "USD" }]} />
       </div>
       {tab === "book" ? <Book feed={feed} coin={coin} unit={unit} /> : <Tape feed={feed} coin={coin} unit={unit} whaleMin={whaleMin} />}
     </section>

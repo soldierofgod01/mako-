@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { Segmented } from "@/components/ui/segmented";
 import { useSize } from "@/components/analytics/mini-chart";
 import { SURFACE_COLS, type SurfaceRow } from "@/lib/vol/options";
 
@@ -64,14 +65,7 @@ export function surfaceRead(grid: SurfaceRow[]): string | null {
 
 export function SurfaceToggle({ mode, setMode }: { mode: "heat" | "3d"; setMode: (m: "heat" | "3d") => void }) {
   return (
-    <div className="flex items-center h-7 rounded-lg border border-border-strong p-0.5">
-      {([["heat", "Heatmap"], ["3d", "3D"]] as const).map(([m, label]) => (
-        <button key={m} onClick={() => setMode(m)}
-          className={cn("h-full px-2.5 rounded-md text-[12px] font-medium", mode === m ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary")}>
-          {label}
-        </button>
-      ))}
-    </div>
+    <Segmented size="sm" label="Surface view" value={mode} onChange={setMode} options={[{ v: "heat", label: "Heatmap" }, { v: "3d", label: "3D" }]} />
   );
 }
 
@@ -134,7 +128,7 @@ export function SurfaceHeatmap({ grid, selected, onSelect, onPeek }: { grid: Sur
         <span>{hi.toFixed(0)}%+</span>
       </div>
       {tip && (
-        <div className="pointer-events-none absolute ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap"
+        <div className="pointer-events-none absolute ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap"
           style={{
             // Beside the hovered cell: right of it, or left when near the right edge; never over it.
             ...(LW + cw * (hov!.c + 1) + 200 < w ? { left: LW + cw * (hov!.c + 1) + 6 } : { right: w - (LW + cw * hov!.c) + 6 }),
@@ -501,7 +495,7 @@ export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceR
       onDoubleClick={() => { stopSpin(); introOver.current = true; setRot(DEFAULT_ROT); resetView(); }}>
       <canvas ref={cv} style={{ width: w, height: h }} className="block absolute inset-0" />
       {tip && (
-        <div className="pointer-events-none absolute ds-num text-[11.5px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg"
+        <div className="pointer-events-none absolute ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg"
           style={{ left: Math.min(hover!.x + 14, w - 190), top: Math.max(4, hover!.y - 64) }}>
           <div className="text-txt-secondary">{fmtExp(tip.row.expiry)} · {fmtDays(tip.row.days)} · {tip.col.label}</div>
           <div className="text-txt-primary">IV {tip.v != null ? `${tip.v.toFixed(1)}%` : "no quote (filled)"}</div>

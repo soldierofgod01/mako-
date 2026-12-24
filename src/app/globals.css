@@ -39,11 +39,11 @@
   --color-border: rgba(255, 255, 255, 0.06);
   --color-border-strong: rgba(255, 255, 255, 0.12);
 
-  /* ─── Text: exactly 3 levels ─── */
+  /* ─── Text: four greys. Sizes in use: 11 / 12 / 13 / 14 / 15 / 20 / 24px ─── */
   --color-txt-primary: #EDEDEF;
-  --color-txt-secondary: #9B9BA0;
-  --color-txt-muted: #6B6B72;
-  --color-txt-dim: #4A4A50;        /* legacy alias — maps to a 4th dim level */
+  --color-txt-secondary: #B4B4BA;
+  --color-txt-muted: #8E8E96;       /* 4.5:1 or better on every surface */
+  --color-txt-dim: #5A5A62;         /* only for things that are off or disabled */
 
   /* ─── Color reserved for data meaning ─── */
   /* Positive shifted to a deeper emerald so it reads distinctly from the
@@ -52,10 +52,9 @@
   --color-negative: #EF4444;
   --color-warning: #F59E0B;
 
-  /* ─── Single brand accent — Mako mint (used sparingly: panel edge,
-     active nav, focus, structural signature) ─── */
-  --color-accent: #33FFA3;
-  --color-accent-soft: rgba(51, 255, 163, 0.10);
+  /* ─── Accent: near-white, for selected and active things ─── */
+  --color-accent: #EDEDEF;          /* was mint #33FFA3, retired Dec 2026 */
+  --color-accent-soft: rgba(237, 237, 239, 0.10);
   /* User-picked accent for selected states (Settings → Appearance). Silver =
      the original white; the app sets the variable on <html> at runtime. */
   --color-sel: #EDEDEF;
@@ -172,7 +171,7 @@ body {
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(51, 255, 163, 0.5),
+    rgba(255, 255, 255, 0.16),
     transparent
   );
   border-radius: var(--card-radius, 12px) var(--card-radius, 12px) 0 0;
@@ -195,12 +194,12 @@ body {
   opacity: 0.55;
 }
 
-/* D polish: rows hover with a faint mint tint instead of flat grey. */
+/* D polish: rows hover with a faint white tint. */
 .ds-row-hover {
   transition: background-color 0.15s ease;
 }
 .ds-row-hover:hover {
-  background-color: rgba(51, 255, 163, 0.045);
+  background-color: rgba(255, 255, 255, 0.04);
 }
 
 /* Section title — sentence case, real weight */
@@ -340,17 +339,6 @@ html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
 /* Analytics: a view you've already seen this page load doesn't replay its draw-in. */
 [data-mako-still] :is(.mako-reveal, .mako-grow, .mako-grow-x, .mako-fade, .mako-rise) { animation: none; }
 
-/* ─── Terminal type and greys (trial, Dec 2026) ───
-   Text comes in 11 / 12 / 13 / 15 / 20 / 24px and four greys. Muted passes 4.5:1 on
-   every Terminal surface; dim is only for things that are off or disabled.
-   Scoped to the Terminal and its popups; move into @theme to apply app-wide. */
-.mako-ui {
-  --color-txt-secondary: #B4B4BA;
-  --color-txt-muted: #8E8E96;
-  --color-txt-dim: #5A5A62;
-}
-.mako-ui .ds-row-hover:hover { background-color: rgba(255, 255, 255, 0.04); }
-
 /* Popups grow from their button. Transitions, so closing mid-open reverses smoothly. */
 .mako-pop {
   transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-popover-content-transform-origin));
@@ -364,3 +352,10 @@ html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
 @starting-style { .mako-tip { opacity: 0; } }
 .mako-tip-now { transition: none; }
 @media (prefers-reduced-motion: reduce) { .mako-pop, .mako-pop[data-state="closed"], .mako-tip { transform: none; transition: none; animation: none; } }
+
+/* Windows (Settings, Screenshot, shared setup) and the coin finder open like the menus. */
+.mako-window { transition: opacity 160ms cubic-bezier(.22, .8, .3, 1), transform 160ms cubic-bezier(.22, .8, .3, 1); }
+@starting-style { .mako-window { opacity: 0; transform: translateY(6px) scale(.98); } }
+.mako-scrim { transition: opacity 160ms ease-out; }
+@starting-style { .mako-scrim { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mako-window, .mako-scrim { transition: none; } }

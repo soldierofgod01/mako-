@@ -98,7 +98,8 @@ function ScreenshotDialog({ snapRef, biasRef, panelOpen, setSnapWide, coin, inte
   }, [cap, st, wide]);
 
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    // defaultPrevented: a menu open on top took this Esc.
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) onClose(); };
     document.addEventListener("keydown", esc);
     return () => document.removeEventListener("keydown", esc);
   }, [onClose]);
@@ -142,8 +143,8 @@ function ScreenshotDialog({ snapRef, biasRef, panelOpen, setSnapWide, coin, inte
   const set = (p: Partial<SnapStyle>) => setSt((s) => ({ ...s, ...p }));
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Screenshot" className="mako-ui fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onMouseDown={onClose}>
-      <div onMouseDown={(e) => e.stopPropagation()} className="w-[min(960px,calc(100vw-48px))] max-h-[calc(100vh-48px)] flex flex-col rounded-xl border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
+    <div role="dialog" aria-modal="true" aria-label="Screenshot" className="mako-scrim fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-[2px]" onMouseDown={onClose}>
+      <div onMouseDown={(e) => e.stopPropagation()} className="mako-window w-[min(960px,calc(100vw-48px))] max-h-[calc(100vh-48px)] flex flex-col rounded-xl border border-white/[0.12] bg-popover shadow-[0_24px_64px_rgba(0,0,0,0.6)]">
         <div className="h-14 shrink-0 px-5 flex items-center justify-between">
           <span className="text-[15px] font-semibold text-white">Screenshot</span>
           <Button square onClick={onClose} aria-label="Close"><X size={16} /></Button>

@@ -106,7 +106,7 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
         <div className={cn(CARD, "px-4 py-3 flex items-center justify-between gap-3 mako-rise")} style={{ animationDelay: "180ms" }}>
           <div className="min-w-0">
             <div className="text-[12px] text-txt-muted">Levels within 15%</div>
-            <div className="text-[16px] font-semibold text-txt-primary mt-0.5">
+            <div className="text-[15px] font-semibold text-txt-primary mt-0.5">
               {loading ? "—" : `${counts.Strong} strong`}
               {!loading && <span className="text-[13px] font-medium text-txt-secondary"> · {counts.Medium} medium · {counts.Weak} weak</span>}
             </div>
@@ -117,13 +117,13 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
       <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-3 gap-3">
         {/* Chart — Overview style */}
         <section className={cn(CARD, "xl:col-span-2 flex flex-col min-w-0 min-h-[360px] mako-rise")} style={{ animationDelay: "240ms" }}>
-          <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} Price &amp; Key Levels</h3>
+          <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} Price &amp; Key Levels</h3>
           <div className="flex-1 min-h-0 px-2 pt-2">
             {loading ? <div className="h-full skeleton rounded" /> : <TimeChart series={series} format={fmtPrice} />}
           </div>
           <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-            <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-4 border-t border-[rgba(237,237,239,0.62)]" />Strong</span>
-            <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-4 border-t border-dashed border-[rgba(237,237,239,0.36)]" />Medium</span>
+            <span className="flex items-center gap-1.5 text-[12px] text-txt-secondary"><span className="w-4 border-t border-[rgba(237,237,239,0.62)]" />Strong</span>
+            <span className="flex items-center gap-1.5 text-[12px] text-txt-secondary"><span className="w-4 border-t border-dashed border-[rgba(237,237,239,0.36)]" />Medium</span>
             <span className="text-[11px] text-txt-muted">Last 7 days, 1h · weak levels listed only</span>
           </div>
         </section>
@@ -131,7 +131,7 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
         {/* Ladder of level tiles — Market pulse tile style */}
         <section className="flex flex-col min-h-0 min-w-0">
           <div className="flex items-baseline justify-between px-1 pb-2 shrink-0">
-            <span className="text-[13.5px] font-semibold text-txt-primary">Levels, by price</span>
+            <span className="text-[14px] font-semibold text-txt-primary">Levels, by price</span>
             <span className="text-[12px] text-txt-muted">nearest to price in the middle</span>
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
@@ -145,7 +145,7 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
                 {[...above].reverse().map((l, i, arr) => <LevelTile key={l.px} l={l} rise={arr.length - 1 - i} />)}
                 <div className="flex items-center gap-2 py-1">
                   <span className="flex-1 border-t border-dashed border-border" />
-                  <span className="ds-num text-[12.5px] text-txt-primary">Price {fmtPrice(px!)}</span>
+                  <span className="ds-num text-[13px] text-txt-primary">Price {fmtPrice(px!)}</span>
                   <span className="flex-1 border-t border-dashed border-border" />
                 </div>
                 {below.map((l, i) => <LevelTile key={l.px} l={l} rise={i} />)}
@@ -188,9 +188,9 @@ function SummaryCard({ label, level, loading, rise }: { label: string; level: Ke
     <div className={cn(CARD, "px-4 py-3 flex items-center justify-between gap-3", rise != null && "mako-rise")} style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
       <div className="min-w-0">
         <div className="text-[12px] text-txt-muted">{label}</div>
-        <div className="text-[16px] font-semibold text-txt-primary mt-0.5 ds-num">
+        <div className="text-[15px] font-semibold text-txt-primary mt-0.5 ds-num">
           {loading || !level ? "—" : fmtPrice(level.px)}
-          {!loading && level && <span className="text-[12.5px] font-normal text-txt-muted"> {pct(level.distPct)}</span>}
+          {!loading && level && <span className="text-[13px] font-normal text-txt-muted"> {pct(level.distPct)}</span>}
         </div>
       </div>
       {!loading && level && <StrengthTag s={level.strength} />}
@@ -203,14 +203,14 @@ function LevelTile({ l, rise }: { l: KeyLevel; rise?: number }) {
   const side = l.distPct > 0 ? "Resistance" : "Support";
   const weak = l.strength === "Weak";
   return (
-    <div className={cn(CARD, "px-4 py-2.5 shrink-0 flex items-start gap-4", rise != null && "mako-rise")} style={rise != null ? { animationDelay: `${300 + Math.min(rise, 10) * 55}ms` } : undefined}>
-      <div className="w-[118px] shrink-0">
-        <div className={cn("ds-num text-[16px] font-semibold leading-[1.35]", weak ? "text-txt-secondary" : "text-txt-primary")}>{fmtPrice(l.px)}</div>
-        <div className="text-[11.5px] text-txt-muted mt-0.5">{side} <span className="ds-num">{pct(l.distPct)}</span></div>
+    <div className={cn(CARD, "px-3.5 py-2.5 shrink-0 flex items-start gap-2.5", rise != null && "mako-rise")} style={rise != null ? { animationDelay: `${300 + Math.min(rise, 10) * 55}ms` } : undefined}>
+      <div className="w-[112px] shrink-0">
+        <div className={cn("ds-num text-[15px] font-semibold leading-[1.35]", weak ? "text-txt-secondary" : "text-txt-primary")}>{fmtPrice(l.px)}</div>
+        <div className="text-[12px] text-txt-muted mt-0.5">{side} <span className="ds-num">{pct(l.distPct)}</span></div>
       </div>
       <div className="flex-1 min-w-0 flex flex-col gap-0.5 pt-[2px]">
         {pieces(l).map((p) => (
-          <span key={p.label + p.px} className={cn("text-[12.5px] leading-[1.45] truncate", weak ? "text-txt-secondary" : "text-[#C2C2C8]")}>
+          <span key={p.label + p.px} className={cn("text-[13px] leading-[1.45] truncate", weak ? "text-txt-secondary" : "text-txt-primary")}>
             <span className="text-txt-muted">{SOURCE_LABEL[p.source as LevelSource]} · </span>{p.label.replace(/^Gamma strike · /, "")}
           </span>
         ))}

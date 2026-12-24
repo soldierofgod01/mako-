@@ -29,7 +29,7 @@ export default function Error({
         </p>
         <button
           onClick={reset}
-          className="px-4 h-9 rounded-[8px] bg-txt-primary text-bg-base text-[13px] font-semibold hover:opacity-90 transition-opacity"
+          className="px-4 h-9 rounded-lg bg-txt-primary text-bg-base text-[13px] font-semibold hover:opacity-90 active:scale-[0.96] transition"
         >
           Reload
         </button>

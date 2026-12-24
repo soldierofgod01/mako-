@@ -14,7 +14,8 @@ import { VolPanel } from "@/components/bias/vol-panel";
 import { KeyLevelsPanel } from "./key-levels-panel";
 import { useVol } from "@/lib/vol/use-vol";
 import type { CohortsResponse } from "@/lib/hooks/use-orderflow";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Segmented } from "@/components/ui/segmented";
 
 // ════════════════════════════════════════════════════════════════
 // Analytics — Velo-style per-coin dashboard, Hyperliquid data only.
@@ -175,23 +176,13 @@ export function AnalyticsModule() {
           <CoinPicker coin={biasCoin} onPick={setBiasCoin} />
           <div data-tour="analytics-views" className="flex items-center gap-1">
             {VIEWS.map((v) => (
-              <button
-                key={v.id}
-                onClick={() => pickView(v.id)}
-                className={cn("h-7 px-3 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors", view === v.id ? "bg-elevated-2 text-sel" : "text-txt-secondary hover:text-txt-primary")}
-              >
+              <Button key={v.id} pill size="sm" on={view === v.id} onClick={() => pickView(v.id)} className="px-3! text-[13px]!">
                 {v.label}
-                {!pro && v.id !== "overview" && <ProBadge className="ml-1.5 align-[1px]" />}
-              </button>
+                {!pro && v.id !== "overview" && <ProBadge />}
+              </Button>
             ))}
           </div>
-          {view === "overview" && <div className="flex items-center rounded-md border border-border p-0.5">
-            {(Object.keys(RANGES) as Range[]).map((r) => (
-              <button key={r} onClick={() => setRange(r)} className={cn("h-6 px-2.5 rounded text-[12px] font-medium", range === r ? "bg-elevated text-txt-primary" : "text-txt-muted hover:text-txt-primary")}>
-                {r}
-              </button>
-            ))}
-          </div>}
+          {view === "overview" && <Segmented size="sm" label="Chart range" value={range} onChange={setRange} options={(Object.keys(RANGES) as Range[]).map((r) => ({ v: r, label: r }))} />}
           <div className="ml-auto hidden xl:flex items-center gap-6">
             <Stat label="Price" value={ctx ? fmtPrice(ctx.markPx) : "—"} />
             <Stat label="24h" value={ctx ? fmtPct2(ctx.change24hPct) : "—"} tone={ctx ? (ctx.change24hPct >= 0 ? "pos" : "neg") : undefined} />
@@ -247,7 +238,7 @@ export function AnalyticsModule() {
         )}
       </div>
           <div className="px-3">
-        <p className="px-1 pt-4 pb-6 text-[11.5px] text-txt-muted max-w-[900px] leading-[1.55]">
+        <p className="px-1 pt-4 pb-6 text-[12px] text-txt-muted max-w-[900px] leading-[1.55]">
           Hyperliquid data only — no cross-exchange aggregation. Price, volume, funding and returns come straight from Hyperliquid. Open
           interest and sharps-vs-donors come from Mako&rsquo;s own recordings, so they start short and grow. Average returns are historical
           tendencies over a small sample, not forecasts.

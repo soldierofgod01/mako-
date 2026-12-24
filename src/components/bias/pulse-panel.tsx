@@ -99,7 +99,7 @@ export function PulsePanel({ vol, coin, oiUsd }: { vol: VolState; coin: string; 
           </div>
         ))}
       </div>
-      <p className="px-1 pt-4 pb-6 text-[11.5px] text-txt-muted max-w-[900px] leading-[1.55]">
+      <p className="px-1 pt-4 pb-6 text-[12px] text-txt-muted max-w-[900px] leading-[1.55]">
         Dashed lines mark this coin&rsquo;s normal range (20th–80th percentile of its own history); p-numbers say where today sits in it.
         Open interest and perp CVD histories are still building, and their windows are labelled. Book depth uses Hyperliquid&rsquo;s
         aggregated book so it really spans ±1%, refreshed every 15s. Descriptive, not a trade call.
@@ -154,7 +154,7 @@ function PulseCard({ m, coin, rise, compact }: { m: PulseMetric; coin: string; r
   return (
     <section className={`rounded-lg border border-border bg-tile flex flex-col min-w-0 ${compact ? "flex-1" : ""} ${rise != null ? "mako-rise" : ""}`}
       style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
-      <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} {m.label}</h3>
+      <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} {m.label}</h3>
       <div className={compact ? "min-h-[96px] flex-1 px-2 pt-1" : "h-[230px] px-2 pt-2"}>
         {hasChart ? (
           <TimeChart series={series} format={fmtFor(m.id)} zeroLine={m.id === "funding" || m.id === "ivrv"} />
@@ -165,7 +165,7 @@ function PulseCard({ m, coin, rise, compact }: { m: PulseMetric; coin: string; r
           </div>
         )}
       </div>
-      <p className="min-h-[34px] px-4 pb-3 pt-1 text-center text-[12.5px] text-txt-secondary leading-[1.45]">
+      <p className="min-h-[34px] px-4 pb-3 pt-1 text-center text-[13px] text-txt-secondary leading-[1.45]">
         {m.pct != null && <span className="ds-num text-txt-primary font-medium">p{Math.round(m.pct)} </span>}
         {m.pct != null && m.window && <span className="text-txt-muted">{m.window} · </span>}
         {m.read}

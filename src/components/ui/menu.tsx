@@ -10,7 +10,7 @@ import { Check } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
 import { quietFocus, Tip } from "./tip";
 
-const SURFACE = "mako-ui mako-pop z-[65] rounded-xl border border-white/[0.12] bg-popover shadow-2xl outline-none";
+const SURFACE = "mako-pop z-[80] rounded-xl border border-white/[0.12] bg-popover shadow-2xl outline-none";
 
 interface Shared {
   /** The button that opens it. */
@@ -22,9 +22,10 @@ interface Shared {
   open?: boolean;
   onOpenChange?: (v: boolean) => void;
   className?: string;
+  style?: React.CSSProperties;
 }
 
-export function Menu({ trigger, tip, tipSide, side = "bottom", align = "start", open, onOpenChange, className, noRefocus, children }: Shared & {
+export function Menu({ trigger, tip, tipSide, side = "bottom", align = "start", open, onOpenChange, className, style, noRefocus, children }: Shared & {
   /** Don't hand focus back to the button, so Enter goes to the chart next (drawing tools). */
   noRefocus?: boolean;
   children: React.ReactNode;
@@ -52,6 +53,7 @@ export function Menu({ trigger, tip, tipSide, side = "bottom", align = "start", 
           onPointerMoveCapture={() => { pointer.current = true; }}
           onKeyDownCapture={() => { pointer.current = false; }}
           onCloseAutoFocus={(e) => { if (noRefocus) e.preventDefault(); else quietFocus(); }}
+          style={style}
           className={cn(SURFACE, "p-1 overflow-y-auto overscroll-contain max-h-[var(--radix-dropdown-menu-content-available-height)]", className)}
         >
           <span
@@ -69,8 +71,8 @@ export function Menu({ trigger, tip, tipSide, side = "bottom", align = "start", 
   );
 }
 
-export function MenuItem({ icon, on, danger, hint, disabled, keepOpen, onSelect, children }: {
-  icon?: React.ReactNode; on?: boolean; danger?: boolean; hint?: React.ReactNode; disabled?: boolean;
+export function MenuItem({ icon, on, danger, hint, sub, disabled, keepOpen, onSelect, children }: {
+  icon?: React.ReactNode; on?: boolean; danger?: boolean; hint?: React.ReactNode; sub?: string; disabled?: boolean;
   /** Leave the menu open after picking (e.g. "click again to delete"). */
   keepOpen?: boolean; onSelect: () => void; children: React.ReactNode;
 }) {
@@ -81,12 +83,16 @@ export function MenuItem({ icon, on, danger, hint, disabled, keepOpen, onSelect,
       disabled={disabled}
       onSelect={(e) => { if (keepOpen) e.preventDefault(); onSelect(); }}
       className={cn(
-        "relative h-8 px-2.5 rounded-lg flex items-center gap-2.5 text-[13px] outline-none cursor-default select-none transition-colors active:bg-white/[0.05] data-[disabled]:text-txt-dim",
+        "relative px-2.5 rounded-lg flex items-center gap-2.5 text-[13px] outline-none cursor-default select-none transition-colors active:bg-white/[0.05] data-[disabled]:text-txt-dim",
+        sub ? "py-1.5" : "h-8",
         danger ? "text-negative" : on ? "text-txt-primary" : "text-txt-secondary data-[highlighted]:text-txt-primary",
       )}
     >
       {icon && <span className="w-[18px] shrink-0 flex justify-center">{icon}</span>}
-      <span className="flex-1 min-w-0 truncate">{children}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block truncate">{children}</span>
+        {sub && <span className="block text-[12px] leading-snug text-txt-muted">{sub}</span>}
+      </span>
       {hint && <span className="shrink-0 text-[11px] text-txt-muted">{hint}</span>}
       {on && <Check size={14} className="shrink-0" />}
     </D.Item>
@@ -111,7 +117,9 @@ export const MenuLabel = ({ children }: { children: React.ReactNode }) => (
 );
 export const MenuSep = () => <D.Separator className="relative my-1 mx-1.5 h-px bg-border" />;
 
-export function Popover({ trigger, tip, tipSide, side = "bottom", align = "start", open, onOpenChange, className, focusRef, children }: Shared & {
+export function Popover({ trigger, tip, tipSide, side = "bottom", align = "start", offset = 6, open, onOpenChange, className, focusRef, children }: Shared & {
+  /** Gap to the button. */
+  offset?: number;
   /** Focused on open, without scrolling the page. */
   focusRef?: React.RefObject<HTMLElement | null>;
   children: React.ReactNode;
@@ -122,7 +130,7 @@ export function Popover({ trigger, tip, tipSide, side = "bottom", align = "start
       {tip ? <Tip label={tip} side={tipSide}>{btn}</Tip> : btn}
       <P.Portal>
         <P.Content
-          side={side} align={align} sideOffset={6} collisionPadding={8}
+          side={side} align={align} sideOffset={offset} collisionPadding={8}
           onOpenAutoFocus={(e) => { if (focusRef?.current) { e.preventDefault(); focusRef.current.focus({ preventScroll: true }); } }}
           onCloseAutoFocus={quietFocus}
           className={cn(SURFACE, className)}
@@ -131,5 +139,36 @@ export function Popover({ trigger, tip, tipSide, side = "bottom", align = "start
         </P.Content>
       </P.Portal>
     </P.Root>
+  );
+}
+
+/** Checkbox row for popovers (columns, indicators). */
+export function CheckRow({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button" role="checkbox" aria-checked={on} onClick={onClick}
+      className="group w-full h-9 px-2.5 rounded-lg flex items-center gap-3 text-left text-[14px] text-txt-secondary outline-none transition-colors hover:text-txt-primary hover:bg-elevated-2 focus-visible:bg-elevated-2 active:bg-white/[0.08]"
+    >
+      <span className={cn("w-4 h-4 shrink-0 rounded border flex items-center justify-center transition-colors", on ? "bg-sel border-sel" : "border-white/[0.22] group-hover:border-white/[0.35]")}>
+        {on && <Check size={11} weight="bold" className="text-black" />}
+      </span>
+      {children}
+    </button>
+  );
+}
+
+/** Plain action row for popovers, looking like a menu item. */
+export function PopRow({ icon, sub, onClick, children }: { icon?: React.ReactNode; sub?: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button" onClick={onClick}
+      className={cn("w-full px-2.5 rounded-lg flex items-center gap-2.5 text-left text-[13px] text-txt-secondary outline-none transition-colors hover:text-txt-primary hover:bg-elevated-2 focus-visible:bg-elevated-2 active:bg-white/[0.08]", sub ? "py-1.5" : "h-8")}
+    >
+      {icon && <span className="w-[18px] shrink-0 flex justify-center">{icon}</span>}
+      <span className="flex-1 min-w-0">
+        <span className="block truncate">{children}</span>
+        {sub && <span className="block text-[12px] leading-snug text-txt-muted">{sub}</span>}
+      </span>
+    </button>
   );
 }

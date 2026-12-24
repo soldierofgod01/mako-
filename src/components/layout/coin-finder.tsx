@@ -77,9 +77,9 @@ export function CoinFinder({ open, onClose }: { open: boolean; onClose: () => vo
   };
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-start justify-center pt-[14vh] bg-black/60 backdrop-blur-[2px]" onMouseDown={onClose}>
+    <div className="mako-scrim fixed inset-0 z-[90] flex items-start justify-center pt-[14vh] bg-black/60 backdrop-blur-[2px]" onMouseDown={onClose}>
       <div
-        className="w-[520px] max-w-[92vw] rounded-xl border border-white/[0.12] bg-popover shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_24px_60px_-12px_rgba(0,0,0,0.9)] overflow-hidden animate-slide-in"
+        className="w-[520px] max-w-[92vw] rounded-xl border border-white/[0.12] bg-popover shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_24px_60px_-12px_rgba(0,0,0,0.9)] overflow-hidden mako-window"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-3 px-4 h-[52px] border-b border-border">
@@ -92,7 +92,7 @@ export function CoinFinder({ open, onClose }: { open: boolean; onClose: () => vo
             placeholder="Search Hyperliquid perps…"
             className="flex-1 bg-transparent outline-none text-[15px] text-txt-primary placeholder:text-txt-muted"
           />
-          <kbd className="text-[10.5px] text-txt-muted border border-border rounded px-1.5 py-0.5">esc</kbd>
+          <kbd className="text-[11px] text-txt-muted border border-border rounded px-1.5 py-0.5">esc</kbd>
         </div>
         <div ref={listRef} className="max-h-[380px] overflow-y-auto py-1.5">
           {isError && <div className="px-4 py-6 text-[13px] text-txt-muted">Couldn&rsquo;t load markets.</div>}
@@ -104,7 +104,7 @@ export function CoinFinder({ open, onClose }: { open: boolean; onClose: () => vo
               data-i={i}
               onMouseEnter={() => setSel(i)}
               onClick={() => pick(m.coin)}
-              className={cn("w-full flex items-center gap-3 px-4 h-11 text-left transition-colors", i === sel ? "bg-elevated" : "")}
+              className={cn("w-full flex items-center gap-3 px-4 h-11 text-left transition-colors", i === sel ? "bg-elevated active:bg-elevated-2" : "")}
             >
               <TokenIcon symbol={m.coin} size={22} />
               <span className="text-[14px] font-semibold text-txt-primary w-24 truncate">{m.coin}</span>
