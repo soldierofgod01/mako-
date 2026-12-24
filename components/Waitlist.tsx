@@ -34,6 +34,7 @@ export default function Waitlist({ id, tone = "dark" }: { id: string; tone?: "da
   return (
     <form className={`wl wl-${tone}`} onSubmit={submit} noValidate>
       <label htmlFor={id} className="sr">Email address</label>
+      <div className="wl-box">
       <input
         id={id}
         type="email"
@@ -48,6 +49,7 @@ export default function Waitlist({ id, tone = "dark" }: { id: string; tone?: "da
       <button type="submit" disabled={state.kind === "sending"}>
         {state.kind === "sending" ? "Joining…" : "Join the waitlist"}
       </button>
+      </div>
       <p id={`${id}-msg`} className="wl-msg" role="alert">
         {state.kind === "error" ? state.msg : ""}
       </p>
