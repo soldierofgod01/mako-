@@ -18,13 +18,14 @@ export default function AnalyticsBoard() {
       <div className="an-bar">
         <span className="an-coin"><img src="/coins/BTC.webp" alt="" width={22} height={22} />BTC<i>-PERP</i><svg width="10" height="6" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" /></svg></span>
         <ul className="an-views" aria-label="Analytics views">{VIEWS.map((v, i) => <li key={v} data-on={i === 0 || undefined}>{v}</li>)}</ul>
+        <span className="an-span" aria-hidden="true"><b>1W</b>1M</span>
         <dl className="an-stats">{STATS.map(([k, v, up]) => <div key={k}><dt>{k}</dt><dd style={up ? { color: UP } : undefined}>{v}</dd></div>)}</dl>
       </div>
       <div className="an-grid">
         {PANELS.map((p) => (
           <figure key={p.id} data-small={p.small || undefined}>
             <h3>{p.title}</h3>
-            <img src={`/an-${p.id}.webp`} alt={`${p.title} chart`} width={365} height={204} loading="lazy" />
+            <img src={`/an-${p.id}.webp`} alt={`${p.title} chart`} width={460} height={212} loading="lazy" />
             <figcaption>{p.read}</figcaption>
             <div className="an-key">{p.keys?.map(([n, c]) => <span key={n}><i style={{ background: c }} />{n}</span>)}{p.note && <small>{p.note}</small>}</div>
           </figure>
