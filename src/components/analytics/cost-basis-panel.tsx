@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 // clusters (where entries actually pile up), not a notional-weighted average,
 // because scattered entries make the average land in empty space.
 
-const CARD = "rounded-lg border border-border bg-tile";
+const CARD = "mako-card border bg-tile";
 const PRICE_C = "#7C9CD6";
 const LONG_C = "#1FB880";
 const SHORT_C = "#EF4444";
