@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTour } from "@/lib/tour";
 import { useQuery } from "@tanstack/react-query";
 import { usePageReady } from "@/lib/boot";
+import { useCommands } from "@/lib/commands";
 import { usePlan } from "@/lib/billing/use-plan";
 import { ProBadge, ProLock } from "@/components/billing/pro-lock";
 import { useAppStore } from "@/stores/app-store";
@@ -41,7 +42,7 @@ interface Ctx {
 const RANGES = { "1W": 7, "1M": 30 } as const;
 
 type ViewId = "overview" | "levels" | "pulse" | "vol" | "opt" | "basis";
-const VIEWS: { id: ViewId; label: string }[] = [
+export const VIEWS: { id: ViewId; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "levels", label: "Key levels" },
   { id: "pulse", label: "Market pulse" },
@@ -94,6 +95,9 @@ export function AnalyticsModule() {
     } catch { /* ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Sent from the search window ("btc options").
+  useCommands("analytics", (c) => { if (VIEWS.some((v) => v.id === c.view)) pickView(c.view as ViewId); });
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["analytics", biasCoin],
@@ -184,11 +188,11 @@ export function AnalyticsModule() {
           </div>
           {view === "overview" && <Segmented size="sm" label="Chart range" value={range} onChange={setRange} options={(Object.keys(RANGES) as Range[]).map((r) => ({ v: r, label: r }))} />}
           <div className="ml-auto hidden xl:flex items-center gap-6">
-            <Stat label="Price" value={ctx ? fmtPrice(ctx.markPx) : "—"} />
-            <Stat label="24h" value={ctx ? fmtPct2(ctx.change24hPct) : "—"} tone={ctx ? (ctx.change24hPct >= 0 ? "pos" : "neg") : undefined} />
-            <Stat label="Open interest" value={ctx ? usd(ctx.oiUsd) : "—"} />
-            <Stat label="Funding APR" value={ctx ? fmtPct1(ctx.fundingHourly * 24 * 365 * 100) : "—"} />
-            <Stat label="24h volume" value={ctx ? usd(ctx.volume24hUsd) : "—"} />
+            <Stat id={biasCoin} label="Price" value={ctx ? fmtPrice(ctx.markPx) : "—"} />
+            <Stat id={biasCoin} label="24h" value={ctx ? fmtPct2(ctx.change24hPct) : "—"} tone={ctx ? (ctx.change24hPct >= 0 ? "pos" : "neg") : undefined} />
+            <Stat id={biasCoin} label="Open interest" value={ctx ? usd(ctx.oiUsd) : "—"} />
+            <Stat id={biasCoin} label="Funding APR" value={ctx ? fmtPct1(ctx.fundingHourly * 24 * 365 * 100) : "—"} />
+            <Stat id={biasCoin} label="24h volume" value={ctx ? usd(ctx.volume24hUsd) : "—"} />
           </div>
         </div>
       </div>

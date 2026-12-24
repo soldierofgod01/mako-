@@ -24,3 +24,9 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+`src/components/layout/command-palette.tsx` and `src/lib/fuzzy.ts` are adapted from
+"Command Palette" by Holo (https://21st.dev/@vovalopuh13/components/command-palette), MIT License.
+The same permission and warranty terms as above apply.

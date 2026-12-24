@@ -14,6 +14,7 @@ import {
   type UTCTimestamp,
 } from "lightweight-charts";
 import { cn } from "@/lib/utils";
+import { Roll } from "@/components/ui/roll";
 
 // Shared Velo-style chart pieces: a panel shell, a time-series chart and a
 // bar chart. One idea per panel, axis on the right, legend underneath.
@@ -207,9 +208,9 @@ export function BarChart({ data, format, highlight, xEvery = 1 }: { data: { labe
   );
 }
 
-export const Stat = ({ label, value, tone }: { label: string; value: string; tone?: "pos" | "neg" }) => (
+export const Stat = ({ label, value, tone, id }: { label: string; value: string; tone?: "pos" | "neg"; id?: string }) => (
   <div className="flex flex-col items-center">
     <span className="text-[11px] uppercase tracking-[0.05em] text-txt-muted">{label}</span>
-    <span className={cn("ds-num text-[15px] font-semibold", tone === "pos" ? "text-positive" : tone === "neg" ? "text-negative" : "text-txt-primary")}>{value}</span>
+    <span className={cn("ds-num text-[15px] font-semibold", tone === "pos" ? "text-positive" : tone === "neg" ? "text-negative" : "text-txt-primary")}><Roll text={value} id={id} /></span>
   </div>
 );

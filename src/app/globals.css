@@ -359,3 +359,14 @@ html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
 .mako-scrim { transition: opacity 160ms ease-out; }
 @starting-style { .mako-scrim { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mako-window, .mako-scrim { transition: none; } }
+
+/* Screener hover card: glides between rows, fades in and out of nothing. */
+.mako-hovercard { transition: transform 200ms cubic-bezier(.22, .8, .3, 1), opacity 120ms ease-out; }
+@starting-style { .mako-hovercard { opacity: 0; } }
+/* Switching pages fades instead of snapping. */
+.mako-page { transition: opacity 160ms ease-out; }
+@starting-style { .mako-page { opacity: 0; } }
+/* Search preview swaps as you move down the list. */
+.mako-preview { transition: opacity 140ms ease-out, transform 180ms cubic-bezier(.22, .8, .3, 1); }
+@starting-style { .mako-preview { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .mako-hovercard, .mako-preview, .mako-page { transition: none; } }

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { usePlan } from "@/lib/billing/use-plan";
 import { ProBadge, ProLock } from "@/components/billing/pro-lock";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +8,10 @@ import { ArrowCounterClockwise, ArrowDown, ArrowUp, ChartScatter, Columns, Magni
 import { useAppStore } from "@/stores/app-store";
 import { TokenIcon } from "@/components/scanner/token-icon";
 import { PRESETS, sortRows, type PresetId, type ScreenerRow } from "@/lib/screener/build";
-import type { MarketStance } from "@/lib/bias/scan";
+import { fetchScreener, SCREENER_KEY, type ScreenerResp } from "@/lib/screener/fetch";
+import { useLiveFeed, useLiveRow } from "@/lib/screener/live";
+import { useRowGlide } from "@/lib/hooks/use-row-glide";
+import { useCommands } from "@/lib/commands";
 import { cn } from "@/lib/utils";
 import { Button, PRESS } from "@/components/ui/button";
 import { CheckRow, PopRow, Popover } from "@/components/ui/menu";
@@ -16,6 +19,8 @@ import { Segmented } from "@/components/ui/segmented";
 import { Tip } from "@/components/ui/tip";
 import { UP, DN, UP_HEX, DN_HEX, usd, price, Dash, Pct, Lean, signed, fundingText, type FundUnit } from "./format";
 import { PositioningMap } from "./positioning-map";
+import { Spark } from "./spark";
+import { useCoinHover } from "./coin-card";
 
 // ════════════════════════════════════════════════════════════════
 // Screener — Orion-scale table: 14px values, 44px rows, wide columns,
@@ -26,13 +31,6 @@ import { PositioningMap } from "./positioning-map";
 // Columns can be dragged to reorder and hidden; favourites, column
 // order and funding unit persist in localStorage.
 // ════════════════════════════════════════════════════════════════
-
-interface Resp {
-  rows: ScreenerRow[];
-  historyMinutes: number;
-  market: MarketStance;
-  fetchedAt: number;
-}
 
 type View = "market" | "positioning";
 type Layout = "table" | "map";
@@ -52,33 +50,21 @@ interface Col {
   cell: (r: ScreenerRow, ctx: Ctx) => React.ReactNode;
 }
 
-function Spark({ pts }: { pts: number[] }) {
-  if (pts.length < 3) return <span className="text-txt-muted text-[12px]">building…</span>;
-  const W = 104, H = 30, pad = 2;
-  const lo = Math.min(...pts), hi = Math.max(...pts);
-  const span = hi - lo || hi * 0.001 || 1;
-  const x = (i: number) => (i / (pts.length - 1)) * W;
-  const y = (v: number) => pad + (1 - (v - lo) / span) * (H - pad * 2);
-  const line = pts.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
-  const up = pts[pts.length - 1] >= pts[0];
-  const c = up ? UP_HEX : DN_HEX;
-  const id = `g${up ? "u" : "d"}`;
-  return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="inline-block align-middle">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={c} stopOpacity="0.22" />
-          <stop offset="100%" stopColor={c} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`${line}L${W},${H}L0,${H}Z`} fill={`url(#${id})`} />
-      <path d={line} fill="none" stroke={c} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  );
+/** Price that blinks green or red when it ticks. */
+function Tick({ v }: { v: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef(v);
+  useEffect(() => {
+    const was = last.current;
+    last.current = v;
+    if (price(was) === price(v)) return;
+    ref.current?.animate([{ color: v > was ? UP_HEX : DN_HEX }, { color: v > was ? UP_HEX : DN_HEX, offset: 0.35 }, {}], { duration: 900, easing: "ease-out" });
+  }, [v]);
+  return <span ref={ref} className="text-txt-primary">{price(v)}</span>;
 }
 
 const COLS: Col[] = [
-  { id: "price", label: "Price", view: "both", align: "left", w: "min-w-[104px]", sort: "price", cell: (r) => <span className="text-txt-primary">{price(r.price)}</span> },
+  { id: "price", label: "Price", view: "both", align: "left", w: "min-w-[104px]", sort: "price", cell: (r) => <Tick v={r.price} /> },
   // Left-aligned so the chart sits right next to the price.
   {
     id: "spark", label: "24h chart", title: "Price over the last 24h (30-min steps)", view: "market", align: "left", w: "min-w-[136px]", optional: true,
@@ -133,6 +119,41 @@ const FUND_UNITS: { v: FundUnit; label: string; tip: string }[] = [
   { v: "1h", label: "1h", tip: "Funding per hour" }, { v: "8h", label: "8h", tip: "Funding per 8 hours" }, { v: "apr", label: "APR", tip: "Funding as a yearly rate" },
 ];
 const DEFAULT_ORDER = COLS.map((c) => c.id);
+
+interface RowActs { open: (c: string) => void; toggleFav: (c: string) => void; enter: (r: ScreenerRow, el: HTMLElement) => void; leave: () => void }
+
+const CoinRow = memo(function CoinRow({ row, cols, fund, fav, spacer, acts }: {
+  row: ScreenerRow; cols: Col[]; fund: FundUnit; fav: boolean; spacer: boolean; acts: React.RefObject<RowActs>;
+}) {
+  const r = useLiveRow(row);
+  return (
+    <tr data-row={r.coin} onClick={() => acts.current.open(r.coin)} className="group h-11 cursor-pointer active:[&>td]:bg-elevated">
+      <td
+        onMouseEnter={(e) => acts.current.enter(row, e.currentTarget)} onMouseLeave={() => acts.current.leave()}
+        className="sticky left-0 z-10 bg-bg-base group-hover:bg-panel border-b border-border pl-3 pr-4 whitespace-nowrap"
+      >
+        <span className="flex items-center gap-2.5">
+          <button
+            onClick={(e) => { e.stopPropagation(); acts.current.toggleFav(r.coin); }}
+            aria-label={fav ? `Remove ${r.coin} from favourites` : `Add ${r.coin} to favourites`}
+            aria-pressed={fav}
+            className={cn("w-7 h-7 -mr-0.5 flex items-center justify-center rounded-md hover:bg-elevated-2", PRESS)}
+          >
+            <Star size={16} weight={fav ? "fill" : "regular"} className={fav ? "text-warning" : "text-txt-dim group-hover:text-txt-muted"} />
+          </button>
+          <TokenIcon symbol={r.coin} size={22} />
+          <span className="text-[14px] font-semibold text-txt-primary">{r.coin}</span>
+        </span>
+      </td>
+      {cols.map((c) => (
+        <td key={c.id} className={cn("bg-bg-base px-4 border-b border-border whitespace-nowrap group-hover:bg-panel", c.align === "right" ? "text-right" : "text-left")}>
+          {c.cell(r, { fund })}
+        </td>
+      ))}
+      {spacer && <td className="bg-bg-base border-b border-border group-hover:bg-panel" />}
+    </tr>
+  );
+});
 
 // ─── localStorage helpers ───
 function load<T>(k: string, fallback: T): T {
@@ -197,35 +218,22 @@ export function ScreenerModule() {
   const resetCols = () => { setOrder(DEFAULT_ORDER); setHiddenSaved([]); save("mako:screener:order", DEFAULT_ORDER); };
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["screener-v3"],
-    queryFn: async (): Promise<Resp> => {
-      const r = await fetch("/api/screener");
-      if (r.ok) return r.json();
-      // Server couldn't reach Hyperliquid (usually HL rate-limiting Vercel's
-      // shared IPs). Fetch the market list from this browser and let the
-      // server build the rest from it.
-      const hl = await fetch("https://api.hyperliquid.xyz/info", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "metaAndAssetCtxs" }),
-      });
-      if (!hl.ok) throw new Error("screener");
-      const r2 = await fetch("/api/screener", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: await hl.text(),
-      });
-      if (!r2.ok) throw new Error("screener");
-      return r2.json();
-    },
+    queryKey: SCREENER_KEY,
+    queryFn: fetchScreener,
     // A round without history (hist 0) refetches in 5s instead of 30s.
-    refetchInterval: (q) => ((q.state.data as Resp | undefined)?.historyMinutes === 0 ? 5_000 : 30_000),
+    refetchInterval: (q) => ((q.state.data as ScreenerResp | undefined)?.historyMinutes === 0 ? 5_000 : 30_000),
     refetchOnWindowFocus: false,
   });
   usePageReady(!isLoading);
 
+  const coins = useMemo(() => (data?.rows ?? []).map((r) => r.coin), [data]);
+  useLiveFeed(coins, !showMap);
+
   const byId = useMemo(() => new Map(COLS.map((c) => [c.id, c])), []);
-  const cols = order.map((id) => byId.get(id)!).filter((c) => c && (c.view === "both" || c.view === view) && !hidden.includes(c.id));
+  const cols = useMemo(
+    () => order.map((id) => byId.get(id)!).filter((c) => c && (c.view === "both" || c.view === view) && !hidden.includes(c.id)),
+    [order, byId, view, hidden],
+  );
   const total = data?.rows.length ?? 0;
   const rows = useMemo(() => {
     const s = q.trim().toUpperCase();
@@ -246,6 +254,15 @@ export function ScreenerModule() {
     setSort((s) => (s.key === key ? { key, dir: (s.dir * -1) as 1 | -1 } : { key, dir: align === "left" ? 1 : -1 }));
   };
   const open = (coin: string) => { setBiasCoin(coin); setActiveModule("terminal"); };
+  // Sent from the search window ("Squeeze setup").
+  useCommands("screener", (c) => { if (showMap) setLayoutSaved("table"); setQ(""); choosePreset(c.preset); });
+
+  const scroller = useRef<HTMLDivElement>(null);
+  useRowGlide(scroller, rows.map((r) => r.coin).join(","));
+  const hover = useCoinHover();
+  // Rows are memoised; these keep the same identity between renders.
+  const acts = useRef({ open, toggleFav, enter: hover.enter, leave: hover.leave });
+  useEffect(() => { acts.current = { open, toggleFav, enter: hover.enter, leave: hover.leave }; });
 
   const hist = data?.historyMinutes ?? 0;
   // hist === 0 means the history call failed this round (it fills on the next
@@ -354,7 +371,8 @@ export function ScreenerModule() {
         />
       ) : (
       /* Table card */
-      <div className="flex-1 overflow-auto ds-card-panel">
+      <div ref={scroller} onScroll={hover.hide} className="flex-1 overflow-auto ds-card-panel">
+        {hover.card}
         {/* Market view stretches to the panel so spare width goes to the columns;
             Positioning (fewer columns) keeps a spacer at the end instead of huge gaps. */}
         <table className={cn("border-separate border-spacing-0 ds-num text-[14px]", view === "market" ? "w-full" : "min-w-full")}>
@@ -407,33 +425,7 @@ export function ScreenerModule() {
                 {preset === "favs" ? "No favourites yet — star a market to pin it here." : "Nothing matches this screen right now."}
               </td></tr>
             ) : (
-              rows.map((r) => {
-                const fav = favs.includes(r.coin);
-                return (
-                  <tr key={r.coin} onClick={() => open(r.coin)} className="group h-11 cursor-pointer active:[&>td]:bg-elevated">
-                    <td className="sticky left-0 z-10 bg-bg-base group-hover:bg-panel border-b border-border pl-3 pr-4 whitespace-nowrap">
-                      <span className="flex items-center gap-2.5">
-                        <button
-                          onClick={(e) => { e.stopPropagation(); toggleFav(r.coin); }}
-                          aria-label={fav ? `Remove ${r.coin} from favourites` : `Add ${r.coin} to favourites`}
-                          aria-pressed={fav}
-                          className={cn("w-7 h-7 -mr-0.5 flex items-center justify-center rounded-md hover:bg-elevated-2", PRESS)}
-                        >
-                          <Star size={16} weight={fav ? "fill" : "regular"} className={fav ? "text-warning" : "text-txt-dim group-hover:text-txt-muted"} />
-                        </button>
-                        <TokenIcon symbol={r.coin} size={22} />
-                        <span className="text-[14px] font-semibold text-txt-primary">{r.coin}</span>
-                      </span>
-                    </td>
-                    {cols.map((c) => (
-                      <td key={c.id} className={cn("px-4 border-b border-border whitespace-nowrap group-hover:bg-panel", c.align === "right" ? "text-right" : "text-left")}>
-                        {c.cell(r, { fund })}
-                      </td>
-                    ))}
-                    {view !== "market" && <td className="border-b border-border group-hover:bg-panel" />}
-                  </tr>
-                );
-              })
+              rows.map((r) => <CoinRow key={r.coin} row={r} cols={cols} fund={fund} fav={favs.includes(r.coin)} spacer={view !== "market"} acts={acts} />)
             )}
           </tbody>
         </table>

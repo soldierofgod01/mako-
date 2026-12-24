@@ -126,8 +126,8 @@ export const MAKO_TOUR_STEPS: MakoStep[] = [
     id: "search",
     target: "search",
     placement: "right",
-    title: "Jump to any coin",
-    body: "Find any market from any page.",
+    title: "Jump to anything",
+    body: "Find any market from any page, or type what you want: “eth 4h”, “cvd”, “settings”.",
     hint: <>Press <Kbd>/</Kbd> to search.</>,
   },
   {

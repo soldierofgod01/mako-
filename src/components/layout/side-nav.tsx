@@ -4,7 +4,7 @@
 // modules, so a wide sidebar was mostly empty space; the rail gives that
 // width back to the chart and tables. Sits on the dark background behind
 // the floating cards (Linear/Vercel pattern).
-// Search opens the coin finder (also "/" anywhere outside a text field).
+// Search opens the search window (also "/" outside a text field, or Ctrl/⌘ K).
 // ════════════════════════════════════════════════════════════════
 import { useEffect, useState } from "react";
 import { useAppStore } from "@/stores/app-store";
@@ -13,7 +13,7 @@ import { Button, PRESS } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tip";
 import { ChartBar, MagnifyingGlass, Pulse, Question, Rows, type Icon as PhIcon } from "@phosphor-icons/react";
 import { startMakoTour } from "./mako-tour";
-import { CoinFinder } from "./coin-finder";
+import { CommandPalette } from "./command-palette";
 import { AccountMenu } from "@/components/auth/account-menu";
 
 const modules = [
@@ -52,9 +52,10 @@ export function SideNav() {
   const { activeModule, setActiveModule } = useAppStore();
   const [finder, setFinder] = useState(false);
 
-  // "/" opens the coin finder unless you're typing somewhere.
+  // "/" opens search unless you're typing somewhere; Ctrl/⌘ K works everywhere.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); setFinder((v) => !v); return; }
       if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
@@ -81,7 +82,7 @@ export function SideNav() {
 
       {/* Search */}
       <div data-tour="search" className="mt-2 mb-3">
-        <RailItem label="Search" icon={MagnifyingGlass} onClick={() => setFinder(true)} tip="Find a coin, or press /" />
+        <RailItem label="Search" icon={MagnifyingGlass} onClick={() => setFinder(true)} tip="Coins, timeframes, indicators, settings. Press /" />
       </div>
       <span className="w-6 h-px bg-white/[0.07] mb-3" />
 
@@ -102,7 +103,7 @@ export function SideNav() {
       </div>
       <div className="pb-1 text-[11px] font-medium text-txt-muted">Beta</div>
 
-      <CoinFinder open={finder} onClose={() => setFinder(false)} />
+      <CommandPalette open={finder} onClose={() => setFinder(false)} />
     </aside>
   );
 }

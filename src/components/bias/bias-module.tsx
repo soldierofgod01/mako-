@@ -25,7 +25,9 @@ import { fmtPrice } from "@/lib/bias/format";
 import { cn } from "@/lib/utils";
 import { Button, PRESS } from "@/components/ui/button";
 import { Menu, MenuItem, Popover } from "@/components/ui/menu";
+import { Roll } from "@/components/ui/roll";
 import { Tip } from "@/components/ui/tip";
+import { useCommands } from "@/lib/commands";
 import { usePrefs } from "@/lib/prefs/prefs";
 import { SetupsMenu } from "@/components/settings/setups-menu";
 import { GearSix } from "@phosphor-icons/react";
@@ -160,6 +162,16 @@ export function BiasModule() {
       return !v;
     });
 
+  // Sent from the search window ("eth 4h", "add CVD").
+  useCommands("terminal", (c) => {
+    if ("tf" in c) setInterval_(c.tf);
+    else if ("indicator" in c) { const id = c.indicator as IndicatorId; setIndicators((s) => ({ ...s, [id]: s[id] !== "off" ? "off" : "on" })); }
+    else if ("study" in c) setStudies((s) => [...s, newStudy(c.study as StudyType, s)]);
+    else if ("scale" in c) setScaleMode(c.scale);
+    else if (c.toggle === "panel") togglePanel();
+    else toggleBook();
+  });
+
   const of = useOrderflow(biasCoin, interval);
   const liqLevels = of.cohorts?.data?.liqLevels ?? [];
   const liqMap = useLiqMap(biasCoin, indicators.liqs !== "off");
@@ -251,17 +263,17 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
         <CoinPicker coin={coin} onPick={onPick} />
       </div>
       <div className="flex flex-col leading-[1.15] min-w-[112px]">
-        <span className="ds-num text-[20px] font-semibold text-txt-primary">{fmtPrice(px)}</span>
+        <span className="ds-num text-[20px] font-semibold text-txt-primary"><Roll text={fmtPrice(px)} id={coin} /></span>
         <span className={cn("ds-num text-[13px]", ctx ? tone : "text-txt-muted")}>
-          {ctx ? `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%` : "—"}
+          {ctx ? <Roll text={`${chg >= 0 ? "+" : "−"}${Math.abs(chg).toFixed(2)}%`} id={coin} /> : "—"}
         </span>
       </div>
       <Sep />
-      <Stat wide label="24h change" value={ctx && chgAbs != null ? `${chgAbs >= 0 ? "+" : "−"}${Math.abs(chgAbs) >= 1 ? Math.abs(chgAbs).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : fmtPrice(Math.abs(chgAbs))}` : "—"} tone={ctx ? (chg >= 0 ? "pos" : "neg") : undefined} />
+      <Stat wide id={coin} label="24h change" value={ctx && chgAbs != null ? `${chgAbs >= 0 ? "+" : "−"}${Math.abs(chgAbs) >= 1 ? Math.abs(chgAbs).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : fmtPrice(Math.abs(chgAbs))}` : "—"} tone={ctx ? (chg >= 0 ? "pos" : "neg") : undefined} />
       {/* Within a hair of the last price beside it, so it's the one to go when space runs out. */}
-      <Stat wide label="Mark" value={ctx ? fmtPrice(ctx.markPx) : "—"} />
-      <Stat label="24h volume" value={ctx ? usd(ctx.volume24hUsd) : "—"} />
-      <Stat label="Open interest" value={ctx ? usd(ctx.oiUsd) : "—"} />
+      <Stat wide id={coin} label="Mark" value={ctx ? fmtPrice(ctx.markPx) : "—"} />
+      <Stat id={coin} label="24h volume" value={ctx ? usd(ctx.volume24hUsd) : "—"} />
+      <Stat id={coin} label="Open interest" value={ctx ? usd(ctx.oiUsd) : "—"} />
       <Stat
         label="Funding 8h / countdown"
         value={funding8h == null ? "—" : `${funding8h >= 0 ? "+" : ""}${funding8h.toFixed(4)}%  ${countdown}`}
@@ -309,11 +321,12 @@ function VolStat({ vol }: { vol: VolState }) {
 
 const Sep = () => <span className="w-px h-7 bg-border shrink-0" />;
 
-function Stat({ label, value, tone, wide }: { label: string; value: string; tone?: "pos" | "neg"; wide?: boolean }) {
+/** With an `id` (the coin) the value rolls when it changes. */
+function Stat({ label, value, tone, wide, id }: { label: string; value: string; tone?: "pos" | "neg"; wide?: boolean; id?: string }) {
   return (
     <div className={cn("hidden flex-col leading-[1.2] shrink-0", wide ? "xl:flex" : "lg:flex")}>
       <span className="text-[12px] text-txt-muted whitespace-nowrap">{label}</span>
-      <span className={cn("ds-num text-[15px] font-medium whitespace-pre mt-0.5", tone === "pos" ? "text-positive" : tone === "neg" ? "text-negative" : "text-txt-primary")}>{value}</span>
+      <span className={cn("ds-num text-[15px] font-medium whitespace-pre mt-0.5", tone === "pos" ? "text-positive" : tone === "neg" ? "text-negative" : "text-txt-primary")}>{id ? <Roll text={value} id={id} /> : value}</span>
     </div>
   );
 }
