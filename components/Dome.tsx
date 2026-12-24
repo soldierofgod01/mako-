@@ -91,7 +91,7 @@ export default function Dome({ foot = false }: { foot?: boolean }) {
 
     const start = performance.now()
     const draw = (ms: number) => {
-      const t = (ms - start) / 1000
+      const t = reduce ? 0 : (ms - start) / 1000
       const ph = t * SPEED
       const spin = ph * DIR
       const swell = 1 + Math.sin(spin * 0.8) * AMT * 0.07
