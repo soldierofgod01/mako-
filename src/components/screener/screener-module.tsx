@@ -127,8 +127,8 @@ const CoinRow = memo(function CoinRow({ row, cols, fund, fav, spacer, acts }: {
 }) {
   const r = useLiveRow(row);
   return (
-    <tr data-row={r.coin} onClick={() => acts.current.open(r.coin)} className="group h-11 cursor-pointer active:[&>td]:bg-elevated">
-      <td className="sticky left-0 z-10 bg-bg-base group-hover:bg-panel border-b border-border pl-3 pr-4 whitespace-nowrap">
+    <tr data-row={r.coin} data-glide-row onClick={() => acts.current.open(r.coin)} className="group h-11 cursor-pointer active:[&>td]:bg-elevated">
+      <td className="sticky left-0 z-10 bg-bg-base border-b border-border pl-3 pr-4 whitespace-nowrap">
         <span className="flex items-center gap-2.5">
           <button
             onClick={(e) => { e.stopPropagation(); acts.current.toggleFav(r.coin); }}
@@ -143,11 +143,11 @@ const CoinRow = memo(function CoinRow({ row, cols, fund, fav, spacer, acts }: {
         </span>
       </td>
       {cols.map((c) => (
-        <td key={c.id} className={cn("bg-bg-base px-4 border-b border-border whitespace-nowrap group-hover:bg-panel", c.align === "right" ? "text-right" : "text-left")}>
+        <td key={c.id} className={cn("bg-bg-base px-4 border-b border-border whitespace-nowrap", c.align === "right" ? "text-right" : "text-left")}>
           {c.cell(r, { fund })}
         </td>
       ))}
-      {spacer && <td className="bg-bg-base border-b border-border group-hover:bg-panel" />}
+      {spacer && <td className="bg-bg-base border-b border-border" />}
     </tr>
   );
 });
@@ -372,6 +372,7 @@ export function ScreenerModule() {
       <div ref={scroller} className="flex-1 overflow-auto ds-card-panel">
         {/* Market view stretches to the panel so spare width goes to the columns;
             Positioning (fewer columns) keeps a spacer at the end instead of huge gaps. */}
+        <GlideList className="w-max min-w-full" bar="z-[15] bg-white/[0.045]">
         <table className={cn("border-separate border-spacing-0 ds-num text-[14px]", view === "market" ? "w-full" : "min-w-full")}>
           <thead className="sticky top-0 z-20">
             <tr className="h-11">
@@ -426,6 +427,7 @@ export function ScreenerModule() {
             )}
           </tbody>
         </table>
+        </GlideList>
         <p className="px-6 py-5 text-[13px] text-txt-muted max-w-[960px] leading-[1.6]">
           Hyperliquid perps with $500K+ daily volume. OI change is measured in contracts (positions), not USD, so price moves don&rsquo;t distort it.
           Positioning uses tracked wallets, not the whole market. Drag column headers to reorder. Click any market to open it in the Terminal.

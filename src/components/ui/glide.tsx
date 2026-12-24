@@ -58,14 +58,24 @@ export function Glide({ on, fast, className }: { on: string | number | null | un
   return <span ref={ref} aria-hidden className={cn("mako-glide absolute left-0 top-0 -z-10 pointer-events-none opacity-0", fast && "mako-glide-fast", className)} />;
 }
 
-/** Rows inside carry data-glide-row; their own hover background is switched off. */
-export function GlideList({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+/**
+ * Rows inside carry data-glide-row; their own hover background is switched off.
+ * `bar` restyles the highlight (a table lays it over its opaque cells instead of behind them).
+ */
+export function GlideList({ className, bar, children, ...rest }: React.HTMLAttributes<HTMLDivElement> & { bar?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
+  // While scrolling, rows pass under a still pointer: snap to them, or the bar trails behind.
+  const scrolled = useRef(0);
+  useEffect(() => {
+    const onScroll = (e: Event) => { if (ref.current && (e.target as Node).contains(ref.current)) scrolled.current = Date.now(); };
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", onScroll, { capture: true });
+  }, []);
   const go = (t: EventTarget | null) => {
     const me = ref.current, box = me?.parentElement;
     if (!me || !box) return;
     const row = (t as HTMLElement | null)?.closest?.<HTMLElement>("[data-glide-row]");
-    if (row && box.contains(row)) moveTo(me, spotOf(row, box), true);
+    if (row && box.contains(row)) moveTo(me, spotOf(row, box), Date.now() - scrolled.current > 150);
   };
   const hide = () => { if (ref.current) moveTo(ref.current, null, false); };
   return (
@@ -74,7 +84,7 @@ export function GlideList({ className, children, ...rest }: React.HTMLAttributes
       onPointerOver={(e) => go(e.target)} onPointerLeave={hide}
       onFocus={(e) => { if ((e.target as HTMLElement).matches(":focus-visible")) go(e.target); }} onBlur={hide}
     >
-      <span ref={ref} aria-hidden className="mako-glide mako-glide-fast absolute left-0 top-0 -z-10 pointer-events-none opacity-0 rounded-lg bg-white/[0.07]" />
+      <span ref={ref} aria-hidden className={cn("mako-glide mako-glide-fast absolute left-0 top-0 pointer-events-none opacity-0", bar ?? "-z-10 rounded-lg bg-white/[0.07]")} />
       {children}
     </div>
   );
