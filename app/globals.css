@@ -312,7 +312,7 @@ button, input { font: inherit; }
 .tm-ohlc b { font-weight: 400 !important; color: var(--c) !important; }
 .tm-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .tm-card { position: relative; padding: 16px; overflow: hidden; background: radial-gradient(120% 70% at 85% -10%, var(--glow), transparent 65%), #070709; }
-.tm-row { display: flex; justify-content: space-between; gap: 12px; }
+.tm-row { display: flex; gap: 10px; }
 .tm-r { flex: none; text-align: right; }
 .tm-l { font-size: 12px; line-height: 18px; font-weight: 500; color: var(--t3); }
 .tm-m { font-size: 11px; line-height: 17px; font-weight: 500; color: var(--t3); }
@@ -455,6 +455,8 @@ button, input { font: inherit; }
 }
 .tool:nth-child(2), .tool:nth-child(3) { grid-column: span 5; }
 .tool-copy { position: relative; padding: 24px 26px; pointer-events: none; transition: transform 0.35s cubic-bezier(0.22, 0.8, 0.3, 1); }
+.tool-copy h3 { display: flex; align-items: baseline; gap: 10px; }
+.tool-copy h3 small { flex: none; font-size: 13px; font-weight: 400; letter-spacing: 0; white-space: nowrap; color: #8e8e96; }
 .tool h3 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 22px; letter-spacing: -0.02em; line-height: 1.2; }
 .tool p { margin: 6px 0 0; font-size: 15px; line-height: 1.5; color: #a3a3ab; }
 .tool img { position: absolute; left: 26px; top: 108px; width: calc(100% - 26px); height: calc(100% - 108px); object-fit: cover; object-position: right bottom; border-radius: 10px 0 0 0; }

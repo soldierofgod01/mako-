@@ -3,8 +3,8 @@ import { useState } from "react"
 import { EXPIRIES, FOUR_HOUR, NOW, SPOT } from "@/components/btc-snapshot"
 import { niceScale, useBox } from "@/lib/chart"
 
-// The app's Expected Range cone (Analytics, Volatility; vol-cone.tsx) on a fixed BTC snapshot:
-// 30 days of price, then the ±1σ range each Deribit expiry's at-the-money IV prices in.
+// The app's Expected Range cone (Analytics, Volatility; vol-cone.tsx) :
+// 30 days of real price (fixed), then a ±1σ range from SAMPLE volatility.
 const DAY = 864e5
 const BAND = "#B26BFF"
 const date = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })
@@ -46,7 +46,7 @@ export default function RangeTile() {
     <div ref={ref} className="tool-live er" data-seen={seen || undefined} onPointerMove={(e) => setHx(e.clientX - e.currentTarget.getBoundingClientRect().left)} onPointerLeave={() => setHx(null)}>
       {w > 0 && (
         <>
-          <svg width={w} height={h} role="img" aria-label="BTC expected range: options price BTC between 40.1k and 58.1k by 29 January, and 35.8k to 65k by 26 March">
+          <svg width={w} height={h} role="img" aria-label={`Sample expected range for BTC: ${k(SPOT * Math.exp(-sig(MAIN.days)))} to ${k(SPOT * Math.exp(sig(MAIN.days)))} by ${MAIN.label}`}>
             <defs>
               <linearGradient id="er-band" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor={BAND} stopOpacity="0.42" /><stop offset="1" stopColor={BAND} stopOpacity="0.12" /></linearGradient>
               <linearGradient id="er-px" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#E4E4E7" stopOpacity="0.14" /><stop offset="1" stopColor="#E4E4E7" stopOpacity="0" /></linearGradient>

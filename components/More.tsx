@@ -3,13 +3,13 @@ import RangeTile from "@/components/RangeTile"
 import SurfaceTile from "@/components/SurfaceTile"
 import Tilt from "@/components/Tilt"
 
-// Four tools the page hasn't shown yet. Only the heatmap is an image; the rest are the real thing on fixed snapshots.
-const TOOLS: { name: string; line: string; view: React.ReactNode }[] = [
+// Four tools the page hasn't shown yet. Only the heatmap is an image; the rest are the app's own charts, fixed. Paid ones use sample numbers.
+const TOOLS: { name: string; line: string; view: React.ReactNode; sample?: boolean }[] = [
   // BTC 15m, 23 Dec 2026, drawn with the app's own heatmap layer from recorded data.
   { name: "Liquidation heatmap", line: "Where 11,000+ tracked wallets get liquidated.", view: <img src="/t-liq.webp" alt="BTC falling into a bright liquidation band at 46,200 and bouncing" width={701} height={312} loading="lazy" /> },
-  { name: "3D volatility surface", line: "Implied volatility at every strike and expiry.", view: <SurfaceTile /> },
+  { name: "3D volatility surface", line: "Implied volatility at every strike and expiry.", view: <SurfaceTile />, sample: true },
   { name: "Key levels", line: "Where traders got in and options sit.", view: <LevelsTile /> },
-  { name: "Expected range", line: "The range options are pricing in, date by date.", view: <RangeTile /> },
+  { name: "Expected range", line: "The range options are pricing in, date by date.", view: <RangeTile />, sample: true },
 ]
 
 export default function More() {
@@ -21,7 +21,7 @@ export default function More() {
           <Tilt key={t.name} className="tool">
             <div className="tool-card">
               <div className="tool-view">{t.view}</div>
-              <div className="tool-copy"><h3>{t.name}</h3><p>{t.line}</p></div>
+              <div className="tool-copy"><h3>{t.name}{t.sample && <small>Sample data</small>}</h3><p>{t.line}</p></div>
             </div>
           </Tilt>
         ))}

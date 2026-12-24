@@ -4,7 +4,7 @@ import { Surface3D } from "@/components/Surface3D"
 import type { SurfaceRow } from "@/lib/options"
 import { SNAPSHOT } from "@/lib/surface-snapshot"
 
-// The app's own 3D volatility surface on a fixed real BTC snapshot (not live). It rises when it scrolls into view; drag to turn it.
+// The app's own 3D volatility surface on sample numbers (not market data). It rises when it scrolls into view; drag to turn it.
 export default function SurfaceTile() {
   const box = useRef<HTMLDivElement>(null)
   const [play, setPlay] = useState(0)
@@ -20,7 +20,7 @@ export default function SurfaceTile() {
     return () => io.disconnect()
   }, [])
   return (
-    <div ref={box} className="tool-live surf" role="img" aria-label="BTC implied volatility as a 3D surface, by expiry and strike">
+    <div ref={box} className="tool-live surf" role="img" aria-label="Sample BTC implied volatility as a 3D surface, by expiry and strike">
       {grid && <Surface3D grid={grid} play={play} />}
     </div>
   )
