@@ -1,12 +1,13 @@
 "use client"
 import dynamic from "next/dynamic"
 import { useEffect, useRef, useState } from "react"
-import { Ico, type IconName } from "@/components/terminal-icons"
-import type { Ind, Tf } from "@/components/TerminalChart"
+import { Ico } from "@/components/terminal-icons"
+import { ASKS, BIDS } from "@/components/terminal-data"
+import type { Tf } from "@/components/TerminalChart"
 
 const Chart = dynamic(() => import("@/components/TerminalChart"), { ssr: false })
 
-// The app's Terminal (Bias open, order book hidden): same layout, sizes, icons and wording as app.makoapp.xyz.
+// The app's Terminal (order book and Bias open, no indicators): same layout, sizes, icons and wording as app.makoapp.xyz.
 // One real moment, BTC on 24 Dec 2026 at 18:30 IST (a fixed snapshot, not live). The range read is the app's own regime code
 // on candles up to 18:30 and equals the recorder's row; flow is summed from the recorder's bars; OI reads follow engine.ts.
 const TFS: Tf[] = ["5m", "15m", "30m", "1h"]
@@ -17,24 +18,40 @@ const FLOW: Record<Win, { net: string; share: number; read: string }> = {
   "15m": { net: "+$4.64M", share: 34, read: "Price up with rising OI — new longs are opening." },
   "1h": { net: "+$14.61M", share: 26, read: "Price up with rising OI — new longs are opening." },
 }
-const TOOLS: (IconName | "fib" | "xabcd" | "sep")[] = ["cursor", "line", "fib", "xabcd", "frvp", "brush", "rect", "arrow", "text", "ruler", "sep", "magnet", "stay", "trash"]
-const DRAWN = { fib: ["M3 4h14M3 8h14M3 12h14M3 16h14", "M5 16L15 4"], xabcd: ["M2 14L6 4L10 11L14 6L18 16", "M2 14L10 11M10 11L18 16"] }
+const size = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : v >= 100 ? v.toFixed(1) : v.toFixed(3))
 
-function Tool({ n }: { n: (typeof TOOLS)[number] }) {
-  if (n === "sep") return <hr />
-  if (n === "fib" || n === "xabcd")
-    return <span><svg width="21" height="21" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d={DRAWN[n][0]} /><path d={DRAWN[n][1]} strokeDasharray="1.5 2" strokeWidth="1" /></svg></span>
-  return <span data-on={n === "cursor" || undefined}><Ico n={n} size={21} /></span>
+/** The app's order book panel on the recorder's book. */
+function Book({ ti }: { ti: number }) {
+  const [usd, setUsd] = useState(false)
+  const rows = 11, u = usd ? "USD" : "BTC"
+  const cum = (s: typeof BIDS) => { let t = 0; return s.slice(0, rows).map((l) => { const v = usd ? l.usd : l.usd / l.px; t += v; return { px: l.px, v, t } }) }
+  const asks = cum(ASKS), bids = cum(BIDS), max = Math.max(asks[rows - 1].t, bids[rows - 1].t)
+  const b = BIDS.reduce((t, l) => t + l.usd, 0), a = ASKS.reduce((t, l) => t + l.usd, 0), share = Math.round((b / (a + b)) * 100)
+  const row = (l: (typeof bids)[number], ask?: boolean) => <li key={l.px} data-ask={ask || undefined}><i style={{ width: `${(l.t / max) * 100}%` }} /><b>{l.px.toLocaleString("en-US")}</b><span>{size(l.v)}</span><em>{size(l.t)}</em></li>
+  return (
+    <section className="tm-panel tm-book" aria-label="Order book, a snapshot from 24 December 2026">
+      <header><h3>Order book</h3><div role="group" aria-label="Show sizes in"><button type="button" tabIndex={ti} aria-pressed={!usd} onClick={() => setUsd(false)}>BTC</button><button type="button" tabIndex={ti} aria-pressed={usd} onClick={() => setUsd(true)}>USD</button></div></header>
+      <p className="tm-cols"><span>Price</span><span>Size ({u})</span><span>Total ({u})</span></p>
+      <div>
+        <ul>{[...asks].reverse().map((l) => row(l, true))}</ul>
+        <div className="tm-mid">
+          <p><b>48,491</b><span>$10 steps</span></p>
+          <div><i style={{ width: `${share}%` }} /></div>
+          <p><span>Bids {share}%</span><span>Imbalance</span><span>Asks {100 - share}%</span></p>
+        </div>
+        <ul>{bids.map((l) => row(l))}</ul>
+      </div>
+    </section>
+  )
 }
 const Stat = ({ k, v, c, up }: { k: string; v: string; c: string; up?: boolean }) => <div className={c} data-up={up || undefined}><dt>{k}</dt><dd>{v}</dd></div>
 
 export default function Terminal({ active, onView }: { active: boolean; onView: (id: string) => void }) {
-  const box = useRef<HTMLDivElement>(null), menu = useRef<HTMLDivElement>(null)
+  const box = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
   const [tf, setTf] = useState<Tf>("5m")
-  const [ind, setInd] = useState<Record<Ind, "on" | "hidden" | "off">>({ vwap: "on", vpvr: "on" })
   const [bias, setBias] = useState(true)
-  const [open, setOpen] = useState(false)
+  const [book, setBook] = useState(true)
   const [scale, setScale] = useState<"normal" | "pct" | "log">("normal")
   const [reset, setReset] = useState(0)
   useEffect(() => {
@@ -44,15 +61,7 @@ export default function Terminal({ active, onView }: { active: boolean; onView: 
     io.observe(el)
     return () => io.disconnect()
   }, [active, near])
-  useEffect(() => {
-    if (!open) return
-    const out = (e: PointerEvent) => { if (!menu.current?.contains(e.target as Node)) setOpen(false) }
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false) }
-    addEventListener("pointerdown", out); addEventListener("keydown", esc)
-    return () => { removeEventListener("pointerdown", out); removeEventListener("keydown", esc) }
-  }, [open])
   const ti = active ? 0 : -1, win = WIN[tf], f = FLOW[win]
-  const count = Object.values(ind).filter((v) => v !== "off").length
 
   return (
     <div ref={box} className="tm">
@@ -82,12 +91,12 @@ export default function Terminal({ active, onView }: { active: boolean; onView: 
             </dl>
             <div className="tm-pills">
               <span aria-hidden="true"><Ico n="setups" size={16} />Setups<Ico n="caret" size={12} /></span>
-              <span aria-hidden="true"><Ico n="book" size={16} />Book</span>
+              <button type="button" className="tm-bookbtn" tabIndex={ti} aria-pressed={book} onClick={() => setBook((v) => !v)}><Ico n="book" size={16} />Book</button>
               <button type="button" tabIndex={ti} aria-pressed={bias} onClick={() => setBias((v) => !v)}><i><Ico n="bias" size={16} /></i>Bias</button>
             </div>
           </div>
 
-          <div className="tm-body" data-bias={bias || undefined}>
+          <div className="tm-body" data-bias={bias || undefined} data-book={book || undefined}>
             <section className="tm-panel tm-chart" aria-label="BTC chart, a snapshot from 24 December 2026">
               <div className="tm-tools">
                 <div className="tm-tfs" role="group" aria-label="Timeframe" style={{ "--i": TFS.indexOf(tf) } as React.CSSProperties}>
@@ -95,17 +104,6 @@ export default function Terminal({ active, onView }: { active: boolean; onView: 
                 </div>
                 <hr />
                 <span className="tm-type" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.12" strokeLinecap="round"><path d="M5 2v2.5M5 11v3M11 1.5v3.5M11 10v4" /><rect x="3.3" y="4.5" width="3.4" height="6.5" rx="0.6" fill="currentColor" /><rect x="9.3" y="5" width="3.4" height="5" rx="0.6" fill="currentColor" /></svg></span>
-                <hr className="tm-type" />
-                <div ref={menu} className="tm-menu">
-                  <button type="button" tabIndex={ti} aria-expanded={open} onClick={() => setOpen((v) => !v)}><Ico n="ind" size={18} />Indicators{count > 0 && <small>{count}</small>}</button>
-                  {open && (
-                    <div role="group" aria-label="Indicators">
-                      {([["vwap", "VWAP", "Average price by volume, from the start of each day"], ["vpvr", "Volume profile", "Visible range · POC and value area"]] as const).map(([id, name, desc]) => (
-                        <button key={id} type="button" role="switch" aria-checked={ind[id] !== "off"} onClick={() => setInd((s) => ({ ...s, [id]: s[id] === "off" ? "on" : "off" }))}><span>{name}<small>{desc}</small></span><i>{ind[id] !== "off" && <Ico n="check" size={13} />}</i></button>
-                      ))}
-                    </div>
-                  )}
-                </div>
                 <div className="tm-scale">
                   <button type="button" tabIndex={ti} aria-label="Percentage scale" aria-pressed={scale === "pct"} onClick={() => setScale((s) => (s === "pct" ? "normal" : "pct"))}>%</button>
                   <button type="button" tabIndex={ti} aria-label="Logarithmic scale" aria-pressed={scale === "log"} onClick={() => setScale((s) => (s === "log" ? "normal" : "log"))}>log</button>
@@ -115,12 +113,10 @@ export default function Terminal({ active, onView }: { active: boolean; onView: 
                   <span className="tm-sq" aria-hidden="true"><Ico n="gear" size={18} /></span>
                 </div>
               </div>
-              <div className="tm-plot">
-                <div className="tm-draw" aria-hidden="true">{TOOLS.map((n) => <Tool key={n} n={n} />)}</div>
-                <div className="tm-view">{near && <Chart tf={tf} ind={ind} setInd={(id, v) => setInd((s) => ({ ...s, [id]: v }))} scale={scale} reset={reset} />}</div>
-              </div>
+              <div className="tm-view">{near && <Chart tf={tf} scale={scale} reset={reset} />}</div>
             </section>
 
+            {book && <Book ti={ti} />}
             {bias && (
               <aside className="tm-side" aria-label="Bias panel">
                 <section className="tm-panel tm-card" style={{ "--glow": "rgba(255,255,255,0.12)" } as React.CSSProperties}>
