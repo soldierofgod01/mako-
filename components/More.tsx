@@ -1,12 +1,16 @@
 import Link from "next/link"
 
-// Four tools the page hasn't shown yet. Set `img` (a dark app screenshot in public/) to fill a tile;
-// until then it shows a placeholder.
-const TOOLS: { name: string; line: string; img?: string }[] = [
-  { name: "Liquidation heatmap", line: "Where 11,000+ tracked wallets get liquidated.", img: "/t-liq.webp" },
-  { name: "3D volatility surface", line: "What options are pricing in, across every expiry." },
-  { name: "Options walls", line: "The strikes carrying the most gamma." },
-  { name: "Order book heatmap", line: "Where size is sitting, and whether it stays there." },
+import LevelsTile from "@/components/LevelsTile"
+import PositionTile from "@/components/PositionTile"
+import SurfaceTile from "@/components/SurfaceTile"
+
+// Four tools the page hasn't shown yet. Only the heatmap is an image; the rest are the real thing on fixed snapshots.
+const TOOLS: { name: string; line: string; view: React.ReactNode }[] = [
+  // BTC 15m, 23 Dec 2026, drawn with the app's own heatmap layer from recorded data.
+  { name: "Liquidation heatmap", line: "Where 11,000+ tracked wallets get liquidated.", view: <img src="/t-liq.webp" alt="BTC falling into a bright liquidation band at 46,200 and bouncing" width={701} height={312} loading="lazy" /> },
+  { name: "3D volatility surface", line: "What options are pricing in, across every expiry.", view: <SurfaceTile /> },
+  { name: "Key levels", line: "Where price is likely to react, and why.", view: <LevelsTile /> },
+  { name: "Positioning map", line: "Who’s long and who’s short, on every coin at once.", view: <PositionTile /> },
 ]
 
 export default function More() {
@@ -20,7 +24,7 @@ export default function More() {
         {TOOLS.map((t) => (
           <article key={t.name} className="tool">
             <div className="tool-copy"><h3>{t.name}</h3><p>{t.line}</p></div>
-            {t.img ? <img src={t.img} alt="" loading="lazy" /> : <span className="tool-todo">Screenshot goes here</span>}
+            {t.view}
           </article>
         ))}
       </div>
