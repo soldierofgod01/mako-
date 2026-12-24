@@ -367,11 +367,12 @@ html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
   position: relative; border-radius: 12px; border-color: rgba(255, 255, 255, .07);
   /* Depth comes from a plain surface lighter than the page. No sheen or bright top edge: that read as a glow. */
   background-color: #0D0D10;
-  transition: opacity 280ms ease-out, transform 260ms cubic-bezier(.22, .8, .3, 1), background-color 220ms ease-out, border-color 220ms ease-out, box-shadow 260ms ease-out;
+  /* Un-dimming waits a moment, so crossing the gap between two cards doesn't flash the page. */
+  transition: opacity 280ms ease-out 140ms, transform 260ms cubic-bezier(.22, .8, .3, 1), background-color 220ms ease-out, border-color 220ms ease-out, box-shadow 260ms ease-out;
 }
 @media (hover: hover) {
-  [data-pops]:has([data-pop]:hover) :is([data-pop]:not(:hover), [data-pop-rest]) { opacity: .5; transition-delay: 90ms; }
-  [data-pop]:hover { z-index: 2; transform: translateY(-6px); background-color: #101013; border-color: rgba(255, 255, 255, .12); box-shadow: 0 24px 48px -16px #000, 0 6px 16px -6px #000; }
+  [data-pops]:has([data-pop]:hover) :is([data-pop]:not(:hover), [data-pop-rest]) { opacity: .65; transition-delay: 500ms, 0ms; } /* only once you rest on a card */
+  [data-pop]:hover { z-index: 2; transition-delay: 0ms; transform: translateY(-6px); background-color: #101013; border-color: rgba(255, 255, 255, .12); box-shadow: 0 24px 48px -16px #000, 0 6px 16px -6px #000; }
   /* Keeps the strip the card just left as part of it, so it doesn't flicker at its bottom edge. */
   [data-pop]:hover::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }
 }
