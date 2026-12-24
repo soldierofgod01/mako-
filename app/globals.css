@@ -571,7 +571,7 @@ button, input { font: inherit; }
 .mark-n { display: none; }
 .mark-l path { fill: var(--paper); }
 @media (max-width: 640px) {
-  .end { --w: 100vw; height: calc(99.1vw + 130px); }
+  .end { --w: 100vw; height: calc(33vw + 190px); }
   .mark-w { display: none; }
   .mark-n { display: block; }
 }

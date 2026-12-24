@@ -9,10 +9,10 @@ const LETTERS: [string, string][] = [
   ["translate(1275.36 327.6) scale(0.43336 -0.43336)", "M34 190V510Q34 600 89.0 654.0Q144 708 236 708Q328 708 383.5 654.0Q439 600 439 510V190Q439 100 383.5 46.0Q328 -8 236 -8Q144 -8 89.0 46.0Q34 100 34 190ZM298 184V516Q298 548 281.0 567.5Q264 587 236 587Q208 587 191.5 567.5Q175 548 175 516V184Q175 152 191.5 132.5Q208 113 236 113Q264 113 281.0 132.5Q298 152 298 184Z"],
 ]
 
-function Mark({ className, viewBox, src, star }: { className: string; viewBox: string; src: string; star: { x: number; y: number; width: number; height: number } }) {
+function Mark({ className, viewBox, star }: { className: string; viewBox: string; star?: { x: number; y: number; width: number; height: number } }) {
   return (
     <svg className={`mark ${className}`} viewBox={viewBox} aria-hidden="true">
-      <image className="mark-star" href={src} {...star} />
+      {star && <image className="mark-star" href="/mako-star-half.webp" {...star} />}
       {LETTERS.map(([t, d], i) => (
         <g key={i} className="mark-l">
           <path transform={t} d={d} />
@@ -22,14 +22,13 @@ function Mark({ className, viewBox, src, star }: { className: string; viewBox: s
   )
 }
 
-/** Phones get the whole star above the name: with nothing to rise from, half a star looks cut off. */
-/** The end of the page: half the star and the name standing on the bottom edge, in front of the hero's dome. */
+/** The end of the page: half the star and the name standing on the bottom edge, in front of the hero's dome. Phones get the name alone. */
 export default function EndMark() {
   return (
     <div className="end">
       <Dome foot />
-      <Mark className="mark-w" src="/mako-star-half.webp" viewBox="-11 0 1477 300" star={{ x: -11.1, y: 24.2, width: 559.1, height: 275.8 }} />
-      <Mark className="mark-n" src="/mako-star-full.webp" viewBox="581 -600 908 900" star={{ x: 735, y: -580, width: 600, height: 595 }} />
+      <Mark className="mark-w" viewBox="-11 0 1477 300" star={{ x: -11.1, y: 24.2, width: 559.1, height: 275.8 }} />
+      <Mark className="mark-n" viewBox="581 0 908 300" />
     </div>
   )
 }
