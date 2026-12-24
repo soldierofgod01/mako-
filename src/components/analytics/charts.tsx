@@ -32,11 +32,11 @@ export function Panel({ title, note, legend, children, height = 230, action, cla
   /** Small control pinned top-right (e.g. a view toggle). */
   action?: React.ReactNode;
   className?: string;
-  /** No tilt on hover, for charts you drag. */
+  /** Doesn't pop up on hover, for charts you drag. */
   flat?: boolean;
 }) {
   return (
-    <section {...(flat ? { "data-tilt-rest": "" } : { "data-tilt": "" })} className={`relative rounded-lg border border-border bg-tile flex flex-col min-w-0 ${rise != null ? "mako-rise" : ""} ${className ?? ""}`}
+    <section {...(flat ? { "data-pop-rest": "" } : { "data-pop": "" })} className={`relative rounded-lg border border-border bg-tile flex flex-col min-w-0 ${rise != null ? "mako-rise" : ""} ${className ?? ""}`}
       style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
       <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{title}</h3>
       {action && <div className="absolute right-2.5 top-2">{action}</div>}

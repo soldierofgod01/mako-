@@ -152,7 +152,7 @@ function PulseCard({ m, coin, rise, compact }: { m: PulseMetric; coin: string; r
       : null;
 
   return (
-    <section data-tilt="" className={`rounded-lg border border-border bg-tile flex flex-col min-w-0 ${compact ? "flex-1" : ""} ${rise != null ? "mako-rise" : ""}`}
+    <section data-pop="" className={`rounded-lg border border-border bg-tile flex flex-col min-w-0 ${compact ? "flex-1" : ""} ${rise != null ? "mako-rise" : ""}`}
       style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
       <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} {m.label}</h3>
       <div className={compact ? "min-h-[96px] flex-1 px-2 pt-1" : "h-[230px] px-2 pt-2"}>
