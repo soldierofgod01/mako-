@@ -213,7 +213,9 @@ button, input { font: inherit; }
 .sc-head button[data-on] svg { opacity: 1; }
 .sc-head button:focus-visible { outline: 2px solid #78b8f9; }
 .sc-body { position: relative; height: calc(var(--rh) * 9); overflow: hidden; }
-.sc-body .sc-row { position: absolute; left: 0; right: 0; top: 0; transform: translateY(calc(var(--y) * var(--rh))); border-bottom: 1px solid rgba(255, 255, 255, 0.05); transition: transform 0.75s cubic-bezier(0.3, 0.9, 0.3, 1), opacity 0.45s; }
+.sc-body .sc-row { position: absolute; left: 0; right: 0; top: 0; transform: translateY(calc(var(--y) * var(--rh))); border-bottom: 1px solid rgba(255, 255, 255, 0.05); transition: transform 0.5s cubic-bezier(0.25, 0.9, 0.3, 1) calc(var(--y) * 14ms), opacity 0.3s; }
+.sc-bar { position: absolute; left: 8px; right: 8px; top: 0; height: calc(var(--rh) - 1px); border-radius: 9px; background: rgba(255, 255, 255, 0.075); opacity: 0; pointer-events: none; transition: opacity 0.15s; will-change: transform; }
+.sc-bar[data-on] { opacity: 1; }
 .sc-coin { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .sc-coin img { position: static !important; width: 24px !important; height: 24px !important; opacity: 1 !important; border-radius: 50%; background: #26262c; }
 .sc-coin img[data-ink] { background: #e4e4e8; }

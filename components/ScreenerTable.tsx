@@ -6,6 +6,35 @@ import { ROWS, type Row } from "@/components/screener-rows"
 type Key = "h1" | "h4" | "h24" | "vol" | "oi" | "oi4" | "fund"
 const SHOWN = 9
 const TURNS: Key[] = ["vol", "h24", "oi4"]
+const FIRST = 700, EVERY = 1500 // ms on screen before the first re-sort, then between them
+
+/** The app's sliding highlight (ui/glide.tsx, LIST_SPRING): one bar that springs to the row under the pointer. */
+function useGlide() {
+  const bar = useRef<HTMLSpanElement>(null)
+  const s = useRef({ y: 0, v: 0, to: 0, on: false, raf: 0, t: 0 })
+  useEffect(() => { const c = s.current; return () => cancelAnimationFrame(c.raf) }, [])
+  const draw = () => { if (bar.current) bar.current.style.transform = `translateY(${s.current.y.toFixed(2)}px)` }
+  const step = (t: number) => {
+    const c = s.current
+    let dt = Math.min(0.032, (t - c.t) / 1000)
+    c.t = t
+    for (; dt > 0; dt -= 0.004) { const h = Math.min(dt, 0.004); c.v += (700 * (c.to - c.y) - 48 * c.v) * h; c.y += c.v * h }
+    const done = Math.abs(c.to - c.y) < 0.2 && Math.abs(c.v) < 4
+    if (done) { c.y = c.to; c.v = 0 }
+    draw()
+    c.raf = done ? 0 : requestAnimationFrame(step)
+  }
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== "mouse" || !bar.current) return
+    const c = s.current, r = e.currentTarget.getBoundingClientRect(), h = r.height / SHOWN
+    c.to = Math.max(0, Math.min(SHOWN - 1, Math.floor((e.clientY - r.top) / h))) * h
+    // It appears in place, then slides from row to row.
+    if (!c.on || matchMedia("(prefers-reduced-motion: reduce)").matches) { c.on = true; c.y = c.to; c.v = 0; draw(); bar.current.dataset.on = ""; return }
+    if (!c.raf && c.to !== c.y) { c.t = performance.now(); c.raf = requestAnimationFrame(step) }
+  }
+  const hide = () => { s.current.on = false; if (bar.current) delete bar.current.dataset.on }
+  return { bar, move, hide }
+}
 
 const usd = (m: number) => (m >= 1000 ? `$${(m / 1000).toFixed(2)}B` : `$${m.toFixed(1)}M`)
 const pct = (v: number) => <span className={v < 0 ? "sc-dn" : "sc-up"}>{`${v < 0 ? "−" : "+"}${Math.abs(v).toFixed(2)}%`}</span>
@@ -32,6 +61,8 @@ function Line({ v }: { v: number[] }) {
 export default function ScreenerTable({ active }: { active: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const over = useRef(false)
+  const turned = useRef(false)
+  const glide = useGlide()
   const [key, setKey] = useState<Key>("vol")
   const [auto, setAuto] = useState(true)
   const place = useMemo(() => new Map([...ROWS].sort((a, b) => b[key] - a[key]).map((r, i) => [r.coin, i])), [key])
@@ -40,13 +71,13 @@ export default function ScreenerTable({ active }: { active: boolean }) {
     const el = box.current
     if (!el || !active || !auto || matchMedia("(prefers-reduced-motion: reduce)").matches) return
     let seen = false
-    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting }, { threshold: 0.5 })
+    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting }, { threshold: 0.35 })
     io.observe(el)
-    let left = 2600
+    let left = turned.current ? EVERY : FIRST
     const id = setInterval(() => {
       if (!seen || over.current || document.hidden) return
       left -= 100
-      if (left <= 0) setKey((k) => TURNS[(TURNS.indexOf(k) + 1) % TURNS.length])
+      if (left <= 0) { turned.current = true; setKey((k) => TURNS[(TURNS.indexOf(k) + 1) % TURNS.length]) }
     }, 100)
     return () => { io.disconnect(); clearInterval(id) }
   }, [active, auto, key])
@@ -68,7 +99,7 @@ export default function ScreenerTable({ active }: { active: boolean }) {
           </span>
         ))}
       </div>
-      <div className="sc-body" role="rowgroup">
+      <div className="sc-body" role="rowgroup" onPointerMove={glide.move} onPointerLeave={glide.hide}>
         {ROWS.map((r) => {
           const i = place.get(r.coin)!
           return (
@@ -80,6 +111,7 @@ export default function ScreenerTable({ active }: { active: boolean }) {
             </div>
           )
         })}
+        <span ref={glide.bar} className="sc-bar" aria-hidden="true" />
       </div>
     </div>
   )
