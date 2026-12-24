@@ -7,7 +7,7 @@ import type { Tf } from "@/components/TerminalChart"
 
 const Chart = dynamic(() => import("@/components/TerminalChart"), { ssr: false })
 
-// The app's Terminal (order book and Bias open, no indicators): same layout, sizes, icons and wording as app.makoapp.xyz.
+// The app's Terminal (order book and Bias open, no indicators): same sizes, icons and wording as app.makoapp.xyz, without the nav rail and with a slimmer Bias panel.
 // One real moment, BTC on 24 Dec 2026 at 18:30 IST (a fixed snapshot, not live). The range read is the app's own regime code
 // on candles up to 18:30 and equals the recorder's row; flow is summed from the recorder's bars; OI reads follow engine.ts.
 const TFS: Tf[] = ["5m", "15m", "30m", "1h"]
@@ -46,7 +46,7 @@ function Book({ ti }: { ti: number }) {
 }
 const Stat = ({ k, v, c, up }: { k: string; v: string; c: string; up?: boolean }) => <div className={c} data-up={up || undefined}><dt>{k}</dt><dd>{v}</dd></div>
 
-export default function Terminal({ active, onView }: { active: boolean; onView: (id: string) => void }) {
+export default function Terminal({ active }: { active: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const [near, setNear] = useState(false)
   const [tf, setTf] = useState<Tf>("5m")
@@ -66,16 +66,6 @@ export default function Terminal({ active, onView }: { active: boolean; onView: 
   return (
     <div ref={box} className="tm">
       <div className="tm-app">
-        <div className="tm-rail">
-          <img src="/mako-star.webp" alt="" width={28} height={28} />
-          <span aria-hidden="true"><Ico n="search" />Search</span>
-          <hr />
-          <button type="button" tabIndex={ti} onClick={() => onView("screener")}><Ico n="screener" />Screener</button>
-          <span data-on=""><Ico n="terminal" />Terminal</span>
-          <button type="button" tabIndex={ti} onClick={() => onView("analytics")}><Ico n="analytics" />Analytics</button>
-          <div aria-hidden="true"><Ico n="help" /><b>S</b><small>Beta</small></div>
-        </div>
-
         <div className="tm-main">
           <div className="tm-panel tm-bar">
             <div className="tm-coin"><img src="/coins/BTC.webp" alt="" width={22} height={22} /><b>BTC</b><small>-PERP</small><Ico n="caret" size={14} /></div>

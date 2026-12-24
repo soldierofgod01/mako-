@@ -36,7 +36,7 @@ export default function Tour() {
       <div className="tour-stage" id="tour-panel" role="tabpanel" aria-labelledby={`tab-${TABS[on].id}`}>
         {TABS.map((t, i) => (
           <div key={t.id} className="tour-live" data-on={i === on || undefined} aria-hidden={i !== on}>
-            {t.id === "terminal" ? <Terminal active={i === on} onView={(id) => go(TABS.findIndex((x) => x.id === id))} /> : t.id === "screener" ? <ScreenerTable active={i === on} /> : <AnalyticsBoard />}
+            {t.id === "terminal" ? <Terminal active={i === on} /> : t.id === "screener" ? <ScreenerTable active={i === on} /> : <AnalyticsBoard />}
           </div>
         ))}
       </div>
