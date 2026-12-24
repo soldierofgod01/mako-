@@ -5,10 +5,10 @@ import { useEffect, useRef, useState } from "react"
 // Mako's database / app code before it goes here (see changelog, 20–21 Dec).
 // Values count up once when the band comes into view.
 const STATS: { to: number; pre: string; suf: string; label: string; dec?: boolean; money?: boolean }[] = [
-  { to: 170, pre: "", suf: "+", label: "Hyperliquid perps read" },
-  { to: 11000, pre: "", suf: "+", label: "Wallets tracked" },
-  { to: 4, pre: "$", suf: "B+", label: "Open positions mapped", money: true },
-  { to: 55, pre: "", suf: "M+", label: "Trades recorded, last 30 days" },
+  { to: 170, pre: "", suf: "+", label: "Hyperliquid perps" },
+  { to: 11000, pre: "", suf: "+", label: "wallets tracked" },
+  { to: 4, pre: "$", suf: "B+", label: "in open positions mapped", money: true },
+  { to: 55, pre: "", suf: "M+", label: "trades recorded in the last 30 days" },
 ]
 
 const fmt = (n: number) => Math.round(n).toLocaleString("en-US")
@@ -42,7 +42,7 @@ export default function Stats() {
         const start = performance.now()
         const DUR = 1800
         const tick = (now: number) => {
-          const t = Math.min(1, (now - start) / DUR)
+          const t = Math.max(0, Math.min(1, (now - start) / DUR)) // the first frame can predate `start`
           setP(t >= 1 ? 1 : 1 - Math.pow(1 - t, 3)) // ease out cubic, one clock for all four
           if (t < 1) raf = requestAnimationFrame(tick)
         }

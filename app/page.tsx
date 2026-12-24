@@ -1,12 +1,11 @@
 import Dome from "@/components/Dome"
 import Shot from "@/components/Shot"
-import CoinWall from "@/components/CoinWall"
+import Board from "@/components/Board"
 import Waitlist from "@/components/Waitlist"
-import Features from "@/components/Features"
+import Walkthrough from "@/components/Walkthrough"
 import Stats from "@/components/Stats"
 import { SiteNav, SiteFoot, SiteClose } from "@/components/Site"
 import Link from "next/link"
-import PointerGlow from "@/components/PointerGlow"
 
 export default function Home() {
   return (
@@ -43,28 +42,19 @@ export default function Home() {
         <Stats />
       </section>
 
-      <Features />
+      <Walkthrough />
 
-      <PointerGlow />
       <section className="more" aria-labelledby="more-title">
-        <div className="more-in glow">
-          <h2 id="more-title" className="h2">That’s four. There’s a lot more.</h2>
-          <p className="sub sub-sm">Every tool in Mako, from the order book heatmap to a 3D volatility surface, and more.</p>
-          <Link href="/features" className="more-btn">
-            See all features
-            <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-          </Link>
-        </div>
+        <h2 id="more-title" className="more-title">Also inside: order book and liquidation heatmaps, options walls, a 3D volatility surface.</h2>
+        <Link href="/features" className="more-btn">See all features</Link>
       </section>
 
       <section className="markets" id="markets">
-        <h2 className="h2">
-          Every Hyperliquid perp,
-          {" "}<br />
-          read for you
-        </h2>
-        <p className="sub sub-sm">Majors, memes and the newest listings. Open any coin and see which side is pushing, where funding is leaning and how the crowd is positioned.</p>
-        <CoinWall />
+        <div className="markets-head">
+          <h2 className="sec-title">Every perp on Hyperliquid</h2>
+          <p className="sec-body">Majors, memes and the newest listings. Open any coin and see which side is pushing, where funding is leaning and how the crowd is positioned.</p>
+        </div>
+        <Board />
       </section>
 
       <SiteClose />

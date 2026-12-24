@@ -32,15 +32,15 @@ export function SiteClose() {
   return (
       <section className="close" id="join-close" aria-labelledby="close-title">
         <div className="close-in">
-          <h2 id="close-title" className="h2">Read the market before you trade it</h2>
-          <p className="sub sub-sm">Mako is in private beta. Join the waitlist and we’ll email you when your spot opens.</p>
-          <div className="join">
+          <h2 id="close-title" className="close-title">Read the market before you trade it</h2>
+          <div className="close-side">
+            <p className="sec-body">Mako is in private beta. Join the waitlist and we’ll email you when your spot opens.</p>
             <Waitlist id="email-close" />
+            <a href={DISCORD} className="close-alt" target="_blank" rel="noopener noreferrer">
+              <DiscordMark size={16} />
+              Or come say hi in the Discord
+            </a>
           </div>
-          <a href={DISCORD} className="close-alt" target="_blank" rel="noopener noreferrer">
-            <DiscordMark size={16} />
-            Or come say hi in the Discord
-          </a>
         </div>
       </section>
   )
