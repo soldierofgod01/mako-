@@ -247,7 +247,8 @@ button, input { font: inherit; }
 @media (max-width: 640px) {
   .cs-tag-r { right: 18px; top: auto; bottom: 18px; }
   .cs { aspect-ratio: 1 / 1; margin-top: 28px; }
-  .cs img { object-fit: cover; object-position: 62% 50%; }
+  .cs img { object-fit: cover; object-position: right center; }
+  .cs-tag-l { top: auto; bottom: 18px; }
   .tour { padding-bottom: 24px; }
 }
 
