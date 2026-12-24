@@ -1,11 +1,18 @@
 "use client"
 import dynamic from "next/dynamic"
-import { useEffect, useRef, useState } from "react"
+import { Component, useEffect, useRef, useState, type ReactNode } from "react"
 import { Ico } from "@/components/terminal-icons"
 import { ASKS, BIDS } from "@/components/terminal-data"
 import type { Tf } from "@/components/TerminalChart"
 
 const Chart = dynamic(() => import("@/components/TerminalChart"), { ssr: false })
+
+/** If the chart ever fails, only the chart goes blank, never the page. */
+class Guard extends Component<{ children: ReactNode }, { bad: boolean }> {
+  state = { bad: false }
+  static getDerivedStateFromError() { return { bad: true } }
+  render() { return this.state.bad ? null : this.props.children }
+}
 
 // The app's Terminal (order book and Bias open, no indicators): same sizes, icons and wording as app.makoapp.xyz, without the nav rail and with a slimmer Bias panel.
 // One real moment, BTC on 24 Dec 2026 at 18:30 IST (a fixed snapshot, not live). The range read is the app's own regime code
@@ -103,7 +110,7 @@ export default function Terminal({ active }: { active: boolean }) {
                   <span className="tm-sq" aria-hidden="true"><Ico n="gear" size={18} /></span>
                 </div>
               </div>
-              <div className="tm-view">{near && <Chart tf={tf} scale={scale} reset={reset} />}</div>
+              <div className="tm-view">{near && <Guard><Chart tf={tf} scale={scale} reset={reset} /></Guard>}</div>
             </section>
 
             {book && <Book ti={ti} />}

@@ -59,13 +59,19 @@ export default function TerminalChart({ tf, scale, reset }: { tf: Tf; scale: "no
       const hi = seen.reduce((m, b) => (b.h > m.h ? b : m)), lo = seen.reduce((m, b) => (b.l < m.l ? b : m)), mk = { color: "rgba(237,237,239,0.85)", size: 0 }
       hl.setMarkers([{ ...mk, time: hi.t as Time, position: "aboveBar" as const, shape: "arrowDown" as const, text: n0(hi.h) }, { ...mk, time: lo.t as Time, position: "belowBar" as const, shape: "arrowUp" as const, text: n0(lo.l) }].sort((x, y) => (x.time as number) - (y.time as number)))
     }
+    let late = false
     const fit = () => {
       const a = api.current
       if (!a) return
+      // On a hidden tab the chart has no width yet: wait until it does.
+      if (el.clientWidth < 120) { late = true; return }
+      late = false
       chart.priceScale("right").applyOptions({ autoScale: true })
       const slots = (el.clientWidth - 58) / 7, last = a.bars.length - 1
       chart.timeScale().setVisibleLogicalRange({ from: last - slots * 0.9, to: last + slots * 0.1 })
     }
+    const seen = new ResizeObserver(() => { if (late && el.clientWidth >= 120) requestAnimationFrame(() => { if (api.current) { fit(); edges() } }) })
+    seen.observe(el)
     let raf = 0
     chart.timeScale().subscribeVisibleLogicalRangeChange(() => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; edges() }) })
     chart.subscribeCrosshairMove((e) => {
@@ -73,7 +79,7 @@ export default function TerminalChart({ tf, scale, reset }: { tf: Tf; scale: "no
       if (a?.bars.length) legend((e.time != null && a.bars.find((b) => b.t === e.time)) || a.bars[a.bars.length - 1])
     })
     api.current = { chart, s, bars: [], legend, edges, fit }
-    return () => { cancelAnimationFrame(raf); api.current = null; chart.remove() }
+    return () => { seen.disconnect(); cancelAnimationFrame(raf); api.current = null; chart.remove() }
   }, [])
 
   useEffect(() => {
