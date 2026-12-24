@@ -132,10 +132,7 @@ export function AnalyticsModule() {
 
   const S = useMemo(() => {
     if (!data) return null;
-    // Window anchored on the newest data point, so charts only rebuild when data or range change.
-    const newest = Math.max(data.hourly[data.hourly.length - 1]?.t ?? 0, data.funding[data.funding.length - 1]?.t ?? 0);
-    const since = newest - RANGES[range] * 86_400_000;
-    const cut = <T extends { t: number }>(a: T[]) => a.filter((x) => x.t >= since);
+    const cut = sinceCut(data, range);
     // One colour system: price silver (as in Volatility's cone), volume blue, OI violet,
     // funding / divergence split green-red at zero, sessions three distinct hues.
     const price: SeriesSpec[] = [{ kind: "area", color: C.silver, fill: ["30", "02"], data: cut(data.hourly).map((x) => ({ t: x.t, v: x.c })) }];
@@ -151,8 +148,16 @@ export function AnalyticsModule() {
       { kind: "line", color: C.violet, data: data.sessions.eu.map((x) => ({ t: x.t, v: x.v })) },
       { kind: "line", color: C.amber, data: data.sessions.asia.map((x) => ({ t: x.t, v: x.v })) },
     ];
-    return { price, volume, funding, oi, cohort, sessions, reads: overviewReads(data, cut, biasCoin, range) };
-  }, [data, range, biasCoin]);
+    return { price, volume, funding, oi, cohort, sessions };
+  }, [data, range]);
+  // Separate from the charts: the lines use the header's live funding and 24h volume (refreshed
+  // every 30s), and the charts shouldn't rebuild for that.
+  const liveApr = ctxData ? ctxData.ctx.fundingHourly * 24 * 365 * 100 : null;
+  const liveVol24h = ctxData?.ctx.volume24hUsd ?? null;
+  const reads = useMemo(
+    () => (data ? overviewReads(data, sinceCut(data, range), biasCoin, range, liveApr, liveVol24h) : null),
+    [data, range, biasCoin, liveApr, liveVol24h],
+  );
 
   const ctx = ctxData?.ctx;
   const nowHour = new Date().getUTCHours();
@@ -208,34 +213,34 @@ export function AnalyticsModule() {
           </div>
         ) : (
           <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-            <Panel rise={0} title={`${biasCoin} Price`} read={S.reads.price}>
+            <Panel rise={0} title={`${biasCoin} Price`} read={reads?.price}>
               <TimeChart series={S.price} format={(v) => fmtPrice(v)} />
             </Panel>
-            <Panel rise={1} read={S.reads.oi} title={`${biasCoin} Open Interest`} note={oiSpan < RANGES[range] * 24 ? `Mako has tracked OI for ${oiSpan < 1 ? `${Math.round(oiSpan * 60)} min` : `${oiSpan.toFixed(1)} h`} (builds to 7 days)` : undefined}>
+            <Panel rise={1} read={reads?.oi} title={`${biasCoin} Open Interest`} note={oiSpan < RANGES[range] * 24 ? `Mako has tracked OI for ${oiSpan < 1 ? `${Math.round(oiSpan * 60)} min` : `${oiSpan.toFixed(1)} h`} (builds to 7 days)` : undefined}>
               <TimeChart series={S.oi} format={usd} empty="OI history is building — Hyperliquid has no OI history, so Mako records its own every 5 minutes." />
             </Panel>
-            <Panel rise={2} title={`${biasCoin} Funding Rate (APR)`} read={S.reads.funding} legend={[{ label: "Longs pay", color: C.pos }, { label: "Shorts pay", color: C.neg }]}>
+            <Panel rise={2} title={`${biasCoin} Funding Rate (APR)`} read={reads?.funding} legend={[{ label: "Longs pay", color: C.pos }, { label: "Shorts pay", color: C.neg }]}>
               <TimeChart series={S.funding} format={fmtPct1} zeroLine />
             </Panel>
-            <Panel rise={3} title={`${biasCoin} Volume`} note="Hourly, Hyperliquid" read={S.reads.volume}>
+            <Panel rise={3} title={`${biasCoin} Volume`} note="Hourly, Hyperliquid" read={reads?.volume}>
               <TimeChart series={S.volume} format={usd} />
             </Panel>
             <Panel
               rise={4}
               title={`${biasCoin} Sharps vs Donors`}
-              read={S.reads.cohort}
+              read={reads?.cohort}
               legend={[{ label: "Sharps longer", color: C.pos }, { label: "Sharps shorter", color: C.neg }, { label: "vs market", color: C.violet }]}
               note={cohortN < 20 ? `${cohortN} reads logged so far` : undefined}
             >
               <TimeChart series={S.cohort} format={fmtSigned} zeroLine empty="Logged every 15 minutes when tracked wallets hold this coin. Check back soon." />
             </Panel>
-            <Panel rise={5} read={S.reads.sessions} title={`${biasCoin} Cumulative Return by Session`} legend={[{ label: "US", color: C.blue }, { label: "Europe", color: C.violet }, { label: "Asia", color: C.amber }]} note="30d · UTC hours: Asia 0–8, EU 8–14, US 14–24">
+            <Panel rise={5} read={reads?.sessions} title={`${biasCoin} Cumulative Return by Session`} legend={[{ label: "US", color: C.blue }, { label: "Europe", color: C.violet }, { label: "Asia", color: C.amber }]} note="30d · UTC hours: Asia 0–8, EU 8–14, US 14–24">
               <TimeChart series={S.sessions} format={fmtPct1} zeroLine />
             </Panel>
-            <Panel rise={6} className="xl:col-span-2" title={`${biasCoin} Average Return by Hour (UTC)`} note={`1h candles, last 30 days · current hour highlighted`} read={S.reads.hour}>
+            <Panel rise={6} className="xl:col-span-2" title={`${biasCoin} Average Return by Hour (UTC)`} note={`1h candles, last 30 days · current hour highlighted`} read={reads?.hour}>
               <BarChart data={data.byHour.map((h) => ({ label: String(h.hour).padStart(2, "0"), value: h.avg }))} format={fmtPct2} highlight={nowHour} xEvery={2} />
             </Panel>
-            <Panel rise={7} title={`${biasCoin} Average Return by Day (UTC)`} note={`Daily candles, last ${data.hours.days} days · today highlighted`} read={S.reads.day}>
+            <Panel rise={7} title={`${biasCoin} Average Return by Day (UTC)`} note={`Daily candles, last ${data.hours.days} days · today highlighted`} read={reads?.day}>
               <BarChart data={data.byWeekday.map((d) => ({ label: d.label, value: d.avg }))} format={fmtPct1} highlight={today} />
             </Panel>
           </div>
@@ -297,7 +302,14 @@ type OvData = {
 const sgnPct = (v: number, d = 1) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}%`;
 const shortPx = (v: number) => (v >= 10000 ? `${+(v / 1000).toFixed(1)}k` : fmtPrice(v));
 
-function overviewReads(data: OvData, cut: <T extends { t: number }>(a: T[]) => T[], coin: string, range: string) {
+/** Keeps the points inside the range. Anchored on the newest data point, so charts only rebuild when data or range change. */
+function sinceCut(data: Pick<OvData, "hourly" | "funding">, range: Range) {
+  const newest = Math.max(data.hourly[data.hourly.length - 1]?.t ?? 0, data.funding[data.funding.length - 1]?.t ?? 0);
+  const since = newest - RANGES[range] * 86_400_000;
+  return <T extends { t: number }>(a: T[]) => a.filter((x) => x.t >= since);
+}
+
+function overviewReads(data: OvData, cut: <T extends { t: number }>(a: T[]) => T[], coin: string, range: string, liveApr: number | null, liveVol24h: number | null) {
   const span = range === "1W" ? "this week" : "this month";
   const px = cut(data.hourly);
   const r: Record<string, string | null> = {};
@@ -320,12 +332,16 @@ function overviewReads(data: OvData, cut: <T extends { t: number }>(a: T[]) => T
   }
   const f = cut(data.funding);
   if (f.length > 2) {
-    const now = f[f.length - 1].apr, avg = f.reduce((s, x) => s + x.apr, 0) / f.length;
+    const settled = sgnPct(f[f.length - 1].apr), avg = f.reduce((s, x) => s + x.apr, 0) / f.length;
     const posShare = Math.round((f.filter((x) => x.apr > 0).length / f.length) * 100);
-    r.funding = `${sgnPct(now)} APR now, ${sgnPct(avg)} on average ${span}. Longs paid shorts ${posShare}% of the time.`;
+    // The chart ends on the last settled hour; "now" is the live rate, same as the header.
+    const now = liveApr == null ? null : sgnPct(liveApr);
+    const lead = now == null ? `${settled} APR last hour` : now === settled ? `${now} APR now` : `${now} APR now (last hour ${settled})`;
+    r.funding = `${lead}, ${sgnPct(avg)} on average ${span}. Longs paid shorts ${posShare}% of the time.`;
   }
   if (px.length > 48) {
-    const last24 = px.slice(-24).reduce((s, x) => s + x.v, 0);
+    // Same 24h figure as the header. 24 hourly candles include the unfinished hour, so they fall short of 24h.
+    const last24 = liveVol24h ?? px.slice(-24).reduce((s, x) => s + x.v, 0);
     const days = px.length / 24, perDay = px.reduce((s, x) => s + x.v, 0) / days;
     const x = last24 / perDay;
     r.volume = `Last 24h ${usd(last24)}, ${x.toFixed(1)}× the daily average ${span}${x > 1.5 ? ": busy" : x < 0.7 ? ": quiet" : ""}.`;
