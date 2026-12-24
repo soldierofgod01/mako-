@@ -312,7 +312,7 @@ button, input { font: inherit; }
 .tm-ohlc b { font-weight: 400 !important; color: var(--c) !important; }
 .tm-side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .tm-card { position: relative; padding: 16px; overflow: hidden; background: radial-gradient(120% 70% at 85% -10%, var(--glow), transparent 65%), #070709; }
-.tm-row { display: flex; gap: 10px; }
+.tm-row { display: flex; justify-content: space-between; gap: 12px; }
 .tm-r { flex: none; text-align: right; }
 .tm-l { font-size: 12px; line-height: 18px; font-weight: 500; color: var(--t3); }
 .tm-m { font-size: 11px; line-height: 17px; font-weight: 500; color: var(--t3); }
@@ -388,6 +388,12 @@ button, input { font: inherit; }
   .tm-tfs { --w: 42px; }
   .tm .tm-menu > button { padding: 0 8px; }
   .tm-ohlc > b { display: none; }
+}
+@media (max-width: 380px) {
+  .tm-row:has(h4), .tm-row:has(h3) { gap: 6px; }
+  .tm-row:has(h4) .tm-l { font-size: 11px; letter-spacing: -0.02em; }
+  .tm-card h3, .tm-row:has(h3) strong { font-size: 22px; }
+  .tm-card h4 { font-size: 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .tm *, .tm-tfs::before { transition: none !important; animation: none !important; } }
 
