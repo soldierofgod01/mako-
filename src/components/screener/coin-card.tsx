@@ -1,8 +1,6 @@
 "use client";
-// A coin at a glance: 24h chart, positioning and nearby liquidations. Shown when
-// you rest on a coin in the Screener, and as the preview in the search window.
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+// A coin at a glance: 24h chart, positioning and nearby liquidations. The preview in
+// the search window. (Tried as a hover card in the Screener; it repeated the row.)
 import { TokenIcon } from "@/components/scanner/token-icon";
 import { Roll } from "@/components/ui/roll";
 import type { ScreenerRow } from "@/lib/screener/build";
@@ -50,48 +48,5 @@ export function CoinGlance({ row }: { row: ScreenerRow }) {
         </Line>
       </div>
     </div>
-  );
-}
-
-const REST_MS = 450;
-const LEAVE_MS = 120;
-const W = 304;
-
-/** One card for the whole table: rest on a coin to open it, then it follows you down the list. */
-export function useCoinHover() {
-  const [at, setAt] = useState<{ row: ScreenerRow; x: number; y: number } | null>(null);
-  const openRef = useRef(false);
-  const timer = useRef(0);
-  useEffect(() => { openRef.current = !!at; }, [at]);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const hide = () => { window.clearTimeout(timer.current); setAt(null); };
-  const enter = (row: ScreenerRow, el: HTMLElement) => {
-    window.clearTimeout(timer.current);
-    const show = () => {
-      if (!el.isConnected) return;
-      const b = el.getBoundingClientRect();
-      setAt({ row, x: b.right + 4, y: b.top + b.height / 2 });
-    };
-    if (openRef.current) show();
-    else timer.current = window.setTimeout(show, REST_MS);
-  };
-  const leave = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setAt(null), openRef.current ? LEAVE_MS : 0); };
-  return { card: at && <HoverCard {...at} />, enter, leave, hide };
-}
-
-function HoverCard({ row, x, y }: { row: ScreenerRow; x: number; y: number }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [h, setH] = useState(330);
-  useEffect(() => { if (ref.current) setH(ref.current.offsetHeight); }, [row.coin]);
-  const top = Math.max(8, Math.min(window.innerHeight - h - 8, y - 60));
-  return createPortal(
-    <div
-      ref={ref} data-coin-card={row.coin}
-      className="mako-hovercard fixed left-0 top-0 z-[70] rounded-xl border border-white/[0.12] bg-popover shadow-2xl pointer-events-none"
-      style={{ width: W, transform: `translate(${Math.min(x, window.innerWidth - W - 8)}px, ${top}px)` }}
-    >
-      <CoinGlance key={row.coin} row={row} />
-    </div>,
-    document.body,
   );
 }

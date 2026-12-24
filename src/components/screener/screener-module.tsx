@@ -20,7 +20,6 @@ import { Tip } from "@/components/ui/tip";
 import { UP, DN, UP_HEX, DN_HEX, usd, price, Dash, Pct, Lean, signed, fundingText, type FundUnit } from "./format";
 import { PositioningMap } from "./positioning-map";
 import { Spark } from "./spark";
-import { useCoinHover } from "./coin-card";
 
 // ════════════════════════════════════════════════════════════════
 // Screener — Orion-scale table: 14px values, 44px rows, wide columns,
@@ -120,7 +119,7 @@ const FUND_UNITS: { v: FundUnit; label: string; tip: string }[] = [
 ];
 const DEFAULT_ORDER = COLS.map((c) => c.id);
 
-interface RowActs { open: (c: string) => void; toggleFav: (c: string) => void; enter: (r: ScreenerRow, el: HTMLElement) => void; leave: () => void }
+interface RowActs { open: (c: string) => void; toggleFav: (c: string) => void }
 
 const CoinRow = memo(function CoinRow({ row, cols, fund, fav, spacer, acts }: {
   row: ScreenerRow; cols: Col[]; fund: FundUnit; fav: boolean; spacer: boolean; acts: React.RefObject<RowActs>;
@@ -128,10 +127,7 @@ const CoinRow = memo(function CoinRow({ row, cols, fund, fav, spacer, acts }: {
   const r = useLiveRow(row);
   return (
     <tr data-row={r.coin} onClick={() => acts.current.open(r.coin)} className="group h-11 cursor-pointer active:[&>td]:bg-elevated">
-      <td
-        onMouseEnter={(e) => acts.current.enter(row, e.currentTarget)} onMouseLeave={() => acts.current.leave()}
-        className="sticky left-0 z-10 bg-bg-base group-hover:bg-panel border-b border-border pl-3 pr-4 whitespace-nowrap"
-      >
+      <td className="sticky left-0 z-10 bg-bg-base group-hover:bg-panel border-b border-border pl-3 pr-4 whitespace-nowrap">
         <span className="flex items-center gap-2.5">
           <button
             onClick={(e) => { e.stopPropagation(); acts.current.toggleFav(r.coin); }}
@@ -259,10 +255,9 @@ export function ScreenerModule() {
 
   const scroller = useRef<HTMLDivElement>(null);
   useRowGlide(scroller, rows.map((r) => r.coin).join(","));
-  const hover = useCoinHover();
   // Rows are memoised; these keep the same identity between renders.
-  const acts = useRef({ open, toggleFav, enter: hover.enter, leave: hover.leave });
-  useEffect(() => { acts.current = { open, toggleFav, enter: hover.enter, leave: hover.leave }; });
+  const acts = useRef({ open, toggleFav });
+  useEffect(() => { acts.current = { open, toggleFav }; });
 
   const hist = data?.historyMinutes ?? 0;
   // hist === 0 means the history call failed this round (it fills on the next
@@ -371,8 +366,7 @@ export function ScreenerModule() {
         />
       ) : (
       /* Table card */
-      <div ref={scroller} onScroll={hover.hide} className="flex-1 overflow-auto ds-card-panel">
-        {hover.card}
+      <div ref={scroller} className="flex-1 overflow-auto ds-card-panel">
         {/* Market view stretches to the panel so spare width goes to the columns;
             Positioning (fewer columns) keeps a spacer at the end instead of huge gaps. */}
         <table className={cn("border-separate border-spacing-0 ds-num text-[14px]", view === "market" ? "w-full" : "min-w-full")}>
