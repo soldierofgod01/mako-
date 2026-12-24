@@ -3,6 +3,7 @@ import Link from "next/link"
 import LevelsTile from "@/components/LevelsTile"
 import RangeTile from "@/components/RangeTile"
 import SurfaceTile from "@/components/SurfaceTile"
+import Tilt from "@/components/Tilt"
 
 // Four tools the page hasn't shown yet. Only the heatmap is an image; the rest are the real thing on fixed snapshots.
 const TOOLS: { name: string; line: string; view: React.ReactNode }[] = [
@@ -22,10 +23,12 @@ export default function More() {
       </div>
       <div className="more-grid">
         {TOOLS.map((t) => (
-          <article key={t.name} className="tool">
-            <div className="tool-copy"><h3>{t.name}</h3><p>{t.line}</p></div>
-            {t.view}
-          </article>
+          <Tilt key={t.name} className="tool">
+            <div className="tool-card">
+              <div className="tool-view">{t.view}</div>
+              <div className="tool-copy"><h3>{t.name}</h3><p>{t.line}</p></div>
+            </div>
+          </Tilt>
         ))}
       </div>
     </section>
