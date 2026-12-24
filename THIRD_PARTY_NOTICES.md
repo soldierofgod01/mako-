@@ -30,3 +30,8 @@ SOFTWARE.
 `src/components/layout/command-palette.tsx` and `src/lib/fuzzy.ts` are adapted from
 "Command Palette" by Holo (https://21st.dev/@vovalopuh13/components/command-palette), MIT License.
 The same permission and warranty terms as above apply.
+
+---
+
+`src/lib/hooks/use-tilt.ts` follows the behaviour of the Tilt Card from beUI
+(https://beui.dev), MIT License. The same permission and warranty terms as above apply.

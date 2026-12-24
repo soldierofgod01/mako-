@@ -164,7 +164,7 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
       {/* Compact stat strip — value + one read line, no stretched boxes. */}
       <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {tiles.filter((t) => (view === "pos") === !!t.pos).map((t, i) => (
-          <div key={t.label} className="rounded-lg border border-border bg-tile px-4 py-3 flex flex-col mako-rise" style={{ animationDelay: `${i * 50}ms` }}>
+          <div key={t.label} data-tilt="" className="rounded-lg border border-border bg-tile px-4 py-3 flex flex-col mako-rise" style={{ animationDelay: `${i * 50}ms` }}>
             <div className="text-[12px] text-txt-muted truncate">{t.label}</div>
             <div className="mt-0.5 flex items-baseline gap-2 min-w-0">
               <span className={cn("ds-num text-[15px] font-semibold whitespace-nowrap", t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>
@@ -304,7 +304,7 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
     </Panel>,
   );
   if (grid.length >= 3) cards.push(
-    <Panel key="surface" title={`${coin} Volatility Surface`} height={440} className="xl:col-span-6"
+    <Panel key="surface" flat title={`${coin} Volatility Surface`} height={440} className="xl:col-span-6"
       action={<SurfaceToggle mode={mode} setMode={setMode} />}
       note={`IV % by expiry × delta · ${surfaceRead(grid) ?? ""} · hover to preview its smile, click to pin`}>
       <div className="flex h-full gap-4">

@@ -327,7 +327,8 @@ body {
 html[data-mako-booting] .mako-reveal, html[data-mako-booting] .mako-grow, html[data-mako-booting] .mako-fade { animation-play-state: paused; }
 /* Cards rise in, staggered via animation-delay (Analytics). */
 @keyframes makoRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.mako-rise { animation: makoRise 520ms cubic-bezier(.22, .8, .3, 1) both; }
+/* backwards, not both: a finished animation would keep overriding the hover tilt. */
+.mako-rise { animation: makoRise 520ms cubic-bezier(.22, .8, .3, 1) backwards; }
 @media (prefers-reduced-motion: reduce) { .mako-rise { animation: none; } }
 html[data-mako-booting] .mako-rise { animation-play-state: paused; }
 /* Horizontal bars growing out from the right edge (Cost basis entry profile). */
@@ -360,6 +361,14 @@ html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
 @starting-style { .mako-scrim { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .mako-window, .mako-scrim { transition: none; } }
 
+/* Analytics cards under the cursor (lib/hooks/use-tilt.ts moves them; this is the light and the focus). */
+[data-tilt-rest] { transition: opacity 280ms ease-out; }
+[data-tilt] { position: relative; transition: opacity 280ms ease-out, border-color 200ms ease-out, background-color 200ms ease-out, box-shadow 280ms ease-out; }
+[data-tilting] :is([data-tilt]:not([data-tilt-on]), [data-tilt-rest]) { opacity: .5; transition-delay: 90ms; }
+[data-tilt-on] { z-index: 2; border-color: rgba(255, 255, 255, .22); background-color: #101014; box-shadow: 0 28px 60px -18px rgba(0, 0, 0, .95), 0 0 44px -10px rgba(169, 199, 236, .16); }
+[data-tilt]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 260ms ease-out;
+  background: radial-gradient(420px circle at var(--tilt-x, 50%) var(--tilt-y, 0%), rgba(220, 232, 247, .085), transparent 65%); }
+[data-tilt-on]::after { opacity: 1; }
 /* Highlights that slide between tabs and rows (ui/glide.tsx). */
 .mako-glide { transition: transform 260ms cubic-bezier(.3, .9, .3, 1), width 260ms cubic-bezier(.3, .9, .3, 1), height 260ms cubic-bezier(.3, .9, .3, 1), opacity 120ms ease-out; }
 .mako-glide-fast { transition-duration: 130ms, 130ms, 130ms, 100ms; }

@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTilt } from "@/lib/hooks/use-tilt";
 import { useTour } from "@/lib/tour";
 import { useQuery } from "@tanstack/react-query";
 import { usePageReady } from "@/lib/boot";
@@ -173,8 +174,10 @@ export function AnalyticsModule() {
   const cohortN = data?.cohort.length ?? 0;
 
   const still = seenViews.has(view);
+  const page = useRef<HTMLDivElement>(null);
+  useTilt(page);
   return (
-    <div className="flex-1 overflow-y-auto bg-bg-base" data-mako-still={still ? "" : undefined}>
+    <div ref={page} className="flex-1 overflow-y-auto bg-bg-base" data-mako-still={still ? "" : undefined}>
       {/* Header */}
       <div className="sticky top-0 z-20 bg-bg-base/95 backdrop-blur border-b border-border">
         <div className="h-14 px-4 flex items-center gap-4">
