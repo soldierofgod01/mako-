@@ -379,7 +379,7 @@ html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) { [data-pop]:hover { transform: none; } }
 /* Highlights that slide between tabs and rows (ui/glide.tsx). */
 .mako-glide { transition: transform 260ms cubic-bezier(.3, .9, .3, 1), width 260ms cubic-bezier(.3, .9, .3, 1), height 260ms cubic-bezier(.3, .9, .3, 1), opacity 120ms ease-out; }
-.mako-glide-fast { transition-duration: 130ms, 130ms, 130ms, 100ms; }
+.mako-glide-list { transition: opacity 120ms ease-out; }
 .mako-glides [data-glide-row]:is(:hover, :focus-visible):not(:active) { background-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .mako-glide { transition: none; } }
 /* Switching pages fades instead of snapping. */

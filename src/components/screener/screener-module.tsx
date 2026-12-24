@@ -364,7 +364,7 @@ export function ScreenerModule() {
       <div ref={scroller} className="flex-1 overflow-auto ds-card-panel">
         {/* Market view stretches to the panel so spare width goes to the columns;
             Positioning (fewer columns) keeps a spacer at the end instead of huge gaps. */}
-        <GlideList className="w-max min-w-full" bar="z-[15] bg-white/[0.045]">
+        <GlideList className="w-max min-w-full" bar="z-[15] rounded-lg bg-white/[0.07]">
         <table className={cn("border-separate border-spacing-0 ds-num text-[14px]", view === "market" ? "w-full" : "min-w-full")}>
           <thead className="sticky top-0 z-20">
             <tr className="h-11">

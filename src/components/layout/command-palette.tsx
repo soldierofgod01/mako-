@@ -19,7 +19,7 @@ import { Pct, price, usd } from "@/components/screener/format";
 import { DEFAULT_INDICATORS, INDICATORS, type Indicators } from "@/components/bias/orderflow-chart";
 import { STUDIES } from "@/components/bias/studies";
 import { VIEWS } from "@/components/analytics/analytics-module";
-import { reallyMoved } from "@/components/ui/glide";
+import { LIST_SPRING, reallyMoved } from "@/components/ui/glide";
 import { Lit } from "@/components/ui/lit";
 import { sendCommand } from "@/lib/commands";
 import { fuzzy } from "@/lib/fuzzy";
@@ -285,7 +285,7 @@ function Palette({ onClose }: { onClose: () => void }) {
                       onMouseMove={(e) => { if (!on && reallyMoved(e)) setSel(n); }} onClick={() => run(it)}
                       className="relative flex items-center gap-3 h-10 px-3 rounded-lg cursor-pointer select-none active:scale-[0.99] transition-transform motion-reduce:transform-none"
                     >
-                      {on && <motion.span layoutId={`${uid}pill`} transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 700, damping: 48 }} className="absolute inset-0 rounded-lg bg-white/[0.08]" />}
+                      {on && <motion.span layoutId={`${uid}pill`} transition={reduce ? { duration: 0 } : { type: "spring", ...LIST_SPRING }} className="absolute inset-0 rounded-lg bg-white/[0.08]" />}
                       <span className="relative w-[22px] grid place-items-center text-txt-muted">
                         {it.coin ? <TokenIcon symbol={it.coin} size={22} /> : it.icon ? <it.icon size={18} className={on ? "text-txt-primary" : undefined} /> : <BookOpen size={18} />}
                       </span>

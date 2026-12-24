@@ -3,8 +3,14 @@
 //   Glide      behind the picked tab or the selected row of a list
 //   GlideList  behind whatever row the pointer (or Tab) is on
 // Both write styles straight to the element, so moving it never re-renders a list.
+// Tabs slide with a plain transition. Lists use the search window's spring, which keeps
+// its speed from row to row; a transition restarts at every row and feels stepped.
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { motion, useReducedMotion, useSpring, type MotionValue } from "framer-motion";
 import { cn } from "@/lib/utils";
+
+/** The spring behind every list highlight, search included. */
+export const LIST_SPRING = { stiffness: 700, damping: 48 };
 
 interface Spot { x: number; y: number; w: number; h: number }
 
@@ -16,13 +22,21 @@ function spotOf(el: HTMLElement, box: HTMLElement): Spot {
 }
 
 /** Moves `me` over `s`; the first time (or after hiding) it appears in place rather than flying in. */
-function moveTo(me: HTMLElement, s: Spot | null, slide: boolean) {
+function moveTo(me: HTMLElement, s: Spot | null, slide: boolean, y?: MotionValue<number>) {
   if (!s || !s.w) { me.style.opacity = "0"; delete me.dataset.at; return; }
   const at = `${s.x},${s.y},${s.w},${s.h}`;
   if (me.dataset.at === at) return;
   const jump = !slide || me.dataset.at == null;
-  if (jump) me.style.transition = "none";
   me.dataset.at = at;
+  if (y) {
+    if (jump) y.jump(s.y); else y.set(s.y);
+    me.style.left = `${s.x}px`;
+    me.style.width = `${s.w}px`;
+    me.style.height = `${s.h}px`;
+    me.style.opacity = "1";
+    return;
+  }
+  if (jump) me.style.transition = "none";
   me.style.transform = `translate(${s.x}px, ${s.y}px)`;
   me.style.width = `${s.w}px`;
   me.style.height = `${s.h}px`;
@@ -36,14 +50,16 @@ function moveTo(me: HTMLElement, s: Spot | null, slide: boolean) {
  */
 export function Glide({ on, fast, className }: { on: string | number | null | undefined; fast?: boolean; className?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const still = !!useReducedMotion();
+  const y = useSpring(0, LIST_SPRING);
   const id = on == null ? null : String(on);
   const latest = useRef(id);
   const place = useCallback((slide: boolean) => {
     const me = ref.current, box = me?.parentElement;
     if (!me || !box) return;
     const el = latest.current == null ? null : box.querySelector<HTMLElement>(`[data-glide="${CSS.escape(latest.current)}"]`);
-    moveTo(me, el && spotOf(el, box), slide);
-  }, []);
+    moveTo(me, el && spotOf(el, box), slide && !(fast && still), fast ? y : undefined);
+  }, [fast, still, y]);
   // Every render: a filtered list can move the row without changing which one it is.
   useLayoutEffect(() => { latest.current = id; place(true); });
   useEffect(() => {
@@ -55,7 +71,8 @@ export function Glide({ on, fast, className }: { on: string | number | null | un
     for (const el of box.querySelectorAll("[data-glide]")) ro.observe(el);
     return () => ro.disconnect();
   }, [place]);
-  return <span ref={ref} aria-hidden className={cn("mako-glide absolute left-0 top-0 -z-10 pointer-events-none opacity-0", fast && "mako-glide-fast", className)} />;
+  if (fast) return <motion.span ref={ref} aria-hidden style={{ y }} className={cn("mako-glide-list absolute left-0 top-0 -z-10 pointer-events-none opacity-0", className)} />;
+  return <span ref={ref} aria-hidden className={cn("mako-glide absolute left-0 top-0 -z-10 pointer-events-none opacity-0", className)} />;
 }
 
 /**
@@ -64,6 +81,8 @@ export function Glide({ on, fast, className }: { on: string | number | null | un
  */
 export function GlideList({ className, bar, children, ...rest }: React.HTMLAttributes<HTMLDivElement> & { bar?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const still = !!useReducedMotion();
+  const y = useSpring(0, LIST_SPRING);
   // While scrolling, rows pass under a still pointer: snap to them, or the bar trails behind.
   const scrolled = useRef(0);
   useEffect(() => {
@@ -75,16 +94,16 @@ export function GlideList({ className, bar, children, ...rest }: React.HTMLAttri
     const me = ref.current, box = me?.parentElement;
     if (!me || !box) return;
     const row = (t as HTMLElement | null)?.closest?.<HTMLElement>("[data-glide-row]");
-    if (row && box.contains(row)) moveTo(me, spotOf(row, box), Date.now() - scrolled.current > 150);
+    if (row && box.contains(row)) moveTo(me, spotOf(row, box), !still && Date.now() - scrolled.current > 150, y);
   };
-  const hide = () => { if (ref.current) moveTo(ref.current, null, false); };
+  const hide = () => { if (ref.current) moveTo(ref.current, null, false, y); };
   return (
     <div
       {...rest} className={cn("mako-glides relative isolate", className)}
       onPointerOver={(e) => go(e.target)} onPointerLeave={hide}
       onFocus={(e) => { if ((e.target as HTMLElement).matches(":focus-visible")) go(e.target); }} onBlur={hide}
     >
-      <span ref={ref} aria-hidden className={cn("mako-glide mako-glide-fast absolute left-0 top-0 pointer-events-none opacity-0", bar ?? "-z-10 rounded-lg bg-white/[0.07]")} />
+      <motion.span ref={ref} aria-hidden style={{ y }} className={cn("mako-glide-list absolute left-0 top-0 pointer-events-none opacity-0", bar ?? "-z-10 rounded-lg bg-white/[0.07]")} />
       {children}
     </div>
   );
