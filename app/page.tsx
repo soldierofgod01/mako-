@@ -19,7 +19,7 @@ export default function Home() {
             The order flow terminal that reads the market for you
           </h1>
           <p className="sub">
-            You already have the data. Mako tells you what it means: flow, positioning and volatility on every Hyperliquid perp, in plain English.
+            You already have the data. Mako tells you what it means, from flow and positioning to volatility, on every Hyperliquid perp.
           </p>
           <div id="join" className="join">
             <Waitlist id="email-hero" />
