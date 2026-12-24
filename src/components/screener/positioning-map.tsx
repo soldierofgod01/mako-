@@ -318,9 +318,9 @@ export function PositioningMap({
     <div className="relative flex-1 min-h-[540px] flex gap-2 overflow-hidden">
       <div className="flex-1 min-w-0 flex flex-col ds-card-panel overflow-hidden">
         {/* Controls */}
-        <div className="h-12 shrink-0 flex items-center gap-2 px-4 border-b border-border overflow-x-auto whitespace-nowrap">
+        <div className="h-12 shrink-0 flex items-center gap-2 px-4 border-b border-border overflow-x-auto [scrollbar-width:none] whitespace-nowrap">
           <Segmented label="Price-change window" value={win} onChange={pickWin} options={[{ v: "1h", label: "1h", tip: "Price change over 1 hour" }, { v: "4h", label: "4h", tip: "Price change over 4 hours" }, { v: "24h", label: "24h", tip: "Price change over 24 hours" }]} />
-          <span className="w-px h-5 bg-border mx-1.5 shrink-0" />
+          <span className="w-px h-5 bg-border mx-0.5 shrink-0" />
           {ZONES.map((z) => {
             const off = zonesOff.includes(z.id);
             return (
@@ -329,7 +329,7 @@ export function PositioningMap({
                 onClick={() => toggleZone(z.id)}
                 aria-pressed={!off}
                 className={cn(
-                  "h-8 px-3 rounded-full border text-[13px] font-medium inline-flex items-center gap-2 shrink-0",
+                  "h-8 px-2.5 rounded-full border text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0",
                   PRESS,
                   off ? "border-border text-txt-dim" : "border-border-strong text-txt-secondary hover:text-txt-primary"
                 )}
