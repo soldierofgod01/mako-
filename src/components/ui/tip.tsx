@@ -1,12 +1,14 @@
 "use client";
 // Tooltip. Adapted from Arc UI's tooltip (MIT, see THIRD_PARTY_NOTICES.md), restyled for Mako.
-// Opens after a short wait; while one is showing, the next opens at once, so
-// running along a toolbar reads like a single tooltip moving.
-import { useEffect, useState, useSyncExternalStore } from "react";
+// Icon buttons have no other name, so theirs opens after a short wait, and while one
+// is showing the next opens at once: running along a toolbar reads like one tooltip moving.
+// On anything with text it's an extra explanation, so it waits until you've stopped there.
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import * as T from "@radix-ui/react-tooltip";
 import { cn } from "@/lib/utils";
 
 const DELAY = 350;
+const DELAY_TEXT = 900;
 const SKIP_WINDOW = 300;
 
 let warm = false;
@@ -31,15 +33,19 @@ export function Tip({ label, side = "bottom", children }: { label?: React.ReactN
   const isWarm = useSyncExternalStore(subscribe, () => warm, () => false);
   const [open, setOpen] = useState(false);
   const [instant, setInstant] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [icon, setIcon] = useState(false);
+  useLayoutEffect(() => { setIcon(!trigger.current?.textContent?.trim()); }, []);
   useEffect(() => {
-    if (!open) return;
+    if (!open || !icon) return;
     opened();
     return closed;
-  }, [open]);
+  }, [open, icon]);
   return (
     <T.Provider delayDuration={DELAY} skipDelayDuration={0} disableHoverableContent>
-      <T.Root open={open && !!label} delayDuration={isWarm ? 0 : DELAY} onOpenChange={(v) => { if (v) setInstant(warm); setOpen(v); }}>
+      <T.Root open={open && !!label} delayDuration={!icon ? DELAY_TEXT : isWarm ? 0 : DELAY} onOpenChange={(v) => { if (v) setInstant(icon && warm); setOpen(v); }}>
         <T.Trigger
+          ref={trigger}
           asChild
           onFocus={(e) => { if (Date.now() < quietUntil || !e.currentTarget.matches(":focus-visible")) e.preventDefault(); }}
         >
