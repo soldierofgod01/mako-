@@ -314,25 +314,19 @@ button, input { font: inherit; }
   .close { padding: 8px 20px 32px; }
 }
 
-/* footer: a line of links, then the star and name cut out of the dots, flush with the end of the page */
+/* footer: a line of links, then the star and name cut out of the dome, flush with the end of the page */
 .foot-in { max-width: 1240px; margin: 0 auto; padding: 0 24px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: 13px; color: var(--muted); }
 .foot-in p { margin: 0; }
 .foot-right { display: flex; align-items: center; gap: 20px; }
 .foot-link { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; transition: color 0.15s; }
 .foot-link:hover { color: var(--ink); }
-.dn { position: relative; height: calc(20.8vw + 190px); margin-top: 28px; overflow: hidden; }
-.dots { position: absolute; left: 0; bottom: 0; display: block; opacity: 0; }
-.dots.on { opacity: 1; }
-/* still dots when WebGL is missing, so the name can always be read */
-.dots-css { position: absolute; inset: 0; background: radial-gradient(circle, #4d2ff9 1.2px, transparent 1.6px) 0 0 / 4px 4px; -webkit-mask-image: linear-gradient(transparent, #000 200px); mask-image: linear-gradient(transparent, #000 200px); }
-.dots.on + .dots-css { display: none; }
+.end { position: relative; height: calc(20.8vw + 340px); margin-top: 8px; overflow: hidden; }
+.dome-foot { position: absolute; inset: 0; width: 100%; height: 100%; }
 .mark { position: absolute; left: 0; bottom: 0; display: block; width: 100%; height: auto; overflow: hidden; pointer-events: none; }
 .mark-n { display: none; }
 .mark-l path { fill: var(--paper); }
-.mark-l, .mark-star { transition: transform 0.95s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.wait .mark-l, .wait .mark-star { transform: translateY(105%); transition: none; }
 @media (max-width: 640px) {
-  .dn { height: calc(79vw + 130px); }
+  .end { height: calc(79vw + 190px); }
   .mark-w { display: none; }
   .mark-n { display: block; }
 }

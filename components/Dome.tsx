@@ -36,7 +36,8 @@ function ellipse(ctx: CanvasRenderingContext2D, w: number, h: number, cx: number
   ctx.restore()
 }
 
-export default function Dome() {
+/** `foot` draws the same dome rising from the bottom edge, for the end of the page. */
+export default function Dome({ foot = false }: { foot?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const cv = ref.current
@@ -57,24 +58,35 @@ export default function Dome() {
     tctx.putImageData(img, 0, 0)
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    let w = 0, h = 0, dpr = 1, raf = 0, mx = 0, my = 0, mr = 0
+    let w = 0, h = 0, dpr = 1, raf = 0, mx = 0, my = 0, mr = 0, mq = 0
     let pattern: CanvasPattern | null = null
     const resize = () => {
       dpr = Math.min(1.5, window.devicePixelRatio || 1)
       const b = cv.getBoundingClientRect()
       w = b.width
       h = b.height
+      if (foot) {
+        mx = w * 0.5
+        my = h
+        mr = w * 1.04
+        mq = h * 1.1
+      } else {
       // centre the glow a little below the middle of the hero card
       const c = cv.parentElement?.querySelector(".rc")?.getBoundingClientRect()
       mx = c ? c.left + c.width * 0.58 - b.left : w * 0.62
       mr = c ? c.width * 1.42 : w * 0.8
       my = c ? c.top + c.height * 0.6 - b.top : h * 0.58
+      mq = Math.min(h * 0.7, mr * 0.84)
+      }
       cv.width = Math.max(1, Math.round(w * dpr))
       cv.height = Math.max(1, Math.round(h * dpr))
       pattern = ctx.createPattern(tile, "repeat")
     }
     resize()
-    const ro = new ResizeObserver(resize)
+    const ro = new ResizeObserver(() => {
+      resize()
+      if (!raf) raf = requestAnimationFrame(draw)
+    })
     ro.observe(cv)
 
     const start = performance.now()
@@ -97,8 +109,8 @@ export default function Dome() {
       ctx.fillStyle = PARCHMENT
       ctx.fillRect(0, 0, w, h)
 
-      // sits behind the hero card, on the right of the hero
-      const cx = mx, cy = my, R = mr, Q = Math.min(h * 0.7, mr * 0.84)
+      // behind the hero card, or behind the name at the end of the page
+      const cx = mx, cy = my, R = mr, Q = mq
       // Soft halo, then the dome, then the backlight on top so its swell stays visible.
       ellipse(ctx, w, h, cx - dx * w * 0.6, cy - dy * h * 0.5, R * 0.53 * swell, Q * 0.58 * swell, [
         [0, `rgba(86,103,255,${0.143 * back})`],
@@ -117,13 +129,21 @@ export default function Dome() {
         ctx.fillStyle = pattern
         ctx.fillRect(0, 0, w, h)
       }
-      if (!reduce) raf = requestAnimationFrame(draw)
+      raf = !reduce && seen ? requestAnimationFrame(draw) : 0
     }
+    // only draws while it is on screen
+    let seen = true
     raf = requestAnimationFrame(draw)
+    const io = new IntersectionObserver(([e]) => {
+      seen = e.isIntersecting
+      if (seen && !raf) raf = requestAnimationFrame(draw)
+    })
+    io.observe(cv)
     return () => {
       cancelAnimationFrame(raf)
       ro.disconnect()
+      io.disconnect()
     }
-  }, [])
-  return <canvas ref={ref} className="dome" aria-hidden="true" />
+  }, [foot])
+  return <canvas ref={ref} className={foot ? "dome-foot" : "dome"} aria-hidden="true" />
 }

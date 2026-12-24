@@ -1,5 +1,5 @@
 import Waitlist from "@/components/Waitlist"
-import DotName from "@/components/DotName"
+import EndMark from "@/components/EndMark"
 
 export const DISCORD = "https://discord.gg/mRQn7WWSG"
 export const DiscordMark = ({ size }: { size: number }) => (
@@ -29,7 +29,7 @@ export function SiteNav({ home = true }: { home?: boolean }) {
   )
 }
 
-/** The last block on every page: waitlist, footer line, then half the star and the name on the dots. Nothing sits below it. */
+/** The last block on every page: waitlist, footer line, then half the star and the name on the dome. Nothing sits below it. */
 export function SiteEnd() {
   return (
     <>
@@ -52,7 +52,7 @@ export function SiteEnd() {
             <span>© {new Date().getFullYear()} Mako</span>
           </div>
         </div>
-        <DotName />
+        <EndMark />
       </footer>
     </>
   )
