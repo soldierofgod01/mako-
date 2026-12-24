@@ -4,7 +4,7 @@ import { usePlan } from "@/lib/billing/use-plan";
 import { ProBadge, ProLock } from "@/components/billing/pro-lock";
 import { useQuery } from "@tanstack/react-query";
 import { usePageReady } from "@/lib/boot";
-import { ArrowCounterClockwise, ArrowDown, ArrowUp, ChartScatter, Columns, MagnifyingGlass, Rows, Star } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowDown, ArrowUp, ChartScatter, Columns, Rows, Star } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { TokenIcon } from "@/components/scanner/token-icon";
 import { PRESETS, sortRows, type PresetId, type ScreenerRow } from "@/lib/screener/build";
@@ -162,7 +162,6 @@ export function ScreenerModule() {
   const { setBiasCoin, setActiveModule } = useAppStore();
   const [view, setView] = useState<View>("market");
   const [preset, setPreset] = useState<Preset>("all");
-  const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ key: keyof ScreenerRow; dir: 1 | -1 }>({ key: "volume24h", dir: -1 });
   const [hidden, setHidden] = useState<string[]>([]);
   const [order, setOrder] = useState<string[]>(DEFAULT_ORDER);
@@ -231,13 +230,11 @@ export function ScreenerModule() {
     () => order.map((id) => byId.get(id)!).filter((c) => c && (c.view === "both" || c.view === view) && !hidden.includes(c.id)),
     [order, byId, view, hidden],
   );
-  const total = data?.rows.length ?? 0;
   const rows = useMemo(() => {
-    const s = q.trim().toUpperCase();
     const match = preset === "favs" ? (r: ScreenerRow) => favs.includes(r.coin) : (PRESETS.find((x) => x.id === preset) ?? PRESETS[0]).match;
-    const filtered = (data?.rows ?? []).filter((r) => match(r) && (!s || r.symbol.includes(s) || r.coin.includes(s)));
+    const filtered = (data?.rows ?? []).filter(match);
     return sortRows(filtered, sort.key, sort.dir);
-  }, [data, preset, q, sort, favs]);
+  }, [data, preset, sort, favs]);
 
   const choosePreset = (id: Preset) => {
     setPreset(id);
@@ -252,7 +249,7 @@ export function ScreenerModule() {
   };
   const open = (coin: string) => { setBiasCoin(coin); setActiveModule("terminal"); };
   // Sent from the search window ("Squeeze setup").
-  useCommands("screener", (c) => { if (showMap) setLayoutSaved("table"); setQ(""); choosePreset(c.preset); });
+  useCommands("screener", (c) => { if (showMap) setLayoutSaved("table"); choosePreset(c.preset); });
 
   const scroller = useRef<HTMLDivElement>(null);
   useRowGlide(scroller, rows.map((r) => r.coin).join(","));
@@ -292,11 +289,6 @@ export function ScreenerModule() {
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2 xl:gap-3 min-w-0">
-          <div className="flex items-center gap-2.5 h-10 px-3.5 rounded-lg border border-border-strong bg-panel w-[180px] xl:w-[280px] min-w-0 focus-within:border-txt-muted">
-            <MagnifyingGlass size={16} className="text-txt-muted shrink-0" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search markets" className="flex-1 min-w-0 bg-transparent outline-none text-[14px] text-txt-primary placeholder:text-txt-muted" />
-            <span className="ds-num text-[13px] text-txt-muted shrink-0">{rows.length}/{total}</span>
-          </div>
           {/* The map has its own 1h/4h/24h window; two timeframe-looking toggles side by side confused. */}
           {!showMap && (
             <Segmented size="lg" label="Funding rate unit" value={fund} onChange={setFundSaved} options={FUND_UNITS} />
