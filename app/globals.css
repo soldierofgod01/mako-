@@ -87,6 +87,9 @@ button, input { font: inherit; }
 .built strong { color: var(--ink); font-weight: 700; }
 .built .hl-mark { width: 18px; height: 13px; color: var(--ink); flex: none; }
 
+/* narrower screens put this line over the dark middle of the dome */
+@media (max-width: 1000px) { .hero .built, .hero .built strong, .hero .built .hl-mark { color: #fff; } }
+
 /* waitlist form */
 .wl { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: 100%; max-width: 440px; }
 .wl input {
@@ -175,7 +178,6 @@ button, input { font: inherit; }
 @media (max-width: 640px) {
   .board-cell:nth-child(n + 41) { display: none; }
   .board-more { display: block; margin: 16px 0 0; font-size: 14px; color: var(--muted); }
-  .hero .built, .hero .built strong, .hero .built .hl-mark { color: #fff; }
 }
 
 /* closing block */
