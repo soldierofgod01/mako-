@@ -873,19 +873,19 @@ function MtfRow({ mtf, active }: { mtf: NonNullable<OrderflowState["mtf"]>; acti
       <div className="grid grid-cols-3 gap-2">
         {items.map((b) => {
           const d = deltaOf(b);
+          const need = ({ "5m": 5, "15m": 15, "1h": 60 } as const)[b.horizon];
+          const got = Math.max(1, Math.floor(b.tapeMinutes));
           const r = d?.available && d.meta ? d.meta.ratio : null;
           const tone = r == null ? "text-txt-muted" : sideOf(r) > 0 ? "text-positive" : sideOf(r) < 0 ? "text-negative" : "text-txt-secondary";
           return (
-            <div key={b.horizon} className={cn("rounded-lg border px-2.5 py-2", b.horizon === active ? "border-border-strong bg-elevated/40" : "border-border bg-void")}>
-              <div className="flex items-baseline justify-between gap-1.5">
-                <span className="ds-num text-[11px] text-txt-muted">{b.horizon}{b.source === "recorder"
-                  ? <Tip label="From the 24/7 recorder until this tab's tape warms up"><span className="ml-1 text-txt-muted">rec</span></Tip>
-                  : b.tapeMinutes < ({ "5m": 5, "15m": 15, "1h": 60 } as const)[b.horizon] && (
-                    <Tip label={`Only ${Math.floor(b.tapeMinutes)} min of tape so far`}><span className="ml-1 text-txt-muted">{Math.max(1, Math.floor(b.tapeMinutes))}m</span></Tip>
-                  )}</span>
-                <span className={cn("ds-num text-[13px] font-semibold", tone)}>
-                  {r == null ? "…" : signedShare(r, deltaOf(b)?.meta?.capped)}
-                </span>
+            <div key={b.horizon} className={cn("rounded-lg border px-2.5 py-2 whitespace-nowrap", b.horizon === active ? "border-border-strong bg-elevated/40" : "border-border bg-void")}>
+              <div className="ds-num text-[11px] text-txt-muted">{b.source === "recorder"
+                  ? <>{b.horizon}<Tip label="From the 24/7 recorder until this tab's tape warms up"><span className="ml-1">rec</span></Tip></>
+                  : b.tapeMinutes < need
+                    ? <Tip label={`Only ${got} min of tape so far`}><span>{got}m of {b.horizon}</span></Tip>
+                    : b.horizon}</div>
+              <div className={cn("ds-num text-[15px] font-semibold leading-[1.35] mt-0.5", tone)}>
+                {r == null ? "…" : signedShare(r, d?.meta?.capped)}
               </div>
               <div className={cn("text-[12px] font-medium mt-0.5", r == null ? "text-txt-muted" : "text-txt-secondary")}>
                 {r == null ? "Warming up" : sideOf(r) > 0 ? "Net buying" : sideOf(r) < 0 ? "Net selling" : "Balanced"}
