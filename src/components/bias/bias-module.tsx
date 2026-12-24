@@ -258,7 +258,8 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
       </div>
       <Sep />
       <Stat wide label="24h change" value={ctx && chgAbs != null ? `${chgAbs >= 0 ? "+" : "−"}${Math.abs(chgAbs) >= 1 ? Math.abs(chgAbs).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : fmtPrice(Math.abs(chgAbs))}` : "—"} tone={ctx ? (chg >= 0 ? "pos" : "neg") : undefined} />
-      <Stat label="Mark" value={ctx ? fmtPrice(ctx.markPx) : "—"} />
+      {/* Within a hair of the last price beside it, so it's the one to go when space runs out. */}
+      <Stat wide label="Mark" value={ctx ? fmtPrice(ctx.markPx) : "—"} />
       <Stat label="24h volume" value={ctx ? usd(ctx.volume24hUsd) : "—"} />
       <Stat label="Open interest" value={ctx ? usd(ctx.oiUsd) : "—"} />
       <Stat
@@ -299,7 +300,7 @@ function VolStat({ vol }: { vol: VolState }) {
       <span className="text-[12px] text-txt-muted whitespace-nowrap">Vol · IV / RV</span>
       <span className="ds-num text-[15px] font-medium text-txt-primary mt-0.5 whitespace-nowrap">
         {iv != null ? iv.toFixed(0) : "—"} / {rv != null ? rv.toFixed(0) : "—"}
-        {daily != null && <span className="text-txt-secondary text-[13px]"> · ±{daily.toFixed(1)}%/day</span>}
+        {daily != null && <span className="max-[1399px]:hidden text-txt-secondary text-[13px]"> · ±{daily.toFixed(1)}%/day</span>}
       </span>
     </button>
     </Tip>
