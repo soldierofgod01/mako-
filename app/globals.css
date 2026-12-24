@@ -253,7 +253,9 @@ button, input { font: inherit; }
 }
 
 /* markets */
-.markets { padding: 128px 0 128px; }
+.markets { padding: 128px 0 56px; }
+.markets .wrap { text-align: center; }
+.markets .lede { margin-left: auto; margin-right: auto; text-wrap: balance; }
 .h2 { margin: 0; padding: 0 24px; font-family: var(--display); font-weight: 600; font-size: clamp(32px, 3.6vw, 48px); line-height: 1.08; letter-spacing: -0.03em; text-wrap: balance; }
 .sub-sm { padding: 0 24px; font-size: 16px; }
 .wall {
@@ -262,8 +264,8 @@ button, input { font: inherit; }
   mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
 }
 .wall-row { overflow: hidden; }
-.wall-track { display: flex; gap: 12px; width: max-content; animation: slide 70s linear infinite; }
-.wall-row.rev .wall-track { animation-direction: reverse; animation-duration: 80s; }
+.wall-track { display: flex; gap: 12px; width: max-content; animation: slide 140s linear infinite; }
+.wall-row.rev .wall-track { animation-direction: reverse; animation-duration: 160s; }
 .wall:hover .wall-track { animation-play-state: paused; }
 @keyframes slide { from { transform: translateX(0); } to { transform: translateX(calc(-50% - 6px)); } }
 @media (prefers-reduced-motion: reduce) { .wall-track { animation: none; } }
@@ -431,6 +433,7 @@ button, input { font: inherit; }
 
 /* closing block */
 .close { padding: 40px 24px 40px; text-align: center; }
+.markets + .close { padding-top: 16px; } /* close enough that the coin rows never look like the end of the page */
 .close-title { max-width: 12em; margin: 0 auto; font-family: var(--display); font-weight: 600; font-size: clamp(38px, 4.3vw, 60px); line-height: 1.05; letter-spacing: -0.035em; text-wrap: balance; }
 
 @media (max-width: 1100px) {
@@ -475,7 +478,7 @@ button, input { font: inherit; }
   .tool-live { top: 124px; }
   .tool-live.lv { top: 92px; }
   .h2 br { display: none; }
-  .markets { padding: 96px 0 80px; }
+  .markets { padding: 96px 0 40px; }
   .coin { height: 46px; }
   .wordmark { font-size: 28px; }
   .nav-in { padding: 0 16px; height: 72px; }

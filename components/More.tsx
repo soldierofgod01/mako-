@@ -9,7 +9,7 @@ const TOOLS: { name: string; line: string; view: React.ReactNode }[] = [
   // BTC 15m, 23 Dec 2026, drawn with the app's own heatmap layer from recorded data.
   { name: "Liquidation heatmap", line: "Where 11,000+ tracked wallets get liquidated.", view: <img src="/t-liq.webp" alt="BTC falling into a bright liquidation band at 46,200 and bouncing" width={701} height={312} loading="lazy" /> },
   { name: "3D volatility surface", line: "Implied volatility at every strike and expiry.", view: <SurfaceTile /> },
-  { name: "Key levels", line: "Where price turned and traders got in.", view: <LevelsTile /> },
+  { name: "Key levels", line: "Where traders got in and options sit.", view: <LevelsTile /> },
   { name: "Expected range", line: "The range options are pricing in, date by date.", view: <RangeTile /> },
 ]
 

@@ -40,7 +40,7 @@ export default function CoinWall() {
       {rows.map((row, r) => (
         <div key={r} className={`wall-row ${r % 2 ? "rev" : ""}`}>
           <div className="wall-track">
-            {[...row, ...row].map((m, i) => (
+            {[...row, ...row, ...row, ...row].map((m, i) => (
               <Pill key={`${m.name}-${i}`} m={m} />
             ))}
           </div>
