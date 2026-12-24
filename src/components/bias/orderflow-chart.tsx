@@ -537,6 +537,11 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       } catch { /* ignore */ }
     }, 500);
 
+    const candles = candleRef.current;
+    const attached = [
+      countdownRef.current, dc, bandRef.current, optLayerRef.current, absBoxRef.current,
+      liqHeatRef.current, heatRef.current, fpRef.current, bubbleRef.current, profRef.current, liqMapRef.current,
+    ].filter((l) => l != null);
     return () => {
       clearInterval(ph);
       dc.unbind();
@@ -547,7 +552,12 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       c.unsubscribeDblClick(onDbl);
       // Removed after the other effects' cleanups (they still touch series / markers / the
       // watermark); removing first made the library repaint a disposed chart ("Object is disposed").
-      setTimeout(() => { try { c.remove(); } catch { /* ignore */ } }, 0);
+      // Layers come off first: remove() doesn't tell them, so the countdown's 1s timer kept
+      // asking a dead chart to repaint, one more timer for every visit to the Terminal.
+      setTimeout(() => {
+        for (const l of attached) { try { candles.detachPrimitive(l); } catch { /* ignore */ } }
+        try { c.remove(); } catch { /* ignore */ }
+      }, 0);
       chartRef.current = null;
       candleRef.current = null;
       altRef.current = null;
