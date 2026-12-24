@@ -6,7 +6,7 @@ import "@fontsource/barlow-condensed/700.css"
 import "./globals.css"
 
 export const metadata: Metadata = {
-  title: "Mako: the order flow terminal that reads Hyperliquid for you",
+  title: "Mako: the order flow terminal that reads the market for you",
   description:
     "Every terminal shows you the data. Mako reads the flow, the funding and the crowd on Hyperliquid and tells you what it means. Join the waitlist.",
   icons: { icon: "/mako-star.webp" },

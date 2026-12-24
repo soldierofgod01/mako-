@@ -1,5 +1,5 @@
 import Dome from "@/components/Dome"
-import FlowCard from "@/components/FlowCard"
+import ReadCard from "@/components/ReadCard"
 import More from "@/components/More"
 import ChartSlider from "@/components/ChartSlider"
 import CoinWall from "@/components/CoinWall"
@@ -16,7 +16,7 @@ export default function Home() {
       <section className="hero" id="top">
         <div className="hero-in">
           <h1 className="headline">
-            The order flow terminal that reads Hyperliquid for you
+            The order flow terminal that reads the market for you
           </h1>
           <p className="sub">
             Every terminal shows you the data. Mako reads the flow, the funding and the crowd on Hyperliquid and tells you what it means.
@@ -34,7 +34,7 @@ export default function Home() {
         </div>
         <Dome />
         <div className="hero-card">
-          <FlowCard />
+          <ReadCard />
         </div>
       </section>
       <Stats />
