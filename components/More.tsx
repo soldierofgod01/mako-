@@ -1,5 +1,3 @@
-import Link from "next/link"
-
 import LevelsTile from "@/components/LevelsTile"
 import RangeTile from "@/components/RangeTile"
 import SurfaceTile from "@/components/SurfaceTile"
@@ -17,10 +15,7 @@ const TOOLS: { name: string; line: string; view: React.ReactNode }[] = [
 export default function More() {
   return (
     <section className="more wrap" aria-labelledby="more-title">
-      <div className="more-head">
-        <h2 id="more-title" className="h2">There’s a lot more inside</h2>
-        <Link href="/features" className="more-btn">See all features</Link>
-      </div>
+      <h2 id="more-title" className="h2">There’s a lot more inside</h2>
       <div className="more-grid">
         {TOOLS.map((t) => (
           <Tilt key={t.name} className="tool">

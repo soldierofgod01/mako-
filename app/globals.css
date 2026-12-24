@@ -284,9 +284,6 @@ button, input { font: inherit; }
 /* numbers band */
 /* four more tools */
 .more { padding-top: 128px; }
-.more-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; }
-.more-btn { flex: none; height: 46px; padding: 0 20px; display: inline-flex; align-items: center; border-radius: 10px; background: var(--ink); color: #fff; font-weight: 600; transition: background 0.15s; }
-.more-btn:hover { background: #1c2a44; }
 .more-grid { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 16px; margin-top: 36px; }
 .tool { container-type: inline-size; position: relative; grid-column: span 8; height: 420px; perspective: 1100px; color: #ededef; }
 /* the card turns inside .tool, which stays still; the title floats above the chart while it does */
@@ -383,85 +380,16 @@ button, input { font: inherit; }
 
 @media (max-width: 760px) {
   .more { padding-top: 88px; }
-  .more-head { flex-direction: column; align-items: flex-start; gap: 20px; }
   .more-grid { grid-template-columns: 1fr; margin-top: 28px; }
   .tool, .tool:nth-child(2), .tool:nth-child(3) { grid-column: auto; height: 280px; }
 }
-@media (max-width: 640px) { .nav-feat { display: none; } }
-
-/* features page */
-.fp-hero { padding: 168px 24px 24px; text-align: center; }
-.fp-title { padding: 0; }
-.fp-sec {
-  max-width: 1240px; margin: 0 auto; padding: 72px 24px;
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr); gap: 48px;
-}
-.fp-sec + .fp-sec { border-top: 1px solid var(--line); }
-.fp-side { position: sticky; top: 40px; align-self: start; }
-.fp-stitle { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(28px, 2.6vw, 36px); line-height: 1.1; letter-spacing: -0.03em; color: var(--ink); }
-.fp-sline { margin: 12px 0 0; font-size: 15.5px; line-height: 1.55; color: var(--muted); max-width: 280px; text-wrap: pretty; }
-.fp-views { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.fp-view { border-radius: 22px; padding: 32px 30px 28px; }
-.fp-small { padding: 26px 28px 26px; }
-.fp-small .fp-vname { font-size: 20px; }
-.fp-small .fp-vbody { margin-top: 8px; font-size: 14.5px; }
-.fp-vname { margin: 0; font-family: var(--display); font-weight: 600; font-size: clamp(22px, 2vw, 28px); letter-spacing: -0.03em; color: var(--ink); }
-.fp-vbody { margin: 10px 0 0; font-size: 15px; line-height: 1.55; color: var(--muted); text-wrap: pretty; }
-.fp-vpoints { list-style: none; margin: 22px 0 0; padding: 0; display: grid; }
-.fp-vpoints li { position: relative; padding: 10px 0 10px 20px; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.45; color: var(--ink); }
-.fp-vpoints li::before { content: ""; position: absolute; left: 1px; top: 16px; width: 7px; height: 7px; border-radius: 2px; background: var(--ink); }
-.fp-rows { border-radius: 22px; padding: 8px 30px; }
-.fp-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 28px; padding: 24px 0; border-top: 1px solid var(--line); align-items: start; }
-.fp-row:first-child { border-top: 0; }
-.fp-rtitle { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); }
-.fp-rline { margin: 6px 0 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
-.fp-tags { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.fp-tags li { height: 32px; padding: 0 13px; display: inline-flex; align-items: center; border-radius: 999px; background: var(--paper); border: 1px solid var(--line); font-size: 13px; color: var(--ink); white-space: nowrap; }
-.fp-sec + .close { padding-top: 48px; }
-
-/* spotlight cards: an ice-blue light follows the cursor across the card and its edge
-   (adapted from 21st.dev spotlight-card; one shared pointer feed, see PointerGlow) */
-:root { --gx: -9999px; --gy: -9999px; --glow: 120 184 249; }
-.glow {
-  position: relative; isolation: isolate;
-  background:
-    radial-gradient(320px 320px at var(--gx) var(--gy), rgb(var(--glow) / 0.16), transparent 70%) fixed,
-    #fff;
-  border: 1px solid rgba(11, 18, 32, 0.08);
-  box-shadow: 0 1px 2px rgba(11, 18, 32, 0.04), 0 24px 48px -32px rgba(11, 18, 32, 0.22);
-}
-.glow::before, .glow::after {
-  content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
-  border: 2px solid transparent;
-  background: radial-gradient(220px 220px at var(--gx) var(--gy), rgb(var(--glow) / 1), transparent 100%) fixed border-box;
-  -webkit-mask: linear-gradient(#000 0 0) padding-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) padding-box exclude, linear-gradient(#000 0 0);
-}
-/* soft bloom outside the edge */
-.glow::after { inset: -8px; border-width: 8px; filter: blur(12px); opacity: 0.8; z-index: -1; }
-@media (hover: none) { .glow::before, .glow::after { display: none; } }
 
 /* closing block */
 .close { padding: 40px 24px 40px; text-align: center; }
 .markets + .close { padding-top: 16px; } /* close enough that the coin rows never look like the end of the page */
 .close-title { max-width: 12em; margin: 0 auto; font-family: var(--display); font-weight: 600; font-size: clamp(38px, 4.3vw, 60px); line-height: 1.05; letter-spacing: -0.035em; text-wrap: balance; }
 
-@media (max-width: 1100px) {
-  .fp-sec { grid-template-columns: 1fr; gap: 28px; }
-  .fp-side { position: static; }
-  .fp-sline { max-width: 520px; }
-}
-@media (max-width: 760px) {
-  .fp-views { grid-template-columns: 1fr; }
-  .fp-row { grid-template-columns: 1fr; gap: 14px; }
-}
 @media (max-width: 640px) {
-  .fp-hero { padding: 132px 14px 8px; }
-  .fp-sec { padding: 48px 14px; }
-  .fp-view { padding: 26px 22px 22px; }
-  .fp-rows { padding: 4px 20px; }
-  .fp-tags li { white-space: normal; height: auto; min-height: 32px; }
   .close { padding: 8px 20px 32px; }
 }
 
