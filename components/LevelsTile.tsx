@@ -5,7 +5,7 @@ import { useBox } from "@/lib/chart"
 const f = (v: number) => Math.round(v).toLocaleString("en-US")
 const LO = 44100, HI = 50000
 // Midnight in India, the same clock the 23 Dec label uses.
-const DAYS = [21, 23].map((d) => ({ d, i: (Date.UTC(2026, 11, d) / 1000 - 19800 - CANDLES_T0) / 7200 - 0.5 }))
+const DAYS = [22, 24].map((d) => ({ d, i: (Date.UTC(2026, 11, d) / 1000 - 19800 - CANDLES_T0) / 7200 - 0.5 }))
 
 // The app's Key levels chart (Analytics) on a fixed BTC snapshot, cut down to four levels with room to read each one.
 // Candles, not the app's line of closes: the 23 Dec high is a wick, and a line would never reach its own level.
