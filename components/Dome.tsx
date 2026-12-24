@@ -76,7 +76,7 @@ export default function Dome({ foot = false }: { foot?: boolean }) {
       mx = c ? c.left + c.width * 0.58 - b.left : w * 0.62
       mr = c ? c.width * 1.42 : w * 0.8
       my = c ? c.top + c.height * 0.6 - b.top : h * 0.58
-      mq = Math.min(h * 0.7, mr * 0.84)
+      mq = Math.min(h * 0.65, mr * 0.84)
       }
       cv.width = Math.max(1, Math.round(w * dpr))
       cv.height = Math.max(1, Math.round(h * dpr))
