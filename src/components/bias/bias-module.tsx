@@ -721,11 +721,11 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
     <Popover
       open={open} onOpenChange={(v) => { if (v) { setQ(""); setSel(0); } setOpen(v); }} focusRef={inputRef} className="w-[340px] overflow-hidden"
       trigger={
-        <button type="button" className={cn("flex items-center gap-2 h-9 pl-1.5 pr-2.5 rounded-lg hover:bg-elevated aria-expanded:bg-elevated-2", PRESS)}>
+        <button type="button" className={cn("group flex items-center gap-2 h-9 pl-[7px] pr-3 rounded-full border border-white/[0.1] bg-elevated hover:bg-elevated-2 hover:border-white/[0.18] aria-expanded:bg-elevated-2 aria-expanded:border-white/[0.18]", PRESS)}>
           <TokenIcon symbol={coin} size={22} />
           <span className="text-[15px] font-semibold text-txt-primary">{coin}</span>
           <span className="text-[11px] text-txt-muted whitespace-nowrap">-PERP</span>
-          <CaretDown size={14} className="text-txt-muted" />
+          <CaretDown size={14} className="text-txt-muted transition-transform duration-200 group-hover:text-txt-primary group-aria-expanded:rotate-180 motion-reduce:transition-none" />
         </button>
       }
     >
