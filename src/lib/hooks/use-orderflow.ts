@@ -801,8 +801,9 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
           const r = raw[id];
           const seed = rec[id];
           if (r.warmingUp && seed && now - seed.t < RECORDER_MAX_AGE_MS) {
-            sm[id].update(seed.score, now);
-            return fromRecorder(r, seed, now);
+            const held = sm[id].update(seed.score, now);
+            // With the recorded hour loaded, this tab's own readings (delta, OI) are already complete.
+            return recentRef.current?.minutes.length ? applySmoothing(r, held) : fromRecorder(r, seed, now);
           }
           return applySmoothing(r, sm[id].update(r.score, now));
         };
