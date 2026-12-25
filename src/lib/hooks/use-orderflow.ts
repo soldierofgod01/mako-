@@ -132,6 +132,8 @@ export interface OrderflowState {
   cohorts: CohortsResponse | null;
   mtf: { "5m": BiasResult; "15m": BiasResult; "1h": BiasResult } | null;
   restored: { minutes: number; gapSec: number } | null;
+  /** The recorded hour is still on its way: the flow card says "Loading" instead of a partial read. */
+  flowLoading: boolean;
   layers: { heat: HeatFrame[]; tape: Trade[]; tick: number } | null;
   chart: {
     /** Coin these candles belong to — guards against a stale coin after a switch. */
@@ -177,6 +179,7 @@ const EMPTY: OrderflowState = {
   cohorts: null,
   mtf: null,
   restored: null,
+  flowLoading: true,
   layers: null,
   chart: null,
 };
@@ -344,6 +347,8 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
     refetchOnWindowFocus: false,
   });
   const recentRef = useRef<FlowRecent | null>(null);
+  const recentPendingRef = useRef(true);
+  recentPendingRef.current = recentQuery.isPending;
   recentRef.current = recentQuery.data && recentQuery.data.coin === coin ? recentQuery.data : null;
 
   // ── Wallet cohorts: slow (server refreshes every 3 min) ──────────
@@ -857,6 +862,7 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
           cohorts: cohortRef.current,
           mtf,
           restored: restoredRef.current,
+          flowLoading: recentPendingRef.current,
           layers: { heat: heatRef.current, tape: trades, tick: ++tickRef.current },
           chart: chartCandles.length
             ? { coin: coinRef.current, interval: iv, candles: chartCandles.slice(), profile: profileRef.current, delta, deltaSource: useHist ? "recorded" : "live" }

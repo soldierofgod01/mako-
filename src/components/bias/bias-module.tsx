@@ -803,13 +803,14 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
   if (!bias) {
     return <div className="ds-panel ds-panel-signature h-[190px] skeleton" />;
   }
-  const d = deltaOf(bias);
+  const loading = of.flowLoading;
+  const d = loading ? undefined : deltaOf(bias);
   const ratio = d?.available && d.meta ? d.meta.ratio : null;
   const warm = Math.min(1, bias.tapeMinutes / warmupFor(bias));
   // Recorder + live trades fill the window at once; without the recorder, only what this tab has seen.
   const winMin = { "5m": 5, "15m": 15, "1h": 60 }[active];
   const seen = bias.flow ? (bias.flow.full ? winMin : Math.floor(bias.flow.min)) : bias.source === "recorder" ? winMin : Math.floor(Math.min(winMin, bias.tapeMinutes));
-  const win = seen >= winMin ? active : `${Math.max(1, seen)}m (of ${active})`;
+  const win = loading || seen >= winMin ? active : `${Math.max(1, seen)}m (of ${active})`;
   const markerLeft = ratio == null ? "50%" : `${50 + Math.max(-1, Math.min(1, ratio / 0.4)) * 50}%`;
   const oi = bias.signals.find((s) => s.id === "oi");
   // Green/red glow follows who is aggressing (net taker volume), stronger past 20% net.
@@ -827,7 +828,7 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
         <div>
           <Tip label="What the tape is doing right now. A description, not a trade call."><div className="ds-label mb-1 w-fit">Flow · last {win}</div></Tip>
           <div className="text-[15px] font-semibold tracking-[-0.01em] leading-none text-txt-primary">
-            {head.text}
+            {loading ? "Loading flow" : head.text}
           </div>
         </div>
         {ratio != null && d?.meta && (
@@ -860,17 +861,17 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
 
       {oi?.available && <p className="mt-3 text-[13px] text-txt-secondary leading-[1.45]">{oi.read}</p>}
 
-      {of.mtf && <MtfRow mtf={of.mtf} active={active} />}
+      {of.mtf && <MtfRow mtf={of.mtf} active={active} loading={loading} />}
 
       {bias.flow?.full && !d?.available && d?.why && <p className="mt-3 text-[13px] text-txt-secondary leading-[1.45]">{d.why}</p>}
 
-      {!bias.flow?.full && of.restored && of.restored.minutes > 0 && (
+      {!loading && !bias.flow && of.restored && of.restored.minutes > 0 && (
         <p className="mt-3 text-[12px] text-txt-muted">
           Resumed {of.restored.minutes} min of saved tape
           {of.restored.gapSec > 90 ? ` · ${Math.round(of.restored.gapSec / 60)} min gap while away (not reconstructed)` : ""}.
         </p>
       )}
-      {bias.warmingUp && !bias.flow?.full && (
+      {bias.warmingUp && !loading && !bias.flow && (
         <div className="mt-4">
           <div className="flex justify-between ds-label mb-1.5">
             <span>Reading the tape — fills in after {warmupFor(bias)} min</span>
@@ -913,20 +914,20 @@ function fmtUsdSigned(x: number): string {
 
 // ─── Multi-timeframe ────────────────────────────────────────────
 
-function MtfRow({ mtf, active }: { mtf: NonNullable<OrderflowState["mtf"]>; active: "5m" | "15m" | "1h" }) {
+function MtfRow({ mtf, active, loading }: { mtf: NonNullable<OrderflowState["mtf"]>; active: "5m" | "15m" | "1h"; loading: boolean }) {
   const items = [mtf["5m"], mtf["15m"], mtf["1h"]];
   return (
     <div className="mt-4">
       <div className="grid grid-cols-3 gap-2">
         {items.map((b) => {
-          const d = deltaOf(b);
+          const d = loading ? undefined : deltaOf(b);
           const need = ({ "5m": 5, "15m": 15, "1h": 60 } as const)[b.horizon];
           const got = Math.max(1, Math.floor(b.flow?.min ?? b.tapeMinutes));
           const r = d?.available && d.meta ? d.meta.ratio : null;
           const tone = r == null ? "text-txt-muted" : sideOf(r) > 0 ? "text-positive" : sideOf(r) < 0 ? "text-negative" : "text-txt-secondary";
           return (
             <div key={b.horizon} className={cn("rounded-lg border px-2.5 py-2 whitespace-nowrap", b.horizon === active ? "border-border-strong bg-elevated/40" : "border-border bg-void")}>
-              <div className="ds-num text-[11px] text-txt-muted">{b.flow?.full
+              <div className="ds-num text-[11px] text-txt-muted">{loading || b.flow?.full
                   ? b.horizon
                   : b.source === "recorder" && !b.flow
                   ? <>{b.horizon}<Tip label="From the 24/7 recorder until this tab's tape warms up"><span className="ml-1">rec</span></Tip></>
@@ -937,7 +938,7 @@ function MtfRow({ mtf, active }: { mtf: NonNullable<OrderflowState["mtf"]>; acti
                 {r == null ? (b.flow?.full ? "—" : "…") : signedShare(r, d?.meta?.capped)}
               </div>
               <div className={cn("text-[12px] font-medium mt-0.5", r == null ? "text-txt-muted" : "text-txt-secondary")}>
-                {r == null ? (b.flow?.full ? "Few trades" : "Warming up") : sideOf(r) > 0 ? "Net buying" : sideOf(r) < 0 ? "Net selling" : "Balanced"}
+                {r == null ? (b.flow?.full ? "Few trades" : loading ? "Loading" : "Warming up") : sideOf(r) > 0 ? "Net buying" : sideOf(r) < 0 ? "Net selling" : "Balanced"}
               </div>
             </div>
           );
