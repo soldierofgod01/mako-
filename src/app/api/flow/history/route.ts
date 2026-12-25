@@ -1,7 +1,7 @@
 // /api/flow/history?coin=BTC&interval=15m — stored aggressive buy/sell volume
-// per candle, from the 24/7 flow recorder (1-min bars, kept 30 days). Lets the
+// per candle, from the 24/7 recorders (1-min bars, kept 30 days; every perp since 25 Dec 2026). Lets the
 // Terminal's Delta and CVD show history instead of starting when the tab opens.
-// Coins the recorder doesn't cover return recorded:false and an empty list.
+// Coins with no recorded bars return recorded:false and an empty list.
 import { NextResponse } from "next/server";
 import { supabaseRpc } from "@/lib/track/supabase";
 import { requireApproved } from "@/lib/api-guard";
