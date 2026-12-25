@@ -3,6 +3,7 @@ import RangeTile from "@/components/RangeTile"
 import SurfaceTile from "@/components/SurfaceTile"
 import Tilt from "@/components/Tilt"
 
+// On phones they sit in one row you swipe; the 3D surface goes last there, because dragging it turns it instead.
 // Four tools the page hasn't shown yet. Only the heatmap is an image; the rest are the app's own charts, fixed. Paid ones use sample numbers.
 const TOOLS: { name: string; line: string; view: React.ReactNode; sample?: boolean }[] = [
   // BTC 15m, 23 Dec 2026, drawn with the app's own heatmap layer from recorded data.
@@ -18,7 +19,7 @@ export default function More() {
       <h2 id="more-title" className="h2">There’s a lot more inside</h2>
       <div className="more-grid">
         {TOOLS.map((t) => (
-          <Tilt key={t.name} className="tool">
+          <Tilt key={t.name} className={t.name.startsWith("3D") ? "tool tool-last" : "tool"}>
             <div className="tool-card">
               <div className="tool-view">{t.view}</div>
               <div className="tool-copy"><h3>{t.name}{t.sample && <small>Sample data</small>}</h3><p>{t.line}</p></div>

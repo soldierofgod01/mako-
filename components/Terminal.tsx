@@ -25,6 +25,8 @@ const FLOW: Record<Win, { net: string; share: number; read: string }> = {
   "15m": { net: "+$4.64M", share: 34, read: "Price up with rising OI — new longs are opening." },
   "1h": { net: "+$14.61M", share: 26, read: "Price up with rising OI — new longs are opening." },
 }
+/** Phones show one of these at a time. */
+const PANES = ["Chart", "Book", "Bias"] as const
 const size = (v: number) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : v >= 100 ? v.toFixed(1) : v.toFixed(3))
 
 /** The app's order book panel on the recorder's book. */
@@ -61,6 +63,7 @@ export default function Terminal({ active }: { active: boolean }) {
   const [book, setBook] = useState(true)
   const [scale, setScale] = useState<"normal" | "pct" | "log">("normal")
   const [reset, setReset] = useState(0)
+  const [pane, setPane] = useState<(typeof PANES)[number]>("Chart")
   useEffect(() => {
     const el = box.current
     if (!el || !active || near) return
@@ -93,7 +96,10 @@ export default function Terminal({ active }: { active: boolean }) {
             </div>
           </div>
 
-          <div className="tm-body" data-bias={bias || undefined} data-book={book || undefined}>
+          <div className="tm-panes" role="group" aria-label="Show" style={{ "--i": PANES.indexOf(pane) } as React.CSSProperties}>
+            {PANES.map((p) => <button key={p} type="button" tabIndex={ti} aria-pressed={p === pane} onClick={() => setPane(p)}>{p}</button>)}
+          </div>
+          <div className="tm-body" data-pane={pane} data-bias={bias || undefined} data-book={book || undefined}>
             <section className="tm-panel tm-chart" aria-label="BTC chart, a snapshot from 24 December 2026">
               <div className="tm-tools">
                 <div className="tm-tfs" role="group" aria-label="Timeframe" style={{ "--i": TFS.indexOf(tf) } as React.CSSProperties}>
