@@ -788,7 +788,7 @@ const ratioOf = (b: BiasResult | null | undefined) => {
 
 /** Headline: one side only when no other window clearly points the other way. */
 function flowHeadline(ratio: number | null, mtf: OrderflowState["mtf"], active: "5m" | "15m" | "1h"): { text: string; side: number } {
-  if (ratio == null) return { text: "Reading the tape", side: 0 };
+  if (ratio == null) return { text: mtf?.[active].flow?.full ? "Few trades" : "Reading the tape", side: 0 };
   const side = sideOf(ratio);
   if (mtf) {
     const others = (["5m", "15m", "1h"] as const).filter((h) => h !== active).map((h) => ({ h, s: sideOf(ratioOf(mtf[h])) }));
@@ -806,9 +806,9 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
   const d = deltaOf(bias);
   const ratio = d?.available && d.meta ? d.meta.ratio : null;
   const warm = Math.min(1, bias.tapeMinutes / warmupFor(bias));
-  // Until this tab's tape covers the window, the live read covers only what's been seen.
+  // Recorder + live trades fill the window at once; without the recorder, only what this tab has seen.
   const winMin = { "5m": 5, "15m": 15, "1h": 60 }[active];
-  const seen = bias.source === "recorder" ? winMin : Math.floor(Math.min(winMin, bias.tapeMinutes));
+  const seen = bias.flow ? (bias.flow.full ? winMin : Math.floor(bias.flow.min)) : bias.source === "recorder" ? winMin : Math.floor(Math.min(winMin, bias.tapeMinutes));
   const win = seen >= winMin ? active : `${Math.max(1, seen)}m (of ${active})`;
   const markerLeft = ratio == null ? "50%" : `${50 + Math.max(-1, Math.min(1, ratio / 0.4)) * 50}%`;
   const oi = bias.signals.find((s) => s.id === "oi");
@@ -862,13 +862,15 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
 
       {of.mtf && <MtfRow mtf={of.mtf} active={active} />}
 
-      {of.restored && of.restored.minutes > 0 && (
+      {bias.flow?.full && !d?.available && d?.why && <p className="mt-3 text-[13px] text-txt-secondary leading-[1.45]">{d.why}</p>}
+
+      {!bias.flow?.full && of.restored && of.restored.minutes > 0 && (
         <p className="mt-3 text-[12px] text-txt-muted">
           Resumed {of.restored.minutes} min of saved tape
           {of.restored.gapSec > 90 ? ` · ${Math.round(of.restored.gapSec / 60)} min gap while away (not reconstructed)` : ""}.
         </p>
       )}
-      {bias.warmingUp && (
+      {bias.warmingUp && !bias.flow?.full && (
         <div className="mt-4">
           <div className="flex justify-between ds-label mb-1.5">
             <span>Reading the tape — fills in after {warmupFor(bias)} min</span>
@@ -919,21 +921,23 @@ function MtfRow({ mtf, active }: { mtf: NonNullable<OrderflowState["mtf"]>; acti
         {items.map((b) => {
           const d = deltaOf(b);
           const need = ({ "5m": 5, "15m": 15, "1h": 60 } as const)[b.horizon];
-          const got = Math.max(1, Math.floor(b.tapeMinutes));
+          const got = Math.max(1, Math.floor(b.flow?.min ?? b.tapeMinutes));
           const r = d?.available && d.meta ? d.meta.ratio : null;
           const tone = r == null ? "text-txt-muted" : sideOf(r) > 0 ? "text-positive" : sideOf(r) < 0 ? "text-negative" : "text-txt-secondary";
           return (
             <div key={b.horizon} className={cn("rounded-lg border px-2.5 py-2 whitespace-nowrap", b.horizon === active ? "border-border-strong bg-elevated/40" : "border-border bg-void")}>
-              <div className="ds-num text-[11px] text-txt-muted">{b.source === "recorder"
+              <div className="ds-num text-[11px] text-txt-muted">{b.flow?.full
+                  ? b.horizon
+                  : b.source === "recorder" && !b.flow
                   ? <>{b.horizon}<Tip label="From the 24/7 recorder until this tab's tape warms up"><span className="ml-1">rec</span></Tip></>
-                  : b.tapeMinutes < need
-                    ? <Tip label={`Only ${got} min of tape so far`}><span>{got}m of {b.horizon}</span></Tip>
+                  : b.flow || b.tapeMinutes < need
+                    ? <Tip label={`Only ${got} min of trades so far`}><span>{got}m of {b.horizon}</span></Tip>
                     : b.horizon}</div>
               <div className={cn("ds-num text-[15px] font-semibold leading-[1.35] mt-0.5", tone)}>
-                {r == null ? "…" : signedShare(r, d?.meta?.capped)}
+                {r == null ? (b.flow?.full ? "—" : "…") : signedShare(r, d?.meta?.capped)}
               </div>
               <div className={cn("text-[12px] font-medium mt-0.5", r == null ? "text-txt-muted" : "text-txt-secondary")}>
-                {r == null ? "Warming up" : sideOf(r) > 0 ? "Net buying" : sideOf(r) < 0 ? "Net selling" : "Balanced"}
+                {r == null ? (b.flow?.full ? "Few trades" : "Warming up") : sideOf(r) > 0 ? "Net buying" : sideOf(r) < 0 ? "Net selling" : "Balanced"}
               </div>
             </div>
           );

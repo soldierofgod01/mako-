@@ -88,6 +88,8 @@ export interface BiasResult {
   /** "recorder" = shown from the 24/7 recorder while this tab's tape warms up. */
   source?: "live" | "recorder";
   recorderAgeSec?: number;
+  /** Minutes of the window covered by recorder + live trades, and trades in it (flow-window.ts). */
+  flow?: { min: number; full: boolean; n: number };
 }
 
 // ─── Tunables ───────────────────────────────────────────────────

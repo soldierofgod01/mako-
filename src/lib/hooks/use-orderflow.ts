@@ -10,6 +10,7 @@ import {
   type BookSample,
   type Candle,
   type CtxSample,
+  type Horizon,
   type Trade,
   whaleThreshold,
 } from "@/lib/bias/engine";
@@ -19,6 +20,7 @@ import { candleDelta } from "@/lib/bias/chart-math";
 import { BiasSmoother, SMOOTH, applySmoothing } from "@/lib/bias/smooth";
 import type { HeatFrame } from "@/lib/bias/footprint";
 import { LiveFeed, type LiveTrade } from "@/lib/bias/live-feed";
+import { flowWindow, withFlow, withRecordedOi, type FlowRecent } from "@/lib/bias/flow-window";
 import { fromRecorder, RECORDER_MAX_AGE_MS, type RecorderRead } from "@/lib/bias/recorder-seed";
 
 const HEAT_KEEP_MS = 45 * 60_000;
@@ -207,6 +209,8 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
   const heatRef = useRef<HeatFrame[]>([]);
   const flowHistRef = useRef<{ coin: string; interval: string; recorded: boolean; bars: Map<number, { buy: number; sell: number }> } | null>(null);
   const tickRef = useRef(0);
+  // From this moment the tape has every trade (Infinity while disconnected).
+  const liveSinceRef = useRef(Infinity);
   const smoothersRef = useRef({ "5m": new BiasSmoother(SMOOTH["5m"]), "15m": new BiasSmoother(SMOOTH["15m"]), "1h": new BiasSmoother(SMOOTH["1h"]) });
 
   function snapshotTape(): TapeState {
@@ -328,6 +332,20 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
   const recRef = useRef<typeof recQuery.data | null>(null);
   recRef.current = recQuery.data && recQuery.data.coin === coin ? recQuery.data : null;
 
+  // ── The last hour from the recorders: fills the flow card's windows at once ──
+  const recentQuery = useQuery({
+    queryKey: ["flow-recent", coin],
+    queryFn: async (): Promise<FlowRecent> => {
+      const res = await fetch(`/api/flow/recent?coin=${encodeURIComponent(coin)}`);
+      if (!res.ok) throw new Error("flow recent failed");
+      return res.json();
+    },
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: false,
+  });
+  const recentRef = useRef<FlowRecent | null>(null);
+  recentRef.current = recentQuery.data && recentQuery.data.coin === coin ? recentQuery.data : null;
+
   // ── Wallet cohorts: slow (server refreshes every 3 min) ──────────
   const cohortQuery = useQuery({
     queryKey: ["bias-cohorts", coin],
@@ -400,6 +418,7 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
     }
     setState({ ...EMPTY, status: statusRef.current });
     send({ method: "subscribe", subscription: { type: "trades", coin } });
+    liveSinceRef.current = wsRef.current?.readyState === WebSocket.OPEN ? Date.now() + 1500 : Infinity;
     if (prev !== coin) send({ method: "unsubscribe", subscription: { type: "candle", coin: prev, interval: intervalRef.current } });
     send({ method: "subscribe", subscription: { type: "candle", coin, interval: intervalRef.current } });
     // Book subscribes once /api/bias tells us the price (see effect above).
@@ -581,6 +600,7 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
         if (cancelled) { try { ws.close(); } catch { /* ignore */ } return; }
         attempt = 0;
         statusRef.current = "live";
+        liveSinceRef.current = Date.now() + 1500; // subscription round trip
         send({ method: "subscribe", subscription: { type: "trades", coin: coinRef.current } });
         send({ method: "subscribe", subscription: { type: "candle", coin: coinRef.current, interval: intervalRef.current } });
         subscribeBook();
@@ -600,6 +620,7 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
       ws.onclose = () => {
         if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
         if (cancelled) return;
+        liveSinceRef.current = Infinity;
         statusRef.current = "connecting";
         if (attempt >= 8) { statusRef.current = "error"; return; }
         const delay = Math.min(30_000, 1000 * 2 ** attempt);
@@ -762,7 +783,7 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
         const input = {
           trades,
           book: bookRef.current,
-          ctx: ctxRef.current,
+          ctx: recentRef.current ? withRecordedOi(ctxRef.current, recentRef.current.oi) : ctxRef.current,
           candles: candlesRef.current,
           volume24hUsd: vol,
           now,
@@ -785,7 +806,10 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
           }
           return applySmoothing(r, sm[id].update(r.score, now));
         };
-        const mtf = { "5m": read("5m"), "15m": read("15m"), "1h": read("1h") };
+        const recent = recentRef.current;
+        const sum = (winMs: number) => flowWindow(recent?.minutes ?? [], trades, liveSinceRef.current, now, winMs);
+        const full = (id: "5m" | "15m" | "1h", h: Horizon) => (recent?.minutes.length ? withFlow(read(id), h, sum) : read(id));
+        const mtf = { "5m": full("5m", H5), "15m": full("15m", H15), "1h": full("1h", H60) };
         // Headline lean follows the chart timeframe.
         const bias = mtf[horizonForInterval(intervalRef.current)];
 
