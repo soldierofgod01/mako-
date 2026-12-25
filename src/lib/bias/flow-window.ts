@@ -38,14 +38,16 @@ export function flowWindow(rec: FlowRecent["minutes"], trades: Trade[], liveSinc
   const liveFrom = Math.max(liveSince, lastRec, now - winMs);
   if (liveFrom < now) addLive(liveFrom, now + MIN); // + a minute: trade clocks can run slightly ahead
   out.coveredMs = Math.max(0, Math.min(winMs, now - liveFrom));
-  // 2. Recorded minutes, newest first, until the window is full. The oldest one counts pro rata.
+  // 2. Recorded minutes, newest first, until the window is full. The oldest one is cut
+  //    at the exact time when this tab saw it, and counted pro rata when it didn't.
   if (lastRec) {
     const floor = now - winMs - MAX_SHIFT_MS;
     for (let m = lastRec - MIN; m + MIN > floor && out.coveredMs < winMs; m -= MIN) {
       const end = Math.min(m + MIN, now);
       const len = Math.min(end - m, winMs - out.coveredMs);
       const r = by.get(m);
-      if (r) {
+      if (len < MIN && m >= liveSince) addLive(end - len, end); // the tab saw this minute: exact
+      else if (r) {
         const k = len / MIN;
         out.buy += r[1] * k; out.sell += r[2] * k; out.n += r[3] * k;
         out.coveredMs += len;
