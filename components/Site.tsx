@@ -21,10 +21,27 @@ export function SiteNav({ home = true }: { home?: boolean }) {
               <DiscordMark size={20} />
             </a>
             <a href="https://app.makoapp.xyz" className="nav-login">Log in</a>
-            <a href={home ? "#join" : "#join-close"} className="nav-cta">Join the waitlist</a>
+            <a href={home ? "#join" : "/#join"} className="nav-cta">Join the waitlist</a>
           </div>
         </div>
       </header>
+  )
+}
+
+/** Disclaimer and links; shared by the homepage ending and the legal pages. */
+export function SiteFoot() {
+  return (
+    <div className="foot-in">
+      <p>Market information, not financial advice. Trading perpetuals carries a high risk of loss.</p>
+      <div className="foot-right">
+        <a href={DISCORD} className="foot-link" target="_blank" rel="noopener noreferrer">
+          <DiscordMark size={16} />
+          Discord
+        </a>
+        <a href="/terms" className="foot-link">Terms</a>
+        <span>© {new Date().getFullYear()} Mako</span>
+      </div>
+    </div>
   )
 }
 
@@ -40,16 +57,7 @@ export function SiteEnd() {
         </div>
       </section>
       <footer className="foot">
-        <div className="foot-in">
-          <p>Market information, not financial advice. Trading perpetuals carries a high risk of loss.</p>
-          <div className="foot-right">
-            <a href={DISCORD} className="foot-link" target="_blank" rel="noopener noreferrer">
-              <DiscordMark size={16} />
-              Discord
-            </a>
-            <span>© {new Date().getFullYear()} Mako</span>
-          </div>
-        </div>
+        <SiteFoot />
         <EndMark />
       </footer>
     </>

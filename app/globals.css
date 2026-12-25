@@ -598,3 +598,27 @@ button, input { font: inherit; }
   .wordmark { font-size: 24px; }
   .nav-in { padding: 0 12px; }
 }
+
+/* legal pages: contents on the left, text on the right */
+.legal { max-width: 1240px; margin: 0 auto; padding: 148px 24px 96px; display: grid; grid-template-columns: 260px minmax(0, 700px); column-gap: 88px; align-items: start; }
+.legal h1 { grid-column: 1 / -1; margin: 0 0 48px; font-family: var(--display); font-weight: 600; font-size: clamp(38px, 4.3vw, 60px); line-height: 1.05; letter-spacing: -0.035em; }
+.legal-toc { position: sticky; top: 32px; max-height: calc(100vh - 64px); overflow-y: auto; }
+.legal-toc ol { margin: 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.4; }
+.legal-toc a { display: block; padding: 6px 0; color: var(--muted); transition: color 0.15s; }
+.legal-toc a:hover { color: var(--ink); }
+.legal article { font-size: 16px; line-height: 1.65; color: rgba(11, 18, 32, 0.78); overflow-wrap: break-word; }
+.legal article strong { color: var(--ink); font-weight: 600; }
+.legal article a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.legal article p { margin: 0 0 16px; }
+.legal article h2 { margin: 56px 0 20px; font-family: var(--display); font-weight: 600; font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; color: var(--ink); scroll-margin-top: 24px; }
+.legal article h3 { margin: 24px 0 6px; font-size: 16px; font-weight: 600; line-height: 1.4; color: var(--ink); scroll-margin-top: 24px; }
+.legal article ul { margin: 0 0 16px; padding-left: 20px; list-style: disc; }
+.legal article li { margin-bottom: 8px; }
+.legal mark { background: #ffe58a; color: var(--ink); padding: 1px 4px; border-radius: 4px; }
+.foot-plain { padding: 28px 0 40px; border-top: 1px solid var(--line); }
+@media (max-width: 900px) {
+  .legal { display: block; padding: 112px 24px 64px; }
+  .legal h1 { margin-bottom: 28px; }
+  .legal-toc { display: none; }
+}
+@media (max-width: 640px) { .legal { padding: 100px 16px 56px; } .legal article h2 { margin-top: 44px; font-size: 23px; } }
