@@ -1,0 +1,13 @@
+name: tmp-bars-dryrun
+on: { push: { branches: ["test/all-coin-flow-dryrun"] } }
+permissions: { contents: read }
+jobs:
+  dry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npx -y tsx@4 recorder/wallets.ts
+        env: { WALLETS_DRY_RUN: "1", RUN_MINUTES: "11", RUN_MODE: "force" }
