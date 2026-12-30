@@ -19,12 +19,13 @@ import { NextResponse } from "next/server";
 import { isApproved } from "@/lib/approval";
 
 const isAuthPage = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)", "/sso-callback(.*)"]);
+const isPublicFile = createRouteMatcher(["/.well-known/security.txt"]);
 const isCronApi = createRouteMatcher(["/api/track/market", "/api/track/tick", "/api/track/options", "/api/billing/nowpayments", "/api/billing/dodo"]);
 const isApi = createRouteMatcher(["/api(.*)", "/trpc(.*)"]);
 
 export default clerkMiddleware(
   async (auth, req) => {
-    if (isAuthPage(req) || isCronApi(req)) return;
+    if (isAuthPage(req) || isCronApi(req) || isPublicFile(req)) return;
     if (isApi(req)) {
       const { userId } = await auth();
       if (!userId) return NextResponse.json({ error: "Sign in required" }, { status: 401 });

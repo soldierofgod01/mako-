@@ -1,0 +1,4 @@
+Contact: mailto:support@makoapp.xyz
+Expires: 2027-12-29T00:00:00.000Z
+Preferred-Languages: en
+Canonical: https://app.makoapp.xyz/.well-known/security.txt
