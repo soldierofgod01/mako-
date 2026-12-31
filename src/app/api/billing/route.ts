@@ -19,6 +19,7 @@ import { arbStartBlock } from "@/lib/billing/detect";
 import { createInvoice, nowpaymentsConfigured } from "@/lib/billing/nowpayments";
 import { createCheckout, dodoConfigured, portalLink, productFor } from "@/lib/billing/dodo";
 import { PAY_ADDRESS, type BillingState } from "@/lib/billing/plans";
+import { overLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +62,10 @@ export async function POST(req: Request) {
   if (!billingConfigured()) return NextResponse.json({ error: "Billing not configured" }, { status: 503 });
   let body: { action?: string; network?: string; payer?: string; period?: string };
   try { body = await req.json(); } catch { return NextResponse.json({ error: "Bad JSON" }, { status: 400 }); }
+  if (body.action === "create" || body.action === "card") {
+    const limited = await overLimit("mako-checkout", userId, req.headers, "Too many checkout attempts. Wait 10 minutes and try again");
+    if (limited) return limited;
+  }
   const user = await currentUser();
   const admin = !!user && isAdmin(user);
   try {

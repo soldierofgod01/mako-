@@ -11,12 +11,14 @@
 //   /api/billing/dodo likewise for Dodo card subscriptions (lib/billing/dodo.ts).
 // • The order-flow recorder (GitHub Actions) no longer calls Mako's API;
 //   it builds the wallet cohorts itself (recorder/record.ts).
+// • Signed-in API calls are rate limited per user (lib/rate-limit.ts).
 // • Every data route also checks for itself (lib/api-guard.ts), so a
 //   proxy bypass alone doesn't expose data.
 // ════════════════════════════════════════════════════════════════
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { isApproved } from "@/lib/approval";
+import { limitFor, overLimit } from "@/lib/rate-limit";
 
 const isAuthPage = createRouteMatcher(["/sign-in(.*)", "/sign-up(.*)", "/sso-callback(.*)"]);
 const isPublicFile = createRouteMatcher(["/.well-known/security.txt"]);
@@ -29,6 +31,8 @@ export default clerkMiddleware(
     if (isApi(req)) {
       const { userId } = await auth();
       if (!userId) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
+      const limited = await overLimit(limitFor(req.nextUrl.pathname), userId, req.headers);
+      if (limited) return limited;
       if (!(await isApproved(userId))) return NextResponse.json({ error: "Beta access required" }, { status: 403 });
       return;
     }

@@ -13,6 +13,8 @@ export const SCREENER_KEY = ["screener-v3"];
 export async function fetchScreener(): Promise<ScreenerResp> {
   const r = await fetch("/api/screener");
   if (r.ok) return r.json();
+  // Over the rate limit: the fallback below would only add another request.
+  if (r.status === 429) throw new Error("screener rate limited");
   // Server couldn't reach Hyperliquid (usually HL rate-limiting Vercel's
   // shared IPs). Fetch the market list from this browser and let the
   // server build the rest from it.
