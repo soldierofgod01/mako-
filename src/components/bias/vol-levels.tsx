@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 //   ranges options priced (today, this week, 30 days) underneath on the same price
 //   scale. Same walls and ranges as the Terminal chart's "Options levels" indicator
 //   (lib/vol/levels.ts).
-//   Open interest card: calls up and puts down at each expiry, with its size and max pain underneath.
+//   Open interest card: what is still open after each expiry, calls up and puts down, stepping down over time.
 // Walls say where open interest sits, never which way dealers hedge.
 // ════════════════════════════════════════════════════════════════
 
@@ -253,95 +253,137 @@ export interface ExpiryOi { expiry: number; days: number; call: number; put: num
 
 const daysLeft = (d: number) => (d < 1 ? `${Math.max(1, Math.round(d * 24))} hours` : `${Math.round(d)} ${Math.round(d) === 1 ? "day" : "days"}`);
 
-/** Headline = the dates that hold most of it; under it, how much, how soon, and which side it leans to. */
+/** Headline = the next big date and what goes with it; under it, how that compares with the biggest one. */
 export function oiExpiryRead(rows: ExpiryOi[], spot: number): { head: string; sub: string } {
   const size = (r: ExpiryOi) => r.call + r.put;
   const tot = rows.reduce((a, r) => a + size(r), 0);
   if (!(tot > 0)) return { head: "", sub: "" };
-  const top = rows.slice().sort((a, b) => size(b) - size(a));
-  const share = (r: ExpiryOi) => (size(r) / tot) * 100;
-  const lean = (r: ExpiryOi) => { const c = (r.call / size(r)) * 100; return c >= 55 ? "leans to calls" : c <= 45 ? "leans to puts" : "is split evenly"; };
-  const pick = share(top[0]) > 50 || !top[1] ? [top[0]] : share(top[0]) + share(top[1]) > 50 ? [top[0], top[1]].sort((p, q) => p.expiry - q.expiry) : [top[0]];
-  const both = pick.reduce((a, r) => a + share(r), 0);
-  const names = pick.map((r) => fmtExpiry(r.expiry)).join(" and ");
-  const head = both > 50 ? `Over half expires on ${names}` : `Biggest expiry is ${names}, ${both.toFixed(0)}% of it`;
-  const each = pick.map((r) => `${usdShort(size(r) * spot)} in ${daysLeft(r.days)}`);
-  const sub = pick.length === 1 ? `${each[0]}; it ${lean(pick[0])}.`
-    : lean(pick[0]) === lean(pick[1]) ? `${each.join(" and ")}. Each ${lean(pick[0])}.`
-    : `${pick.map((r, i) => `${each[i]} ${lean(r).replace("leans", "leaning").replace("is split", "split")}`).join(", ")}.`;
-  return { head, sub };
+  const top = rows.reduce((m, r) => (size(r) > size(m) ? r : m), rows[0]);
+  const next = rows.find((r) => size(r) / tot >= 0.2) ?? top;
+  const usd = (r: ExpiryOi) => usdShort(size(r) * spot);
+  const head = `${usd(next)} drops off on ${fmtExpiry(next.expiry)}`;
+  const more = next === top ? `That's the biggest step: ${((size(top) / tot) * 100).toFixed(0)}% of everything open, in ${daysLeft(top.days)}.` : `The biggest step comes on ${fmtExpiry(top.expiry)}, when ${usd(top)} goes.`;
+  return { head, sub: `${more} The shape is what's left after each expiry if nothing new is opened.` };
 }
 
 export function OiExpiryCard({ coin, rows: all, spot, thin, className }: { coin: string; rows: ExpiryOi[]; spot: number; thin?: boolean; className?: string }) {
-  const tot = all.reduce((a, r) => a + r.call + r.put, 0);
-  // Expiries under 1% would only be empty columns; they're counted in a note instead.
-  const rows = all.filter((r) => r.call + r.put >= tot * 0.01);
-  if (!(tot > 0) || !rows.length) return null;
-  const small = all.filter((r) => r.call + r.put > 0).length - rows.length;
+  const open = all.filter((r) => r.call + r.put > 0);
+  const tot = open.reduce((a, r) => a + r.call + r.put, 0);
+  // A far-off expiry with under 1% would stretch the chart for nothing.
+  let last = open.length - 1;
+  while (last > 0 && open[last].call + open[last].put < tot * 0.01) last--;
+  const rows = open.slice(0, last + 1), cut = open.length - rows.length;
+  if (!rows.length) return null;
   const { head, sub } = oiExpiryRead(rows, spot);
   return (
     <section data-pop-rest="" className={cn("relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4", className)}>
       <h3 className={CARD_TITLE}>{coin} Open Interest by Expiry</h3>
       <p className="mt-1 ds-num text-[24px] leading-[1.1] font-semibold tracking-[-0.02em] text-txt-primary">{head}</p>
       <p className="mt-1.5 ds-num text-[13px] leading-[1.45] text-txt-secondary">{sub}</p>
-      <div className="mt-4" style={{ height: thin ? 320 : 346 }}><ExpirySkyline rows={rows} tot={tot} spot={spot} pain={!thin} /></div>
+      <div className="mt-4" style={{ height: thin ? 390 : 412 }}><Runoff rows={rows} spot={spot} pain={!thin} /></div>
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-txt-secondary">
         <Swatch color={CALL_C}>Calls</Swatch>
         <Swatch color={PUT_C}>Puts</Swatch>
-        <span className="text-txt-muted">{thin ? "" : "Max pain: the strike where that expiry's options pay holders the least."}{small > 0 ? ` ${small} ${small === 1 ? "expiry" : "expiries"} under 1% not shown.` : ""}</span>
+        <span className="text-txt-muted">Early dates are spread out so you can read them.{thin ? "" : " Max pain: the strike where that expiry's options pay holders the least."}{cut > 0 ? ` ${cut} later ${cut === 1 ? "expiry" : "expiries"} under 1% not shown.` : ""}</span>
       </div>
     </section>
   );
 }
 
-/** The strike chart's twin: one column per expiry, calls up and puts down, facts lined up underneath. */
-function ExpirySkyline({ rows, tot, spot, pain }: { rows: ExpiryOi[]; tot: number; spot: number; pain: boolean }) {
+/** Open interest still standing over time: calls above the middle, puts below, one step down per expiry.
+ *  The cursor is a moment in time: everything before it has expired and goes dark. */
+function Runoff({ rows, spot, pain }: { rows: ExpiryOi[]; spot: number; pain: boolean }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
   const { x: cx, on, move, leave } = useCursorLight();
   const gid = useId().replace(/:/g, "");
-  const L = 88, step = Math.max(1, (w - L) / rows.length), X = (i: number) => L + step * (i + 0.5);
-  const lines = pain ? 3 : 2, FACT = h - lines * 26 + 14, DATE = FACT - 26, top = 38, bottom = DATE - 46;
-  const maxC = Math.max(...rows.map((r) => r.call)), maxP = Math.max(...rows.map((r) => r.put));
-  const k = (bottom - top) / (maxC + maxP || 1), base = top + maxC * k;
-  const barW = Math.min(44, step * 0.5);
-  const tight = step < 88;
-  const text = (i: number, y: number, s: string, o: number, weight = 400, size = 12) => (
-    <text key={`${i}-${y}`} x={X(i)} y={y} textAnchor="middle" fontSize={size} fontWeight={weight} fontFamily={NUM} opacity={o} className="fill-txt-primary">{s}</text>
+  const L = 72, R = 36, far = rows[rows.length - 1].days;
+  // √time, so the crowded first weeks get room.
+  const X = (d: number) => L + Math.max(1, w - L - R) * Math.sqrt(Math.max(0, d) / far);
+  const lines = pain ? 3 : 2, FACT = h - lines * 21 + 12, top = 26, bottom = FACT - 34;
+  const callTot = rows.reduce((a, r) => a + r.call, 0), putTot = rows.reduce((a, r) => a + r.put, 0), tot = callTot + putTot;
+  const k = (bottom - top) / tot, base = top + callTot * k;
+
+  const steps = rows.map((r, i) => {
+    const gone = rows.slice(0, i);
+    const call = callTot - gone.reduce((a, q) => a + q.call, 0), put = putTot - gone.reduce((a, q) => a + q.put, 0);
+    return { r, x0: i ? X(rows[i - 1].days) : L, x1: X(r.days), call, put, share: ((r.call + r.put) / tot) * 100 };
+  });
+  const edge = (side: "call" | "put") => steps.map((s) => { const y = side === "call" ? base - 1 - s.call * k : base + 1 + s.put * k; return `${s.x0.toFixed(1)},${y.toFixed(1)}L${s.x1.toFixed(1)},${y.toFixed(1)}`; }).join("L");
+  const area = (side: "call" | "put") => { const y = side === "call" ? base - 1 : base + 1; return `M${L},${y}L${edge(side)}L${steps[steps.length - 1].x1.toFixed(1)},${y}Z`; };
+  const end = steps[steps.length - 1].x1;
+
+  // Dates under the chart: biggest first, none closer than its text needs.
+  const named: typeof steps = [];
+  for (const s of steps.slice().sort((a, b) => b.share - a.share)) if (s.share >= 1 && !named.some((q) => Math.abs(q.x1 - s.x1) < 62)) named.push(s);
+
+  // The cursor as a moment in time.
+  const x = Math.min(Math.max(cx, L), end);
+  const t = far * Math.pow((x - L) / Math.max(1, w - L - R), 2);
+  const at = steps.find((s) => s.r.days > t) ?? steps[steps.length - 1];
+  const nowMs = rows[0].expiry - rows[0].days * 86_400_000;
+  const chip = fmtExpiry(nowMs + t * 86_400_000);
+  const flip = x > w - 90;
+  const shape = (
+    <>
+      <path d={area("call")} fill={`url(#${gid}-c)`} />
+      <path d={area("put")} fill={`url(#${gid}-p)`} />
+      <path d={`M${edge("call")}`} fill="none" stroke={CALL_C} strokeWidth={2} strokeLinejoin="round" />
+      <path d={`M${edge("put")}`} fill="none" stroke={PUT_C} strokeWidth={2} strokeLinejoin="round" />
+      {steps.filter((s) => s.share >= 20).map((s) => (
+        <g key={s.r.expiry}>
+          <rect x={s.x1 - 2} y={base - 1 - s.call * k - 1} width={4} height={s.r.call * k + 2} rx={2} fill={CALL_C} />
+          <rect x={s.x1 - 2} y={base + 1 + (s.put - s.r.put) * k - 1} width={4} height={s.r.put * k + 2} rx={2} fill={PUT_C} />
+        </g>
+      ))}
+    </>
   );
+  const value = (y: number, s: string) => (
+    <text x={x + (flip ? -10 : 10)} y={y} textAnchor={flip ? "end" : "start"} fontSize={13} fontWeight={600} fontFamily={NUM} className="fill-txt-primary" stroke="#0D0D10" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">{s}</text>
+  );
+  const fact = (s: (typeof steps)[number], i: number, txt: string, strong: boolean, bold = false) => (
+    <text key={i} x={s.x1} y={FACT + i * 21} textAnchor="middle" fontSize={i ? 12 : 13} fontWeight={bold ? 600 : 400} fontFamily={NUM} className={strong ? "fill-txt-primary" : "fill-txt-secondary"}
+      opacity={i ? 1 : 1 - on * Math.min(1, 3 * glow(s.x1 - x, 62))}>{txt}</text>
+  );
+
   return (
     <div ref={ref} className="relative h-full select-none cursor-crosshair" onPointerLeave={leave} onPointerMove={move}>
       {w > 0 && h > 0 && (
         <svg width={w} height={h} className="block absolute inset-0" style={{ fontVariantNumeric: "tabular-nums" }}>
           <defs>
-            <linearGradient id={`${gid}-c`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={CALL_C} /><stop offset="1" stopColor={CALL_C} stopOpacity={0.25} /></linearGradient>
-            <linearGradient id={`${gid}-p`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={PUT_C} stopOpacity={0.25} /><stop offset="1" stopColor={PUT_C} /></linearGradient>
-            <linearGradient id={`${gid}-l`} x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#fff" stopOpacity={0} /><stop offset="0.5" stopColor="#fff" stopOpacity={0.07} /><stop offset="1" stopColor="#fff" stopOpacity={0} /></linearGradient>
+            <linearGradient id={`${gid}-c`} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={top} y2={base}><stop offset="0" stopColor={CALL_C} stopOpacity={0.62} /><stop offset="1" stopColor={CALL_C} stopOpacity={0.12} /></linearGradient>
+            <linearGradient id={`${gid}-p`} gradientUnits="userSpaceOnUse" x1={0} x2={0} y1={base} y2={bottom}><stop offset="0" stopColor={PUT_C} stopOpacity={0.12} /><stop offset="1" stopColor={PUT_C} stopOpacity={0.62} /></linearGradient>
+            <clipPath id={`${gid}-l`}><rect x={0} y={0} width={x} height={h} /></clipPath>
+            <clipPath id={`${gid}-r`}><rect x={x} y={0} width={Math.max(0, w - x)} height={h} /></clipPath>
           </defs>
-          {on > 0 && <rect x={Math.max(L, cx) - step * 0.75} y={0} width={step * 1.5} height={h} fill={`url(#${gid}-l)`} opacity={on} pointerEvents="none" />}
-          {rows.map((r, i) => {
-            const t = r.call + r.put, share = (t / tot) * 100, big = share >= 20, g = glow(X(i) - Math.max(cx, X(0)), step), x = X(i) - barW / 2;
-            const o = mix(big ? 1 : 0.6, mix(0.32, 1, g), on);
-            // Text brightness follows the same light; small columns only show their amounts near the cursor.
-            const t1 = mix(big ? 1 : 0.68, mix(0.6, 1, g), on), t2 = mix(0.68, mix(0.6, 1, g), on);
-            const tip = share >= 8 ? t1 : g * on, wt = big ? 600 : 400;
+          <g className="mako-reveal">
+            {on > 0 ? <><g clipPath={`url(#${gid}-l)`} opacity={mix(1, 0.28, on)}>{shape}</g><g clipPath={`url(#${gid}-r)`}>{shape}</g></> : shape}
+          </g>
+          {steps.filter((s) => s.share >= 20 && s.x1 + 118 < w).map((s) => {
+            const was = base - s.call * k, is = base - (s.call - s.r.call) * k;
+            return <g key={s.r.expiry} opacity={1 - on * Math.min(1, 3 * glow(s.x1 + 56 - x, 120))}><text x={s.x1 + 12} y={Math.min(was + 14, is - 8)} fontSize={13} fontWeight={600} fontFamily={NUM} className="mako-fade fill-txt-primary" style={{ animationDelay: "500ms" }}>{usdShort((s.r.call + s.r.put) * spot)} expires</text></g>;
+          })}
+          {["Expiry", "Size", ...(pain ? ["Max pain"] : [])].map((n, i) => <text key={n} x={0} y={FACT + i * 21} fontSize={12} fontWeight={500} className="fill-txt-secondary">{n}</text>)}
+          {named.map((s) => {
+            const big = s.share >= 20;
             return (
-              <g key={r.expiry}>
-                <g opacity={o}>
-                  <g className="mako-grow" style={{ animationDelay: `${i * 30}ms` }}><rect x={x} y={base - 1 - r.call * k} width={barW} height={r.call * k} rx={4} fill={`url(#${gid}-c)`} /></g>
-                  <g className="mako-grow" style={{ transformOrigin: "50% 0", animationDelay: `${i * 30}ms` }}><rect x={x} y={base + 1} width={barW} height={r.put * k} rx={4} fill={`url(#${gid}-p)`} /></g>
-                </g>
-                {tip > 0 && text(i, base - r.call * k - 9, usdShort(r.call * spot), tip, wt)}
-                {tip > 0 && text(i, base + r.put * k + 18, usdShort(r.put * spot), tip, wt)}
-                {text(i, DATE, fmtExpiry(r.expiry), t1, 600, 13)}
-                {text(i, FACT, daysLeft(r.days), t2)}
-                {text(i, FACT + 26, tight ? usdShort(t * spot) : `${usdShort(t * spot)} · ${share.toFixed(0)}%`, t1, wt)}
-                {pain && text(i, FACT + 52, r.pain == null ? "–" : tight ? fmtPx(r.pain) : `${fmtPx(r.pain)} (${fmtPct(pctFrom(r.pain, spot))})`, t1)}
+              <g key={s.r.expiry}>
+                {fact(s, 0, fmtExpiry(s.r.expiry), big, true)}
+                {fact(s, 1, usdShort((s.r.call + s.r.put) * spot), big, big)}
+                {pain && fact(s, 2, s.r.pain == null ? "–" : fmtPx(s.r.pain), big)}
               </g>
             );
           })}
-          {["Time left", "Total", ...(pain ? ["Max pain"] : [])].map((n, i) => (
-            <text key={n} x={0} y={FACT + i * 26} fontSize={12} fontWeight={500} className="fill-txt-secondary">{n}</text>
-          ))}
+          {on > 0 && (
+            <g opacity={on} pointerEvents="none">
+              <line x1={x} x2={x} y1={top - 4} y2={FACT - 14} stroke="rgba(255,255,255,0.4)" />
+              {[base - 1 - at.call * k, base + 1 + at.put * k].map((y, i) => <circle key={i} cx={x} cy={y} r={4.5} fill={i ? PUT_C : CALL_C} stroke="#0D0D10" strokeWidth={2} />)}
+              {value(Math.max(top - 8, base - at.call * k - 10), usdShort(at.call * spot))}
+              {value(base + at.put * k + 20, usdShort(at.put * spot))}
+              <rect x={x - 28} y={FACT - 14} width={56} height={20} rx={6} fill="#2A2A30" />
+              <text x={x} y={FACT} textAnchor="middle" fontSize={12} fontWeight={600} fontFamily={NUM} className="fill-txt-primary">{chip}</text>
+              <text x={w - 2} y={11} textAnchor="end" fontSize={12} fontFamily={NUM} className="fill-txt-primary">{usdShort((at.call + at.put) * spot)} still open, {(((at.call + at.put) / tot) * 100).toFixed(0)}% of today&apos;s. Next off: {usdShort((at.r.call + at.r.put) * spot)} on {fmtExpiry(at.r.expiry)}</text>
+            </g>
+          )}
         </svg>
       )}
     </div>
