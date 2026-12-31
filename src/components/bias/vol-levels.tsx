@@ -356,7 +356,7 @@ export function OiExpiryCard({ coin, rows: all, spot, className }: { coin: strin
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
         <div className="min-w-0">
           <h3 className={CARD_TITLE}>{coin} Open Interest by Expiry</h3>
-          <p className="mt-0.5 ds-num text-[15px] leading-5 font-semibold tracking-[-0.01em] text-txt-primary">{oiExpiryHead(rows)}</p>
+          <p className="mt-1 ds-num text-[13px] leading-[1.45] text-txt-secondary">{oiExpiryHead(rows)}</p>
         </div>
         <div className="ds-num flex items-center gap-x-5 text-[12px] leading-5 text-txt-secondary">
           {hot && <span className="text-txt-primary">{fmtExpiry(hot.expiry)}, {hot.days < 1 ? `${Math.max(1, Math.round(hot.days * 24))}h` : `${Math.round(hot.days)}d`} left</span>}

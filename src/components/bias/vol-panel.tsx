@@ -167,7 +167,7 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
           <div key={t.label} data-pop="" className="rounded-lg border border-border bg-tile px-4 py-3 flex flex-col mako-rise" style={{ animationDelay: `${i * 50}ms` }}>
             <h3 className={cn(CARD_TITLE, "truncate")}>{t.label}</h3>
             <div className="mt-0.5 flex items-baseline gap-2 min-w-0">
-              <span className={cn("ds-num text-[15px] font-semibold whitespace-nowrap", t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>
+              <span className={cn("ds-num text-[20px] leading-7 font-semibold tracking-[-0.01em] whitespace-nowrap", t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>
                 {t.value}
               </span>
               {t.sub && <span className="ds-num text-[12px] text-txt-muted truncate">{t.sub}</span>}
