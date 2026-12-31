@@ -108,6 +108,11 @@ export function AuthCard() {
       setMode("signin");
       setStep("code");
     } catch (err) {
+      if (errCode(err) === "session_exists") {
+        // Already signed in (e.g. the page was left open): open the app instead of a dead end.
+        window.location.assign("/");
+        return;
+      }
       if (errCode(err) === "form_identifier_not_found") {
         // New user → create the account and verify the email
         try {
