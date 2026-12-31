@@ -7,10 +7,12 @@ import { REPLY_TO } from "./send";
 
 const APP = (process.env.MAKO_APP_URL || "https://app.makoapp.xyz").replace(/\/$/, "");
 
+const PLAN = `${APP}/?plan=open`; // opens Settings → Plan
+
 const PRO_FEATURES = [
-  "Bias card on every coin",
+  "Bias read on every coin",
   "Positioning map in the Screener",
-  "Analytics: Key levels, Market pulse, Volatility and Cost basis",
+  "Analytics: Key levels, Market pulse, Volatility, Options and Cost basis",
 ];
 
 export function fmtDate(iso: string | null | undefined) {
@@ -101,17 +103,21 @@ function receiptRows(p: PaymentInfo): Row[] {
 
 export function welcomeEmail(p: PaymentInfo) {
   const founder = p.plan === "founder";
+  const card = p.source === "dodo";
   return build("Welcome to Mako Pro", {
     title: "Welcome to Mako Pro",
     paras: [
-      `Your payment went through and Pro is on until <b>${fmtDate(p.ends)}</b>.`,
-      founder
-        ? "You're on the founder price. It stays yours for as long as you keep renewing, with a 7-day grace period if you're late."
-        : "Everything below is unlocked now. Refresh Mako if you had it open.",
-      "Now unlocked:",
+      card
+        ? "Your payment went through and Pro is on. Your card renews it automatically. You can cancel any time in Mako under Settings → Plan."
+        : `Your payment went through and Pro is on until <b>${fmtDate(p.ends)}</b>.`,
+      ...(founder
+        ? [`You're on the founder price. It stays yours for as long as you ${card ? "stay subscribed" : "keep renewing"}, with a 7-day grace period if Pro runs out.`]
+        : []),
+      ...(card ? ["Dodo Payments handles card billing for Mako, so your receipt comes from them in a separate email."] : []),
+      "Now unlocked (refresh Mako if you had it open):",
     ],
     list: PRO_FEATURES,
-    rows: receiptRows(p),
+    rows: card ? undefined : receiptRows(p),
     button: { label: "Open Mako", href: APP },
   });
 }
@@ -125,31 +131,48 @@ export function receiptEmail(p: PaymentInfo) {
   });
 }
 
-/** Mako plans are prepaid: nothing renews on its own, hence the reminders. */
-export function reminderEmail(kind: "remind5" | "remind1", until: string, founder: boolean) {
-  const subject = kind === "remind1" ? `Last reminder: your Mako Pro ends ${fmtDate(until)}` : `Your Mako Pro ends on ${fmtDate(until)}`;
-  return build(subject, {
-    title: kind === "remind1" ? "Your Mako Pro ends soon" : `Your Mako Pro ends on ${fmtDate(until)}`,
-    paras: [
-      `Mako plans don't renew automatically, so Pro switches off on <b>${fmtDate(until)}</b> unless you renew.`,
-      founder
-        ? "Renew in Mako under Settings → Plan. Renewing keeps your founder price; any time left is added on top, so renewing early loses nothing."
-        : "Renew in Mako under Settings → Plan. Any time left is added on top, so renewing early loses nothing.",
-    ],
-    button: { label: "Renew Pro", href: APP },
+/**
+ * prepaid      paid with crypto, nothing renews on its own
+ * given        Pro added by hand (beta testers), never paid
+ * card_ended   card subscription cancelled
+ * card_failed  the card couldn't be charged
+ * Card subscriptions that renew normally get no reminders.
+ */
+export type Who = "prepaid" | "given" | "card_ended" | "card_failed";
+
+export function reminderEmail(kind: "remind5" | "remind1", until: string, founder: boolean, who: Who = "prepaid") {
+  const day = fmtDate(until);
+  const last = kind === "remind1";
+  const why: Record<Who, string> = {
+    prepaid: `This plan doesn't renew automatically, so Pro switches off on <b>${day}</b> unless you renew.`,
+    given: `We added Pro to your account for free. It switches off on <b>${day}</b>, and you won't be charged.`,
+    card_ended: `Your card subscription is cancelled, so you won't be charged again. Pro switches off on <b>${day}</b>.`,
+    card_failed: `We couldn't charge your card, so Pro switches off on <b>${day}</b> unless the payment goes through.`,
+  };
+  const next: Record<Who, string> = {
+    prepaid: `Renew in Mako under Settings → Plan. ${founder ? "Renewing keeps your founder price, and any" : "Any"} time left is added on top, so renewing early loses nothing.`,
+    given: `To keep Pro, choose a plan in Mako under Settings → Plan.${founder ? " The founder price is held for you." : ""}`,
+    card_ended: `Changed your mind? You can subscribe again under Settings → Plan.${founder ? " Your founder price is held for 7 days after Pro ends." : ""}`,
+    card_failed: `Update your card in Mako under Settings → Plan → Manage billing.${founder ? " That also keeps your founder price." : ""}`,
+  };
+  return build(last ? `Last reminder: your Mako Pro ends ${day}` : `Your Mako Pro ends on ${day}`, {
+    title: last ? "Your Mako Pro ends soon" : `Your Mako Pro ends on ${day}`,
+    paras: [why[who], next[who]],
+    button: { label: who === "card_failed" ? "Update card" : who === "prepaid" ? "Renew Pro" : "See plans", href: PLAN },
   });
 }
 
-export function expiredEmail(until: string, founder: boolean) {
+export function expiredEmail(until: string, founder: boolean, who: Who = "prepaid") {
   const keepBy = fmtDate(new Date(Date.parse(until) + 7 * 86_400_000).toISOString());
+  const verb = who === "given" ? "Choose a plan" : "Renew";
   return build("Your Mako Pro has ended", {
     title: "Your Mako Pro has ended",
     paras: [
       `Pro ended on ${fmtDate(until)}, so your account is back on Free. Your settings, setups and drawings are all still there.`,
       founder
-        ? `Renew by <b>${keepBy}</b> to keep your founder price. After that, the founder price is no longer guaranteed.`
-        : "You can renew any time under Settings → Plan.",
+        ? `${verb} by <b>${keepBy}</b> to keep your founder price. After that, the founder price is no longer guaranteed.`
+        : `You can ${who === "given" ? "choose a plan" : "renew"} any time under Settings → Plan.`,
     ],
-    button: { label: "Renew Pro", href: APP },
+    button: { label: who === "given" ? "See plans" : "Renew Pro", href: PLAN },
   });
 }

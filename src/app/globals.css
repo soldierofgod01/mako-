@@ -39,11 +39,11 @@
   --color-border: rgba(255, 255, 255, 0.06);
   --color-border-strong: rgba(255, 255, 255, 0.12);
 
-  /* ─── Text: exactly 3 levels ─── */
+  /* ─── Text: four greys. Sizes in use: 11 / 12 / 13 / 14 / 15 / 20 / 24px ─── */
   --color-txt-primary: #EDEDEF;
-  --color-txt-secondary: #9B9BA0;
-  --color-txt-muted: #6B6B72;
-  --color-txt-dim: #4A4A50;        /* legacy alias — maps to a 4th dim level */
+  --color-txt-secondary: #B4B4BA;
+  --color-txt-muted: #8E8E96;       /* 4.5:1 or better on every surface */
+  --color-txt-dim: #5A5A62;         /* only for things that are off or disabled */
 
   /* ─── Color reserved for data meaning ─── */
   /* Positive shifted to a deeper emerald so it reads distinctly from the
@@ -52,10 +52,9 @@
   --color-negative: #EF4444;
   --color-warning: #F59E0B;
 
-  /* ─── Single brand accent — Mako mint (used sparingly: panel edge,
-     active nav, focus, structural signature) ─── */
-  --color-accent: #33FFA3;
-  --color-accent-soft: rgba(51, 255, 163, 0.10);
+  /* ─── Accent: near-white, for selected and active things ─── */
+  --color-accent: #EDEDEF;          /* was mint #33FFA3, retired Dec 2026 */
+  --color-accent-soft: rgba(237, 237, 239, 0.10);
   /* User-picked accent for selected states (Settings → Appearance). Silver =
      the original white; the app sets the variable on <html> at runtime. */
   --color-sel: #EDEDEF;
@@ -172,7 +171,7 @@ body {
   background: linear-gradient(
     90deg,
     transparent,
-    rgba(51, 255, 163, 0.5),
+    rgba(255, 255, 255, 0.16),
     transparent
   );
   border-radius: var(--card-radius, 12px) var(--card-radius, 12px) 0 0;
@@ -195,12 +194,12 @@ body {
   opacity: 0.55;
 }
 
-/* D polish: rows hover with a faint mint tint instead of flat grey. */
+/* D polish: rows hover with a faint white tint. */
 .ds-row-hover {
   transition: background-color 0.15s ease;
 }
 .ds-row-hover:hover {
-  background-color: rgba(51, 255, 163, 0.045);
+  background-color: rgba(255, 255, 255, 0.04);
 }
 
 /* Section title — sentence case, real weight */
@@ -315,3 +314,78 @@ body {
   animation: makoSheen 2.5s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) { .mako-boot-star, .mako-boot-glow, .mako-boot-sheen { animation: none; } .mako-boot-sheen { opacity: 0; } }
+
+/* Chart draw-in, once per mount (Volatility charts). Lines/areas reveal left → right, bars grow up. */
+@keyframes makoReveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes makoGrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes makoFade { from { opacity: 0; } to { opacity: 1; } }
+.mako-reveal { animation: makoReveal 950ms cubic-bezier(.22, .8, .3, 1) both; }
+.mako-grow { transform-box: fill-box; transform-origin: 50% 100%; animation: makoGrow 700ms cubic-bezier(.22, .8, .3, 1) both; }
+.mako-fade { animation: makoFade 600ms ease-out both; }
+@media (prefers-reduced-motion: reduce) { .mako-reveal, .mako-grow, .mako-fade { animation: none; } }
+/* Hold chart draw-ins while the loading screen covers the page (BootSplash sets the attribute). */
+html[data-mako-booting] .mako-reveal, html[data-mako-booting] .mako-grow, html[data-mako-booting] .mako-fade { animation-play-state: paused; }
+/* Cards rise in, staggered via animation-delay (Analytics). */
+@keyframes makoRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* backwards, not both: a finished animation would keep overriding the hover pop. */
+.mako-rise { animation: makoRise 520ms cubic-bezier(.22, .8, .3, 1) backwards; }
+@media (prefers-reduced-motion: reduce) { .mako-rise { animation: none; } }
+html[data-mako-booting] .mako-rise { animation-play-state: paused; }
+/* Horizontal bars growing out from the right edge (Cost basis entry profile). */
+@keyframes makoGrowX { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.mako-grow-x { transform-origin: 100% 50%; animation: makoGrowX 650ms cubic-bezier(.22, .8, .3, 1) both; }
+@media (prefers-reduced-motion: reduce) { .mako-grow-x { animation: none; } }
+html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
+
+/* Analytics: a view you've already seen this page load doesn't replay its draw-in. */
+[data-mako-still] :is(.mako-reveal, .mako-grow, .mako-grow-x, .mako-fade, .mako-rise) { animation: none; }
+
+/* Popups grow from their button. Transitions, so closing mid-open reverses smoothly. */
+.mako-pop {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin, var(--radix-popover-content-transform-origin));
+  transition: opacity 140ms cubic-bezier(.22, .8, .3, 1), transform 140ms cubic-bezier(.22, .8, .3, 1);
+}
+@starting-style { .mako-pop[data-state="open"] { opacity: 0; transform: scale(.97); } }
+.mako-pop[data-state="closed"] { opacity: 0; transform: scale(.985); transition-duration: 90ms; animation: makoPopExit 90ms linear both; pointer-events: none; }
+/* Radix unmounts when this ends; the transition above does the visible work. */
+@keyframes makoPopExit { to { --mako-pop-exit: 1; } }
+.mako-tip { transition: opacity 100ms ease-out; }
+@starting-style { .mako-tip { opacity: 0; } }
+.mako-tip-now { transition: none; }
+@media (prefers-reduced-motion: reduce) { .mako-pop, .mako-pop[data-state="closed"], .mako-tip { transform: none; transition: none; animation: none; } }
+
+/* Windows (Settings, Screenshot, shared setup) and the coin finder open like the menus. */
+.mako-window { transition: opacity 160ms cubic-bezier(.22, .8, .3, 1), transform 160ms cubic-bezier(.22, .8, .3, 1); }
+@starting-style { .mako-window { opacity: 0; transform: translateY(6px) scale(.98); } }
+.mako-scrim { transition: opacity 160ms ease-out; }
+@starting-style { .mako-scrim { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .mako-window, .mako-scrim { transition: none; } }
+
+/* The Analytics card under the cursor pops up and the rest dim, so the eye stays on one chart.
+   No scale: it would put the chart's crosshair off the cursor. (Tried with a 3D tilt and a glow; dropped.) */
+[data-pop], [data-pop-rest], .mako-card {
+  position: relative; border-radius: 12px; border-color: rgba(255, 255, 255, .07);
+  /* Depth comes from a plain surface lighter than the page. No sheen or bright top edge: that read as a glow. */
+  background-color: #0D0D10;
+  /* Un-dimming waits a moment, so crossing the gap between two cards doesn't flash the page. */
+  transition: opacity 280ms ease-out 140ms, transform 260ms cubic-bezier(.22, .8, .3, 1), background-color 220ms ease-out, border-color 220ms ease-out, box-shadow 260ms ease-out;
+}
+@media (hover: hover) {
+  [data-pops]:has([data-pop]:hover) :is([data-pop]:not(:hover), [data-pop-rest]) { opacity: .65; transition-delay: 500ms, 0ms; } /* only once you rest on a card */
+  [data-pop]:hover { z-index: 2; transition-delay: 0ms; transform: translateY(-6px); background-color: #101013; border-color: rgba(255, 255, 255, .12); box-shadow: 0 24px 48px -16px #000, 0 6px 16px -6px #000; }
+  /* Keeps the strip the card just left as part of it, so it doesn't flicker at its bottom edge. */
+  [data-pop]:hover::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { [data-pop]:hover { transform: none; } }
+/* Highlights that slide between tabs and rows (ui/glide.tsx). */
+.mako-glide { transition: transform 260ms cubic-bezier(.3, .9, .3, 1), width 260ms cubic-bezier(.3, .9, .3, 1), height 260ms cubic-bezier(.3, .9, .3, 1), opacity 120ms ease-out; }
+.mako-glide-list { transition: opacity 120ms ease-out; }
+.mako-glides [data-glide-row]:is(:hover, :focus-visible):not(:active) { background-color: transparent; }
+@media (prefers-reduced-motion: reduce) { .mako-glide { transition: none; } }
+/* Switching pages fades instead of snapping. */
+.mako-page { transition: opacity 160ms ease-out; }
+@starting-style { .mako-page { opacity: 0; } }
+/* Search preview swaps as you move down the list. */
+.mako-preview { transition: opacity 140ms ease-out, transform 180ms cubic-bezier(.22, .8, .3, 1); }
+@starting-style { .mako-preview { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .mako-preview, .mako-page { transition: none; } }

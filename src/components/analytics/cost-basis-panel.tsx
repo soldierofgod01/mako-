@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 // clusters (where entries actually pile up), not a notional-weighted average,
 // because scattered entries make the average land in empty space.
 
-const CARD = "rounded-lg border border-border bg-tile";
+const CARD = "mako-card border bg-tile";
 const PRICE_C = "#7C9CD6";
 const LONG_C = "#1FB880";
 const SHORT_C = "#EF4444";
@@ -113,8 +113,9 @@ function readFor(s: Side, long: boolean, px: number): string {
 }
 
 export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number | null; cohorts: CohortsResponse | null | undefined }) {
-  const entries = cohorts?.data?.entries ?? null;
+  const entries = cohorts?.entries ?? cohorts?.data?.entries ?? null;
   const tracked = cohorts ? cohorts.tracked.sharps + cohorts.tracked.donors : 0;
+  const from10k = cohorts?.entriesFrom ?? null;
   const { data: candles } = use1hCandles(coin);
   const week = useMemo(() => (candles ?? []).slice(-24 * 7), [candles]);
   const view = useMemo(() => {
@@ -129,19 +130,19 @@ export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number
   return (
     <div className="p-3 flex flex-col gap-3 h-full">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 shrink-0">
-        <SideCard label="Tracked longs" s={view.longs} long px={px} />
-        <SideCard label="Tracked shorts" s={view.shorts} long={false} px={px} />
+        <SideCard label="Tracked longs" s={view.longs} long px={px} rise={0} />
+        <SideCard label="Tracked shorts" s={view.shorts} long={false} px={px} rise={1} />
       </div>
-      <section className={cn(CARD, "flex-1 min-h-[360px] flex flex-col min-w-0")}>
-        <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} Price &amp; Entry Profile</h3>
+      <section className={cn(CARD, "flex-1 min-h-[360px] flex flex-col min-w-0 mako-rise")} style={{ animationDelay: "120ms" }}>
+        <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} Price &amp; Entry Profile</h3>
         <div className="flex-1 min-h-0 px-2 pt-2">
           <ProfileChart candles={week} view={view} />
         </div>
         <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-          <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: LONG_C }} />Long entries</span>
-          <span className="flex items-center gap-1.5 text-[11.5px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: SHORT_C }} />Short entries</span>
+          <span className="flex items-center gap-1.5 text-[12px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: LONG_C }} />Long entries</span>
+          <span className="flex items-center gap-1.5 text-[12px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: SHORT_C }} />Short entries</span>
           <span className="text-[11px] text-txt-muted">
-            Last 7 days, 1h · {tracked} tracked wallets · bars = $ entered per price zone · hover for wallets
+            Last 7 days, 1h · {from10k ? `${from10k.positions.toLocaleString("en-US")} positions from Mako's ~10k tracked wallets` : `${tracked} tracked wallets`} · bars = $ entered per price zone · hover for wallets
           </span>
           {(edgeText(view.beyond.above) || edgeText(view.beyond.below)) && (
             <span className="text-[11px] text-txt-secondary">
@@ -157,11 +158,11 @@ export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number
   );
 }
 
-function SideCard({ label, s, long, px }: { label: string; s: Side; long: boolean; px: number }) {
+function SideCard({ label, s, long, px, rise }: { label: string; s: Side; long: boolean; px: number; rise?: number }) {
   const c = s.cluster;
   const d = c ? (((c.lo + c.hi) / 2) / px - 1) * 100 : 0;
   return (
-    <div className={cn(CARD, "px-4 py-3")}>
+    <div className={cn(CARD, "px-4 py-3", rise != null && "mako-rise")} style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
       <div className="flex items-baseline justify-between">
         <span className={cn("text-[13px] font-medium", long ? "text-positive" : "text-negative")}>{label}</span>
         <span className="ds-num text-[12px] text-txt-secondary">{s.n} wallets · {usdShort(s.usd)}</span>
@@ -173,7 +174,7 @@ function SideCard({ label, s, long, px }: { label: string; s: Side; long: boolea
           sub={`of ${long ? "long" : "short"} notional${s.anyLossShare != null ? ` · ${Math.round(s.anyLossShare * 100)}% at any loss` : ""}`} />
         <Stat label="Largest wallet" value={s.topShare != null ? `${Math.round(s.topShare * 100)}%` : "—"} sub={`of ${long ? "long" : "short"} notional`} />
       </div>
-      <p className="text-[13px] text-[#C2C2C8] leading-[1.45] mt-2">{readFor(s, long, px)}</p>
+      <p className="text-[13px] text-txt-secondary leading-[1.45] mt-2">{readFor(s, long, px)}</p>
     </div>
   );
 }
@@ -181,7 +182,7 @@ function SideCard({ label, s, long, px }: { label: string; s: Side; long: boolea
 const Stat = ({ label, value, sub }: { label: string; value: string; sub: string }) => (
   <div className="min-w-0">
     <div className="text-[12px] text-txt-muted">{label}</div>
-    <div className="ds-num text-[16px] font-semibold text-txt-primary mt-0.5 truncate">{value}</div>
+    <div className="ds-num text-[15px] font-semibold text-txt-primary mt-0.5 truncate">{value}</div>
     <div className="ds-num text-[12px] text-txt-muted leading-snug">{sub.split(" · ").map((x, i, a) => <span key={i}><span className="whitespace-nowrap">{x}{i < a.length - 1 ? " ·" : ""}</span>{i < a.length - 1 ? " " : ""}</span>)}</div>
   </div>
 );
@@ -272,18 +273,18 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
       {rows && (
         <div className="absolute inset-0 pointer-events-none">
           {rows.rows.map((r, i) => (
-            <div key={i} className="absolute flex" style={{ top: r.y, height: r.h, left: rows.plotW - r.wLong - r.wShort, opacity: hover === r ? 0.75 : 0.42 }}>
+            <div key={i} className="absolute flex mako-grow-x" style={{ top: r.y, height: r.h, left: rows.plotW - r.wLong - r.wShort, opacity: hover === r ? 0.75 : 0.42, animationDelay: `${350 + i * 14}ms` }}>
               {r.wShort > 0 && <div className="h-full rounded-l-[2px]" style={{ width: r.wShort, background: SHORT_C }} />}
               {r.wLong > 0 && <div className={cn("h-full", r.wShort > 0 ? "" : "rounded-l-[2px]")} style={{ width: r.wLong, background: LONG_C }} />}
             </div>
           ))}
         </div>
       )}
-      <div ref={el} className="absolute inset-0" />
+      <div ref={el} className="absolute inset-0 mako-reveal" />
       {rows && (
         <div className="absolute inset-0 pointer-events-none">
           {hover && (
-            <div className="absolute rounded-md border border-border bg-elevated-2 px-2.5 py-1.5 text-[11.5px] leading-[1.5] whitespace-nowrap"
+            <div className="absolute rounded-md border border-border bg-elevated-2 px-2.5 py-1.5 text-[12px] leading-[1.5] whitespace-nowrap"
               style={{ top: Math.max(0, hover.y - 46), right: `calc(100% - ${rows.plotW - hover.wLong - hover.wShort - 8}px)` }}>
               <div className="text-txt-primary ds-num">{rng(hover.bin.lo, hover.bin.hi)}</div>
               {hover.bin.long > 0 && <div className="text-txt-secondary"><span style={{ color: LONG_C }}>Longs</span> {usdShort(hover.bin.long)} · {hover.bin.nLong} wallet{hover.bin.nLong === 1 ? "" : "s"}</div>}

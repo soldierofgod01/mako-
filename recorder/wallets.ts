@@ -15,6 +15,8 @@
 //     A wallet that isn't trading keeps the positions it had.
 //   • Every 2 min: one row per coin into Supabase `liq_map` (overwritten,
 //     no history) + a `__meta` row (universe size, read rate, sweep time).
+//   • Every minute: buy/sell volume per coin into `flow_bars`, for every perp. The flow
+//     recorder writes its 20 coins first; here they only fill its gaps.
 //
 // Usage:  TRACK_TOKEN=… npx tsx recorder/wallets.ts
 //   WALLETS_DRY_RUN=1 logs instead of writing.
@@ -23,6 +25,8 @@
 import { selectCohorts, MAX_MONTHLY_TURNOVER, type LeaderboardRow } from "../src/lib/cohorts/cohorts";
 import { bucketLiqs, heatRowsFromPoints, type LiqMapCoin, type LiqMapMeta, type LiqPoint } from "../src/lib/liqmap/liqmap";
 import { supabaseRpc } from "../src/lib/track/supabase";
+import { newerRunExists, shouldTakeOver } from "./continuity";
+import { MinuteBars, type BarRow, type FeedTrade } from "./bars";
 
 const HL_INFO = process.env.HL_INFO_URL ?? "https://api.hyperliquid.xyz/info";
 const HL_WS = process.env.HL_WS_URL ?? "wss://api.hyperliquid.xyz/ws";
@@ -67,6 +71,8 @@ const HIST_MAX_COINS = 200;
 // Top coins by 24h volume, re-picked hourly (BTC/ETH/SOL/HYPE always in).
 const BOOK_COINS = Number(process.env.BOOK_COINS ?? 50);
 const BOOK_ALWAYS = ["BTC", "ETH", "SOL", "HYPE"];
+// Flow bars wait this long after the minute ends, so the flow recorder's own rows land first.
+const BARS_LAG_MS = 75_000;
 const START_MINUTE = Math.floor(Date.now() / 60_000) * 60_000;
 
 if (!TOKEN && !DRY_RUN) {
@@ -296,10 +302,12 @@ const followUp = new Map<string, number>();
 const unknownFlow = new Map<string, { usd: number; t0: number }>();
 let tradesSeen = 0, triggers = 0;
 
-function onTrades(data: { coin: string; px: string; sz: string; time: number; users?: [string, string] }[]) {
+const flow = new MinuteBars();
+function onTrades(data: (FeedTrade & { users?: [string, string] })[]) {
   const now = Date.now();
   for (const t of data) {
     tradesSeen++;
+    flow.add(t);
     if (!t.users) continue;
     const usd = +t.px * +t.sz;
     if (!(usd > 0)) continue;
@@ -353,6 +361,7 @@ function connect() {
     log(`ws open — subscribing trades for ${perpCoins.length} coins + ${BH.size} books`);
     for (const c of perpCoins) sock.send(JSON.stringify({ method: "subscribe", subscription: { type: "trades", coin: c } }));
     subscribeBooks();
+    flow.opened(Date.now());
   };
   sock.onmessage = (ev) => {
     if (ws !== sock) return;
@@ -366,6 +375,7 @@ function connect() {
   sock.onclose = () => {
     if (ws !== sock) return; // an old socket we replaced
     wsOpen = false;
+    flow.dropped(lastMsgAt);
     scheduleReconnect();
   };
   sock.onerror = () => { /* onclose handles it */ };
@@ -383,6 +393,7 @@ function wsWatchdog() {
   if (Date.now() - lastMsgAt > 45_000) {
     log("ws silent for 45s — forcing reconnect");
     wsOpen = false;
+    flow.dropped(lastMsgAt);
     try { ws?.close(); } catch { /* ignore */ }
     ws = null;
     scheduleReconnect();
@@ -402,7 +413,10 @@ async function pollCtx() {
     // New listings: subscribe without reconnecting.
     const fresh = coins.filter((c) => !perpCoins.includes(c));
     perpCoins = coins;
-    if (wsOpen && fresh.length) for (const c of fresh) ws?.send(JSON.stringify({ method: "subscribe", subscription: { type: "trades", coin: c } }));
+    if (wsOpen && fresh.length) for (const c of fresh) {
+      ws?.send(JSON.stringify({ method: "subscribe", subscription: { type: "trades", coin: c } }));
+      flow.addCoin(c, Date.now());
+    }
   } catch (e) { log("ctx poll failed", String(e).slice(0, 100)); }
 }
 
@@ -518,12 +532,48 @@ function sampleBooks() {
   }
 }
 
+// A backlog goes out in small saves, oldest first, and stops at the first failure. Sending it
+// whole made each retry bigger than the last (155 KB → 25 MB) until the database fell over.
+const HEAT_CHUNK = 100;            // rows per save (2 min of 50 coins)
+const HEAT_CHUNKS_PER_FLUSH = 5;
+const HEAT_BACKLOG = 3_000;        // ~1 h; older frames are dropped
+let flushingHeat = false;
 async function flushHeat() {
-  if (!pendingHeat.length) return;
-  const batch = pendingHeat.splice(0);
-  if (DRY_RUN) { log("DRY heat", batch.length); return; }
-  try { await supabaseRpc("book_heat_ingest", { p_token: TOKEN, p_rows: batch }); }
-  catch (e) { log("heat write failed (will retry)", String(e).slice(0, 120)); if (pendingHeat.length < 2_000) pendingHeat.unshift(...batch); }
+  if (!pendingHeat.length || flushingHeat) return;
+  if (DRY_RUN) { log("DRY heat", pendingHeat.splice(0).length); return; }
+  flushingHeat = true;
+  try {
+    for (let i = 0; i < HEAT_CHUNKS_PER_FLUSH && pendingHeat.length; i++) {
+      const batch = pendingHeat.splice(0, HEAT_CHUNK);
+      try { await supabaseRpc("book_heat_ingest", { p_token: TOKEN, p_rows: batch }); }
+      catch (e) { log("heat write failed (will retry)", String(e).slice(0, 120)); pendingHeat.unshift(...batch); break; }
+    }
+    if (pendingHeat.length > HEAT_BACKLOG) pendingHeat.splice(0, pendingHeat.length - HEAT_BACKLOG);
+  } finally { flushingHeat = false; }
+}
+
+// ── Flow bars (every perp) ───────────────────────────────────────
+// Same rule as the heatmap: small saves, oldest first, stop at the first failure.
+const BARS_CHUNK = 400;             // a normal minute is under 180 rows
+const BARS_CHUNKS_PER_FLUSH = 5;
+const BARS_BACKLOG = 15_000;        // over 1 h; older rows are dropped
+let pendingBars: BarRow[] = [];
+let barsWritten = 0;
+let flushingBars = false;
+async function flushBars() {
+  pendingBars.push(...flow.take(Date.now(), BARS_LAG_MS));
+  if (!pendingBars.length || flushingBars) return;
+  if (DRY_RUN) { for (const b of pendingBars.splice(0)) console.log("DRYBAR", JSON.stringify(b)); return; }
+  flushingBars = true;
+  try {
+    for (let i = 0; i < BARS_CHUNKS_PER_FLUSH && pendingBars.length; i++) {
+      const batch = pendingBars.slice(0, BARS_CHUNK);
+      try { barsWritten += (await supabaseRpc<{ bars: number }>("flow_bars_ingest", { p_token: TOKEN, p_bars: batch })).bars; }
+      catch (e) { log("bars write failed (will retry)", String(e).slice(0, 120)); break; }
+      pendingBars = pendingBars.slice(batch.length);
+    }
+    if (pendingBars.length > BARS_BACKLOG) pendingBars = pendingBars.slice(-BARS_BACKLOG);
+  } finally { flushingBars = false; }
 }
 
 // ── Build + write the map ────────────────────────────────────────
@@ -561,6 +611,32 @@ function buildMaps(): LiqMapCoin[] {
     });
   }
   return out;
+}
+
+// ── Cost basis: entry prices of every tracked position (Analytics → Cost basis, Key levels) ──
+// One extra liq_map row per coin, keyed "e:<COIN>", so /api/liqmap never carries this weight.
+// Market-maker / bot wallets are left out: their entries are inventory, not trades.
+const ENTRY_CAP = 2500; // biggest positions per coin
+const ENTRY_MIN = 5;    // skip coins with fewer tracked positions
+const sig = (x: number) => +x.toPrecision(6);
+function buildEntryRows(t: string) {
+  const by = new Map<string, [number, number][]>();
+  for (const w of W.values()) {
+    if (w.mm || w.readAt === 0) continue;
+    for (const p of w.positions) {
+      if (!p.entry || !p.usd) continue;
+      const arr = by.get(p.coin) ?? [];
+      arr.push([sig(p.entry), Math.round(p.usd)]);
+      by.set(p.coin, arr);
+    }
+  }
+  const rows: { coin: string; t: string; data: unknown }[] = [];
+  for (const [coin, arr] of by) {
+    if (arr.length < ENTRY_MIN) continue;
+    arr.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
+    rows.push({ coin: `e:${coin}`, t, data: { t: Date.parse(t), positions: arr.length, entries: arr.slice(0, ENTRY_CAP) } });
+  }
+  return rows;
 }
 
 function meta(): LiqMapMeta {
@@ -608,18 +684,29 @@ async function write() {
     } else {
       await supabaseRpc("liq_ingest", { p_token: TOKEN, p_rows: rows, p_hist: hist });
       if (hist) lastHistSlot = slot;
+      // Separate call, so a failure here never blocks the liquidation map itself.
+      if (lastSweepMin !== null) {
+        try { await supabaseRpc("liq_ingest", { p_token: TOKEN, p_rows: buildEntryRows(new Date(m.t).toISOString()), p_hist: null }); }
+        catch (e) { log("entries write failed", String(e).slice(0, 160)); }
+      }
     }
     writes++;
   } catch (e) { log("write failed", String(e).slice(0, 160)); }
 }
 
 // ── Continuity (same pattern as the flow recorder) ───────────────
-async function heartbeatAge(): Promise<number | null> {
+/** Seconds since the last write, null if there is none, undefined if the database didn't answer. */
+async function heartbeatAge(): Promise<number | null | undefined> {
   try { return (await supabaseRpc<{ age_s: number | null }>("liq_heartbeat", {})).age_s; }
-  catch { return null; }
+  catch { return undefined; }
 }
 async function dispatchNext() {
   if (!GH_TOKEN || !GH_REPO) return;
+  const runId = Number(process.env.GITHUB_RUN_ID ?? 0);
+  if (runId && await newerRunExists({ repo: GH_REPO, token: GH_TOKEN, workflow: WORKFLOW_FILE, runId, branch: process.env.GITHUB_REF_NAME ?? "main" })) {
+    log("a newer recorder is already running — no handoff");
+    return;
+  }
   for (let i = 0; i < 5; i++) {
     try {
       const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${WORKFLOW_FILE}/dispatches`, {
@@ -638,8 +725,7 @@ async function dispatchNext() {
 async function main() {
   const start = Date.now();
   if (RUN_MODE === "schedule") {
-    const age = await heartbeatAge();
-    if (age !== null && age < 600) { log(`wallet recorder already live (${age}s) — exiting`); process.exit(0); }
+    if (!(await shouldTakeOver(heartbeatAge, 600, log))) process.exit(0);
   }
   await pollCtx();
   pickBookCoins();
@@ -652,12 +738,13 @@ async function main() {
     setInterval(() => { if (wsOpen) try { ws?.send(JSON.stringify({ method: "ping" })); } catch { /* ignore */ } }, 30_000),
     setInterval(pickBookCoins, 60 * 60_000),
     setInterval(() => { void flushHeat(); }, 60_000),
+    setInterval(() => { void flushBars(); }, 15_000),
     setInterval(pollCtx, 60_000),
     setInterval(() => { void loadUniverse().catch((e) => log("universe refresh failed", String(e).slice(0, 100))); }, LEADERBOARD_TTL),
     setInterval(() => { void write(); }, WRITE_EVERY_MS),
     setInterval(() => {
       const m = meta();
-      log(`wallets=${m.universe} disc=${m.discovered} reads/min=${m.reads1m} fresh5m=${m.fresh5m} sweep=${m.sweepMin ?? "-"}m queue=${priority.size} trades=${tradesSeen} triggers=${triggers} errors=${readErrors} writes=${writes}`);
+      log(`wallets=${m.universe} disc=${m.discovered} reads/min=${m.reads1m} fresh5m=${m.fresh5m} sweep=${m.sweepMin ?? "-"}m queue=${priority.size} trades=${tradesSeen} triggers=${triggers} errors=${readErrors} writes=${writes} bars=${barsWritten}`);
     }, 60_000),
   ];
   let handedOff = false;

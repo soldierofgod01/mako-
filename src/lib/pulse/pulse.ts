@@ -194,7 +194,8 @@ export function buildPulse(x: PulseInputs): PulseMetric[] {
     // display in USD.
     const last = x.oi[x.oi.length - 1];
     const now = last.oi;
-    const nowUsd = x.oiNow ?? last.oi * last.px;
+    // /api/oi rows are already in USD (oi × px server-side); multiplying by px again showed ~$99,000B.
+    const nowUsd = x.oiNow ?? last.oi;
     const first = x.oi[0];
     const target = Date.now() - 7 * 86_400_000;
     const ref = x.oi.find((p) => p.t >= target) ?? first;
@@ -206,8 +207,8 @@ export function buildPulse(x: PulseInputs): PulseMetric[] {
       id: "oi", group: "perps", label: "Open interest", value: nowUsd, display: usdShort(nowUsd),
       change: `${signed(((now - ref.oi) / ref.oi) * 100, 1, "%")}${days < 7 ? ` (${days}d)` : ""}`, changeSign: sgn(now - ref.oi),
       pct, window: `vs ${spanDays}d${spanDays < 7 ? " (history building)" : ""}`,
-      series: x.oi.filter((_, i) => i % 12 === 0).map((q) => ({ t: q.t, v: q.oi * q.px })),
-      range: rangeOf(x.oi.filter((_, i) => i % 12 === 0).map((q) => q.oi * q.px)),
+      series: x.oi.filter((_, i) => i % 12 === 0).map((q) => ({ t: q.t, v: q.oi })),
+      range: rangeOf(x.oi.filter((_, i) => i % 12 === 0).map((q) => q.oi)),
       read: pct == null ? "History building." : pct > 80 ? "Leverage building — positioning is crowded." : pct < 20 ? "Leverage flushed — fewer positions left to force out." : "Normal leverage.",
     });
   }

@@ -36,6 +36,7 @@ import {
 import { BiasSmoother, SMOOTH } from "../src/lib/bias/smooth";
 import { barsNeeded, computeRegime, REGIMES } from "../src/lib/bias/regime";
 import { supabaseRpc } from "../src/lib/track/supabase";
+import { newerRunExists, shouldTakeOver } from "./continuity";
 import type { CoinCohorts } from "../src/lib/cohorts/cohorts";
 import { getCohortSnapshot } from "../src/lib/cohorts/server";
 
@@ -298,6 +299,8 @@ let written = { bias: 0, bars: 0 };
 const START_MINUTE = Math.floor(Date.now() / 60_000) * 60_000;
 
 const STARTED_AT = Date.now();
+const FLUSH_CHUNK = 400;
+let flushing = false;
 
 async function flush(minuteStart: number) {
   const iso = new Date(minuteStart).toISOString();
@@ -322,37 +325,48 @@ async function flush(minuteStart: number) {
       st.bars.delete(m);
     }
   }
-  if (!pendingBias.length && !pendingBars.length) return;
+  // One flush at a time: a slow one would otherwise overlap the next minute's and drop rows.
+  if (flushing || (!pendingBias.length && !pendingBars.length)) return;
+  flushing = true;
   try {
-    const r = DRY_RUN
-      ? (log("DRY", JSON.stringify(pendingBias.slice(0, 3)), `bias=${pendingBias.length} bars=${pendingBars.length}`), { bias: pendingBias.length, bars: pendingBars.length })
-      : await supabaseRpc<{ bias: number; bars: number }>("flow_ingest", { p_token: TOKEN, p_bias: pendingBias, p_bars: pendingBars });
-    written = { bias: written.bias + r.bias, bars: written.bars + r.bars };
-    pendingBias = [];
-    pendingBars = [];
+    // A backlog goes out in small saves (a normal minute is ~80 rows), never as one growing request.
+    for (let i = 0; i < 10 && (pendingBias.length || pendingBars.length); i++) {
+      const bias = pendingBias.slice(0, FLUSH_CHUNK), bars = pendingBars.slice(0, FLUSH_CHUNK);
+      const r = DRY_RUN
+        ? (log("DRY", JSON.stringify(bias.slice(0, 3)), `bias=${bias.length} bars=${bars.length}`), { bias: bias.length, bars: bars.length })
+        : await supabaseRpc<{ bias: number; bars: number }>("flow_ingest", { p_token: TOKEN, p_bias: bias, p_bars: bars });
+      written = { bias: written.bias + r.bias, bars: written.bars + r.bars };
+      pendingBias = pendingBias.slice(bias.length);
+      pendingBars = pendingBars.slice(bars.length);
+    }
   } catch (e) {
     log("flush failed (will retry)", String(e).slice(0, 160));
     // Bound memory if Supabase is down for a long time.
     if (pendingBias.length > 20_000) pendingBias = pendingBias.slice(-20_000);
     if (pendingBars.length > 20_000) pendingBars = pendingBars.slice(-20_000);
-  }
+  } finally { flushing = false; }
 }
 
 // ── Continuity ───────────────────────────────────────────────────
-/** Seconds since the newest recorded bar (any run), or null if unknown. */
-async function heartbeatAge(): Promise<number | null> {
+/** Seconds since the newest recorded bar (any run), null if there is none, undefined if the database didn't answer. */
+async function heartbeatAge(): Promise<number | null | undefined> {
   try {
     const r = await supabaseRpc<{ age_s: number | null }>("flow_heartbeat", {});
     return r.age_s;
   } catch (e) {
     log("heartbeat check failed", String(e).slice(0, 120));
-    return null;
+    return undefined;
   }
 }
 
 /** Start the next run (it overlaps this one, then takes over). Retries a few times. */
 async function dispatchNext(): Promise<boolean> {
   if (!GH_TOKEN || !GH_REPO) { log("no GITHUB_TOKEN/REPOSITORY — can't hand off"); return false; }
+  const runId = Number(process.env.GITHUB_RUN_ID ?? 0);
+  if (runId && await newerRunExists({ repo: GH_REPO, token: GH_TOKEN, workflow: WORKFLOW_FILE, runId, branch: process.env.GITHUB_REF_NAME ?? "main" })) {
+    log("a newer recorder is already running — no handoff");
+    return false;
+  }
   for (let i = 0; i < 5; i++) {
     try {
       const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${WORKFLOW_FILE}/dispatches`, {
@@ -372,12 +386,7 @@ async function dispatchNext(): Promise<boolean> {
 async function main() {
   const start = Date.now();
   if (RUN_MODE === "schedule") {
-    const age = await heartbeatAge();
-    if (age !== null && age < 180) {
-      log(`another recorder is live (last bar ${age}s ago) — backup run not needed, exiting`);
-      process.exit(0);
-    }
-    log(`backup run taking over (last bar ${age ?? "unknown"}s ago)`);
+    if (!(await shouldTakeOver(heartbeatAge, 180, log))) process.exit(0);
   }
   log(`recording ${COINS.join(", ")} for ${RUN_MS / 60_000} min (mode=${RUN_MODE})`);
   await pollCtx();

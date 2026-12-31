@@ -7,6 +7,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { NextResponse } from "next/server";
+import { cronToken } from "@/lib/track/cron-auth";
 import { supabaseRpc } from "@/lib/track/supabase";
 
 export const dynamic = "force-dynamic";
@@ -16,8 +17,8 @@ const HL_API = "https://api.hyperliquid.xyz/info";
 interface Ctx { funding: string; openInterest: string; dayNtlVlm: string; premium: string | null; markPx: string }
 
 export async function GET(req: Request) {
-  const token = req.headers.get("x-track-token");
-  if (!token || token.length < 32) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const token = await cronToken(req);
+  if (!token) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   try {
     const res = await fetch(HL_API, {
       method: "POST",
@@ -42,6 +43,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: true, coins: rows.length, result });
   } catch (err) {
     console.error("market tick error:", err);
-    return NextResponse.json({ error: String(err) }, { status: 500 });
+    return NextResponse.json({ error: "Market tick failed" }, { status: 500 });
   }
 }

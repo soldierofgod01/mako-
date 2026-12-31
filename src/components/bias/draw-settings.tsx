@@ -4,9 +4,14 @@ import { createContext, useContext } from "react";
 // a floating bar at the top of the chart, and under it a two-column panel
 // (style on the left; stats / position / "show on" on the right) with
 // Templates and Reset in the header. FRVP gets Source / Style / Show on tabs.
-import { useEffect, useRef, useState } from "react";
-import { CopySimple, DotsThree, GearSix, Lock, LockOpen, Plus, SortAscending, SortDescending, Trash, X } from "@phosphor-icons/react";
+import { useState } from "react";
+import { CaretDown, CopySimple, DotsThree, GearSix, Lock, LockOpen, Plus, SortAscending, SortDescending, Trash, X } from "@phosphor-icons/react";
 import { cn } from "@/lib/utils";
+import { Glide } from "@/components/ui/glide";
+import { Button, PRESS } from "@/components/ui/button";
+import { Menu as PickMenu, MenuItem as PickItem, Popover, PopRow } from "@/components/ui/menu";
+import { Segmented } from "@/components/ui/segmented";
+import { Tip } from "@/components/ui/tip";
 import { CHART_INTERVALS } from "@/lib/hooks/use-orderflow";
 import {
   avBands, DRAW_COLORS, FIB_DEFAULT, FIBEXT_DEFAULT, FRVP_DEFAULT, fmtQty, hasSavedDefault, KINDS, levelColor, loadTemplates, posQty,
@@ -33,9 +38,6 @@ const H_LINES = new Set<DrawKind>(["hline", "hray", "cross"]);
 export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingController | null }) {
   const d = ui.selected;
   const setSettingsFor = (id: string | null) => ctrl?.setSettingsFor(id);
-  const [moreFor, setMoreFor] = useState<string | null>(null);
-  const more = !!d && moreFor === d.id;
-  const setMore = (v: boolean) => setMoreFor(v && d ? d.id : null);
   if (!d || ui.editing) return null;
   const def = KINDS[d.kind];
   const open = ui.settingsFor === d.id;
@@ -43,7 +45,7 @@ export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingC
   return (
     <div data-snap-skip className="absolute top-2 left-2 right-2 z-30 flex flex-col items-center gap-2 pointer-events-none">
       <div onMouseDown={(e) => e.stopPropagation()} className="pointer-events-auto h-9 px-1.5 flex items-center gap-1 rounded-xl border border-white/[0.12] bg-popover/95 shadow-[0_12px_32px_rgba(0,0,0,0.55)] backdrop-blur">
-        <span className="px-1.5 text-[12px] font-medium text-[#B4B4BA] whitespace-nowrap">{def.label}</span>
+        <span className="px-1.5 text-[12px] font-medium text-txt-secondary whitespace-nowrap">{def.label}</span>
         {(def.colors || pos) && !pos && (
           <>
             <Sep />
@@ -52,8 +54,8 @@ export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingC
               <button
                 key={c}
                 onClick={() => ctrl?.styleSelected({ color: c })}
-                title={c}
-                className={cn("w-[18px] h-[18px] rounded-[5px] border transition-transform hover:scale-110", splitColor(d.style.color).hex === c ? "border-white" : "border-transparent")}
+                aria-label={`Colour ${c}`}
+                className={cn("w-[18px] h-[18px] rounded-md border transition-transform hover:scale-110 active:scale-95", splitColor(d.style.color).hex === c ? "border-white" : "border-transparent")}
                 style={{ background: c }}
               />
             ))}
@@ -71,16 +73,14 @@ export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingC
           {d.locked ? <Lock size={16} /> : <LockOpen size={16} />}
         </BarBtn>
         <BarBtn title="Settings" on={open} onClick={() => setSettingsFor(open ? null : d.id)}><GearSix size={16} /></BarBtn>
-        <div className="relative">
-          <BarBtn title="More" on={more} onClick={() => setMore(!more)}><DotsThree size={18} weight="bold" /></BarBtn>
-          {more && (
-            <Menu onClose={() => setMore(false)} className="right-0 top-9 w-[180px]">
-              <MenuItem icon={<CopySimple size={15} />} onClick={() => { ctrl?.cloneSelected(); setMore(false); }}>Clone</MenuItem>
-              <MenuItem icon={<SortAscending size={15} />} onClick={() => { ctrl?.orderSelected(true); setMore(false); }}>Bring to front</MenuItem>
-              <MenuItem icon={<SortDescending size={15} />} onClick={() => { ctrl?.orderSelected(false); setMore(false); }}>Send to back</MenuItem>
-            </Menu>
-          )}
-        </div>
+        <PickMenu
+          key={d.id} tip="More" align="end" className="w-[180px]" noRefocus
+          trigger={<Button square size="sm" aria-label="More" className="aria-expanded:bg-elevated-2 aria-expanded:text-txt-primary"><DotsThree size={18} weight="bold" /></Button>}
+        >
+          <PickItem icon={<CopySimple size={16} />} onSelect={() => ctrl?.cloneSelected()}>Clone</PickItem>
+          <PickItem icon={<SortAscending size={16} />} onSelect={() => ctrl?.orderSelected(true)}>Bring to front</PickItem>
+          <PickItem icon={<SortDescending size={16} />} onSelect={() => ctrl?.orderSelected(false)}>Send to back</PickItem>
+        </PickMenu>
         <BarBtn title="Delete (Del)" danger onClick={() => ctrl?.deleteSelected()}><Trash size={16} /></BarBtn>
       </div>
       {open && <SettingsPanel key={d.id} d={d} ui={ui} ctrl={ctrl} onClose={() => setSettingsFor(null)} />}
@@ -91,9 +91,7 @@ export function DrawSelectionBar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingC
 function Sep() { return <span className="w-px h-5 bg-border mx-0.5 shrink-0" />; }
 function BarBtn({ title, on, danger, onClick, children }: { title: string; on?: boolean; danger?: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button onClick={onClick} title={title} className={cn("h-7 w-7 rounded-lg flex items-center justify-center transition-colors", on ? "bg-elevated-2 text-txt-primary" : danger ? "text-txt-secondary hover:text-negative hover:bg-elevated" : "text-txt-secondary hover:text-txt-primary hover:bg-elevated")}>
-      {children}
-    </button>
+    <Button square size="sm" variant={danger ? "danger" : "ghost"} on={on} tip={title} onClick={onClick}>{children}</Button>
   );
 }
 function lineOf(st: DrawStyle): LineStyle { return st.line ?? (st.dash ? "dashed" : "solid"); }
@@ -101,60 +99,29 @@ function lineStyle(l: LineStyle): Partial<DrawStyle> { return { line: l, dash: l
 export function LineGlyph({ l, w = 18 }: { l: LineStyle; w?: number }) {
   return <svg width={w} height="6" viewBox={`0 0 ${w} 6`}><line x1="1" y1="3" x2={w - 1} y2="3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeDasharray={l === "dashed" ? "4 3" : l === "dotted" ? "0.1 3" : undefined} /></svg>;
 }
+const PICKER = "gap-1.5 px-2! ds-num aria-expanded:bg-elevated-2 aria-expanded:text-txt-primary";
 function WidthPicker({ value, onChange }: { value: number; onChange: (w: number) => void }) {
-  const [open, setOpen] = useState(false);
   return (
-    <div className="relative">
-      <button onClick={() => setOpen(!open)} title="Line width" className={cn("h-7 px-2 rounded-lg flex items-center gap-1.5 text-[12px] ds-num transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-elevated")}>
-        <span className="w-3.5 rounded-full bg-current" style={{ height: Math.max(1, Math.min(4, value)) }} />{value}px
-      </button>
-      {open && (
-        <Menu onClose={() => setOpen(false)} className="left-0 top-9 w-[120px]">
-          {[1, 1.5, 2, 3, 4].map((w) => (
-            <MenuItem key={w} on={value === w} onClick={() => { onChange(w); setOpen(false); }} icon={<span className="w-5 rounded-full bg-current" style={{ height: w }} />}>{w}px</MenuItem>
-          ))}
-        </Menu>
-      )}
-    </div>
+    <PickMenu
+      tip="Line width" className="w-[120px]" noRefocus
+      trigger={<Button size="sm" className={PICKER}><span className="w-3.5 rounded-full bg-current" style={{ height: Math.max(1, Math.min(4, value)) }} />{value}px</Button>}
+    >
+      {[1, 1.5, 2, 3, 4].map((w) => (
+        <PickItem key={w} on={value === w} onSelect={() => onChange(w)} icon={<span className="w-4 rounded-full bg-current" style={{ height: w }} />}>{w}px</PickItem>
+      ))}
+    </PickMenu>
   );
 }
 function LineStylePicker({ value, onChange }: { value: LineStyle; onChange: (l: LineStyle) => void }) {
-  const [open, setOpen] = useState(false);
   return (
-    <div className="relative">
-      <button onClick={() => setOpen(!open)} title="Line style" className={cn("h-7 px-1.5 rounded-lg flex items-center transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-elevated")}>
-        <LineGlyph l={value} />
-      </button>
-      {open && (
-        <Menu onClose={() => setOpen(false)} className="left-0 top-9 w-[130px]">
-          {(["solid", "dashed", "dotted"] as LineStyle[]).map((l) => (
-            <MenuItem key={l} on={value === l} onClick={() => { onChange(l); setOpen(false); }} icon={<LineGlyph l={l} />}>{l[0].toUpperCase() + l.slice(1)}</MenuItem>
-          ))}
-        </Menu>
-      )}
-    </div>
-  );
-}
-function Menu({ onClose, className, style, children }: { onClose: () => void; className?: string; style?: React.CSSProperties; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const down = (e: MouseEvent) => { if (!ref.current?.parentElement?.contains(e.target as Node)) onClose(); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("mousedown", down);
-    document.addEventListener("keydown", key);
-    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
-  }, [onClose]);
-  return <div ref={ref} style={style} onMouseDown={(e) => e.stopPropagation()} className={cn("absolute z-50 rounded-xl border border-white/[0.12] bg-popover shadow-2xl py-1", className)}>{children}</div>;
-}
-function MenuItem({ icon, on, onClick, children, sub }: { icon?: React.ReactNode; on?: boolean; onClick: () => void; children: React.ReactNode; sub?: string }) {
-  return (
-    <button onClick={onClick} className={cn("w-full px-3 py-1.5 flex items-center gap-2.5 text-left text-[12.5px] transition-colors hover:bg-elevated", on ? "text-white bg-elevated-2" : "text-[#D4D4D8]")}>
-      {icon && <span className="w-5 flex justify-center shrink-0">{icon}</span>}
-      <span className="flex-1 min-w-0">
-        <span className="block truncate">{children}</span>
-        {sub && <span className="block text-[11.5px] text-[#8E8E96] leading-snug whitespace-normal">{sub}</span>}
-      </span>
-    </button>
+    <PickMenu
+      tip="Line style" className="w-[130px]" noRefocus
+      trigger={<Button size="sm" aria-label="Line style" className={PICKER}><LineGlyph l={value} /></Button>}
+    >
+      {(["solid", "dashed", "dotted"] as LineStyle[]).map((l) => (
+        <PickItem key={l} on={value === l} onSelect={() => onChange(l)} icon={<LineGlyph l={l} />}>{l[0].toUpperCase() + l.slice(1)}</PickItem>
+      ))}
+    </PickMenu>
   );
 }
 
@@ -167,7 +134,7 @@ export function Section({ title, children, right }: { title: string; children: R
   return (
     <div className="pt-3 first:pt-0">
       <div className="flex items-center justify-between mb-1.5">
-        <span className={cn("font-semibold uppercase tracking-[0.06em] text-[#8E8E96]", big ? "text-[12px]" : "text-[11px]")}>{title}</span>
+        <span className={cn("font-semibold uppercase tracking-[0.06em] text-txt-muted", big ? "text-[12px]" : "text-[11px]")}>{title}</span>
         {right}
       </div>
       <div className="flex flex-col gap-0.5">{children}</div>
@@ -177,75 +144,40 @@ export function Section({ title, children, right }: { title: string; children: R
 export function Row({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
   const big = useContext(LargeSettings);
   return (
-    <div className={cn("flex items-center justify-between gap-3", big ? "min-h-[42px]" : "min-h-[34px]")} title={hint}>
-      <span className={cn("text-[#E4E4E7] whitespace-nowrap", big ? "text-[14.5px]" : "text-[13px]")}>{label}</span>
+    <div className={cn("flex items-center justify-between gap-3", big ? "min-h-[42px]" : "min-h-[34px]")}>
+      <Tip label={hint} side="left"><span className={cn("text-txt-primary whitespace-nowrap", big ? "text-[15px]" : "text-[13px]")}>{label}</span></Tip>
       <div className="flex items-center gap-1.5 min-w-0">{children}</div>
     </div>
   );
 }
 export function Toggle({ on, onChange }: { on: boolean; onChange: (v: boolean) => void }) {
   return (
-    <button onClick={() => onChange(!on)} className={cn("h-[26px] w-[58px] rounded-full flex items-center px-2.5 text-[11px] font-semibold tracking-wide border transition-colors", on ? "bg-white/[0.14] border-white/[0.16] text-white" : "bg-elevated border-white/[0.08] text-[#8E8E96] hover:text-white")}>
+    <button onClick={() => onChange(!on)} role="switch" aria-checked={on} className={cn("h-[26px] w-[58px] rounded-full flex items-center px-2.5 text-[11px] font-semibold tracking-wide border", PRESS, on ? "bg-white/[0.14] border-white/[0.16] text-white" : "bg-elevated border-white/[0.08] text-txt-muted hover:text-white")}>
       <span className="flex-1 text-left">{on ? "ON" : "OFF"}</span>
       <span className={cn("w-[7px] h-[7px] rounded-full shrink-0", on ? "bg-white" : "bg-[#5A5A62]")} />
     </button>
   );
 }
-export function Seg<T extends string | number | boolean>({ value, options, onChange }: { value: T; options: { v: T; label: React.ReactNode; title?: string }[]; onChange: (v: T) => void }) {
+export function Seg<T extends string | number | boolean>({ value, options, onChange, label = "Options" }: { value: T; options: { v: T; label: React.ReactNode; title?: string }[]; onChange: (v: T) => void; label?: string }) {
   const big = useContext(LargeSettings);
-  return (
-    <div className="h-8 flex items-center rounded-lg bg-elevated border border-white/[0.08] p-[2px]">
-      {options.map((o) => (
-        <button key={String(o.v)} title={o.title} onClick={() => onChange(o.v)} className={cn("h-full min-w-[30px] px-2.5 rounded-md font-semibold flex items-center justify-center transition-colors", big ? "text-[13.5px]" : "text-[12.5px]", value === o.v ? "bg-white/[0.14] text-white" : "text-[#9B9BA0] hover:text-white")}>
-          {o.label}
-        </button>
-      ))}
-    </div>
-  );
+  return <Segmented label={label} value={value} onChange={onChange} options={options.map((o) => ({ v: o.v, label: o.title ? <span aria-label={o.title}>{o.label}</span> : o.label }))} className="bg-elevated" optionClass={cn("min-w-[30px] font-semibold!", big && "text-[14px]!")} />;
 }
 export function Select<T extends string | number>({ value, options, onChange, width = 132 }: { value: T; options: { v: T; label: string; sub?: string }[]; onChange: (v: T) => void; width?: number }) {
-  // The list is position: fixed, placed from the button, so a scrolling settings panel
-  // can't clip it; it opens upward when there isn't room below.
   const big = useContext(LargeSettings);
-  const [pos, setPos] = useState<React.CSSProperties | null>(null);
-  const btn = useRef<HTMLButtonElement>(null);
   const cur = options.find((o) => o.v === value);
-  const wide = options.some((o) => o.sub);
-  const toggle = () => {
-    if (pos) { setPos(null); return; }
-    const r = btn.current?.getBoundingClientRect();
-    if (!r) return;
-    const listH = Math.min(280, options.length * (wide ? 46 : 32) + 10);
-    const up = r.bottom + 4 + listH > window.innerHeight - 8 && r.top - 4 - listH > 8;
-    const w = Math.max(width, wide ? 260 : 0);
-    setPos({ position: "fixed", left: Math.max(8, r.right - w), width: w, ...(up ? { top: r.top - 4 - listH } : { top: r.bottom + 4 }) });
-  };
-  useEffect(() => {
-    if (!pos) return;
-    // Scrolling anything else moves the button away from the list: close it.
-    const close = (e: Event) => {
-      const t = e.target as HTMLElement | null;
-      const inList = !!t && typeof t.closest === "function" && (!!t.closest("[data-select-list]") || !!t.querySelector?.(":scope > [data-select-list]"));
-      if (!inList) setPos(null);
-    };
-    window.addEventListener("scroll", close, true);
-    window.addEventListener("resize", close);
-    return () => { window.removeEventListener("scroll", close, true); window.removeEventListener("resize", close); };
-  }, [pos]);
+  const w = Math.max(width, options.some((o) => o.sub) ? 260 : 0);
   return (
-    <div className="relative">
-      <button ref={btn} onClick={toggle} style={{ width }} className={cn("px-2.5 rounded-lg bg-elevated border border-white/[0.1] flex items-center justify-between gap-2 font-medium text-white hover:border-white/[0.2]", big ? "h-9 text-[13.5px]" : "h-8 text-[12.5px]")}>
-        <span className="truncate">{cur?.label ?? String(value)}</span>
-        <span className="text-[#8E8E96] text-[9px]">▼</span>
-      </button>
-      {pos && (
-        <Menu onClose={() => setPos(null)} style={pos} className="max-h-[280px] overflow-y-auto">
-          <div data-select-list>
-            {options.map((o) => <MenuItem key={String(o.v)} on={o.v === value} sub={o.sub} onClick={() => { onChange(o.v); setPos(null); }}>{o.label}</MenuItem>)}
-          </div>
-        </Menu>
-      )}
-    </div>
+    <PickMenu
+      align="end" style={{ width: w, maxHeight: "min(300px, var(--radix-dropdown-menu-content-available-height))" }}
+      trigger={
+        <button type="button" style={{ width }} className={cn("px-2.5 rounded-lg bg-elevated border border-white/[0.1] flex items-center justify-between gap-2 font-medium text-white hover:border-white/[0.2] aria-expanded:border-white/[0.25]", PRESS, big ? "h-9 text-[14px]" : "h-8 text-[13px]")}>
+          <span className="truncate">{cur?.label ?? String(value)}</span>
+          <CaretDown size={12} className="text-txt-muted shrink-0" />
+        </button>
+      }
+    >
+      {options.map((o) => <PickItem key={String(o.v)} on={o.v === value} sub={o.sub} onSelect={() => onChange(o.v)}>{o.label}</PickItem>)}
+    </PickMenu>
   );
 }
 export function Num({ value, onChange, suffix, prefix, width = 76, step, min, max, placeholder }: { value: number | undefined; onChange: (v: number | undefined) => void; suffix?: string; prefix?: string; width?: number; step?: number; min?: number; max?: number; placeholder?: string }) {
@@ -261,7 +193,7 @@ export function Num({ value, onChange, suffix, prefix, width = 76, step, min, ma
   };
   return (
     <div style={{ width }} className="h-8 px-2 flex items-center gap-1 rounded-lg bg-elevated border border-white/[0.1] focus-within:border-white/[0.25]">
-      {prefix && <span className="text-[11.5px] text-[#8E8E96]">{prefix}</span>}
+      {prefix && <span className="text-[12px] text-txt-muted">{prefix}</span>}
       <input
         value={txt}
         placeholder={placeholder}
@@ -270,17 +202,19 @@ export function Num({ value, onChange, suffix, prefix, width = 76, step, min, ma
         onChange={(e) => setTxt(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); e.stopPropagation(); }}
-        className="w-full min-w-0 bg-transparent outline-none text-[12.5px] font-semibold ds-num text-white text-right placeholder:text-[#5A5A62] placeholder:font-normal"
+        className="w-full min-w-0 bg-transparent outline-none text-[13px] font-semibold ds-num text-white text-right placeholder:text-txt-muted placeholder:font-normal"
       />
-      {suffix && <span className="text-[11.5px] text-[#8E8E96]">{suffix}</span>}
+      {suffix && <span className="text-[12px] text-txt-muted">{suffix}</span>}
     </div>
   );
 }
 export function Chip({ on, onClick, children, title }: { on: boolean; onClick: () => void; children: React.ReactNode; title?: string }) {
   return (
-    <button onClick={onClick} title={title} className={cn("h-8 px-3 rounded-lg text-[12.5px] font-semibold ds-num border transition-colors", on ? "bg-white/[0.14] border-white/[0.18] text-white" : "bg-panel border-white/[0.08] text-[#8E8E96] hover:text-white")}>
+    <Tip label={title}>
+    <button onClick={onClick} aria-pressed={on} className={cn("h-8 px-3 rounded-lg text-[13px] font-semibold ds-num border", PRESS, on ? "bg-white/[0.14] border-white/[0.18] text-white" : "bg-panel border-white/[0.08] text-txt-muted hover:text-white")}>
       {children}
     </button>
+    </Tip>
   );
 }
 function Collapse({ title, sub, children, defaultOpen = false }: { title: string; sub?: string; children: React.ReactNode; defaultOpen?: boolean }) {
@@ -288,8 +222,8 @@ function Collapse({ title, sub, children, defaultOpen = false }: { title: string
   return (
     <div className="pt-3">
       <button onClick={() => setOpen(!open)} className="w-full flex items-center justify-between mb-1">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#8E8E96]">{title}{sub && <span className="ml-2 normal-case tracking-normal font-normal text-txt-muted">{sub}</span>}</span>
-        <span className={cn("text-[#8E8E96] text-[9px] transition-transform", open && "rotate-180")}>▼</span>
+        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-txt-muted">{title}{sub && <span className="ml-2 normal-case tracking-normal font-normal text-txt-muted">{sub}</span>}</span>
+        <CaretDown size={12} className={cn("text-txt-muted transition-transform", open && "rotate-180")} />
       </button>
       {open && <div className="flex flex-col gap-0.5">{children}</div>}
     </div>
@@ -337,13 +271,14 @@ function SettingsPanel({ d, ui, ctrl, onClose }: { d: Sel; ui: DrawUiState; ctrl
       <div className="h-12 shrink-0 px-4 flex items-center gap-2 border-b border-white/[0.07]">
         <span className="flex-1 min-w-0 truncate text-[12px] font-bold uppercase tracking-[0.06em] text-white">{KINDS[k].label}</span>
         <Templates d={d} ctrl={ctrl} />
-        <button onClick={() => ctrl?.resetSelected()} title="Reset this drawing to the original settings" className="h-7 px-2.5 rounded-lg text-[12.5px] font-medium text-[#D4D4D8] hover:text-white hover:bg-elevated-2">Reset</button>
-        <button onClick={onClose} title="Close" className="h-7 w-7 rounded-lg flex items-center justify-center text-txt-muted hover:text-txt-primary hover:bg-elevated"><X size={14} /></button>
+        <Button size="sm" onClick={() => ctrl?.resetSelected()} tip="Back to the original settings">Reset</Button>
+        <Button square size="sm" onClick={onClose} aria-label="Close"><X size={14} /></Button>
       </div>
       {frvp && (
-        <div className="shrink-0 px-4 flex items-center gap-5 border-b border-white/[0.07]">
+        <div className="relative isolate shrink-0 px-4 flex items-center gap-5 border-b border-white/[0.07]">
+          <Glide on={tab} className="border-b-2 border-white" />
           {(["source", "style", "show"] as const).map((t) => (
-            <button key={t} onClick={() => setTab(t)} className={cn("h-10 text-[13px] font-semibold border-b-2 -mb-px transition-colors", tab === t ? "text-white border-white" : "text-[#8E8E96] border-transparent hover:text-white")}>
+            <button key={t} data-glide={t} onClick={() => setTab(t)} className={cn("h-10 -mb-px text-[13px] font-semibold transition-colors", tab === t ? "text-white" : "text-txt-muted hover:text-white")}>
               {t === "source" ? "Source" : t === "style" ? "Style" : "Show on"}
             </button>
           ))}
@@ -371,37 +306,33 @@ function Templates({ d, ctrl }: { d: Sel; ctrl: DrawingController | null }) {
   const list = open ? loadTemplates(d.kind) : [];
   const done = (msg: string) => { setFlash(msg); setTimeout(() => setFlash(""), 1400); };
   return (
-    <div className="relative">
-      <button onClick={() => setOpen(!open)} className={cn("h-7 px-3 rounded-lg text-[12px] font-medium border transition-colors", open ? "bg-white/[0.14] border-white/[0.18] text-white" : "bg-elevated border-white/[0.12] text-white hover:bg-elevated-2")}>
-        {flash || "Templates"}
-      </button>
-      {open && (
-        <Menu onClose={() => { setOpen(false); setNaming(null); }} className="right-0 top-9 w-[260px]">
-          {list.length === 0 && <div className="px-3 py-1.5 text-[12px] text-[#8E8E96]">No saved templates</div>}
+    <Popover
+      open={open} onOpenChange={(v) => { setOpen(v); if (!v) setNaming(null); }} align="end" className="w-[260px] p-1"
+      trigger={<Button size="sm" variant="soft">{flash || "Templates"}</Button>}
+    >
+          {list.length === 0 && <div className="px-3 py-1.5 text-[12px] text-txt-muted">No saved templates</div>}
           {list.map((t) => (
-            <div key={t.name} className="group flex items-center hover:bg-elevated">
-              <button onClick={() => { ctrl?.applyTemplate(t); setOpen(false); done("Applied"); }} className="flex-1 min-w-0 px-3 py-1.5 text-left text-[12.5px] text-txt-secondary hover:text-txt-primary truncate">{t.name}</button>
-              <button onClick={() => ctrl?.deleteTemplate(d.kind, t.name)} title="Delete template" className="px-2 opacity-0 group-hover:opacity-100 text-txt-muted hover:text-negative"><X size={12} /></button>
+            <div key={t.name} className="group flex items-center rounded-lg hover:bg-elevated-2">
+              <button onClick={() => { ctrl?.applyTemplate(t); setOpen(false); done("Applied"); }} className="flex-1 min-w-0 px-3 py-1.5 text-left text-[13px] text-txt-secondary hover:text-txt-primary truncate">{t.name}</button>
+              <button onClick={() => ctrl?.deleteTemplate(d.kind, t.name)} aria-label="Delete template" className="px-2 opacity-0 group-hover:opacity-100 text-txt-muted hover:text-negative"><X size={12} /></button>
             </div>
           ))}
           {naming == null ? (
-            <MenuItem icon={<Plus size={14} />} onClick={() => setNaming("")}>Save as template…</MenuItem>
+            <PopRow icon={<Plus size={14} />} onClick={() => setNaming("")}>Save as template…</PopRow>
           ) : (
             <div className="px-2 py-1.5 flex items-center gap-1.5">
               <input
                 autoFocus value={naming} onChange={(e) => setNaming(e.target.value)} placeholder="Template name"
                 onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter" && naming.trim()) { ctrl?.saveTemplate(naming); setNaming(null); setOpen(false); done("Saved"); } if (e.key === "Escape") setNaming(null); }}
-                className="flex-1 min-w-0 h-7 px-2.5 rounded-lg bg-elevated border border-white/[0.1] outline-none text-[12.5px] text-white placeholder:text-[#5A5A62]"
+                className="flex-1 min-w-0 h-7 px-2.5 rounded-lg bg-elevated border border-white/[0.1] outline-none text-[13px] text-white placeholder:text-txt-muted"
               />
-              <button onClick={() => { if (naming.trim()) { ctrl?.saveTemplate(naming); setNaming(null); setOpen(false); done("Saved"); } }} className="h-7 px-2.5 rounded-lg text-[12px] bg-elevated-2 text-txt-primary">Save</button>
+              <button onClick={() => { if (naming.trim()) { ctrl?.saveTemplate(naming); setNaming(null); setOpen(false); done("Saved"); } }} className={cn("h-7 px-2.5 rounded-lg text-[12px] bg-elevated-2 text-txt-primary", PRESS)}>Save</button>
             </div>
           )}
           <div className="my-1 border-t border-border" />
-          <MenuItem onClick={() => { ctrl?.saveAsDefault(); setOpen(false); done("Default set"); }} sub="New ones get this look. Placement and text stay with this drawing.">Use these settings for new ones</MenuItem>
-          {hasSavedDefault(d.kind) && <MenuItem onClick={() => { ctrl?.clearDefault(d.kind); setOpen(false); done("Default cleared"); }}>Reset to original settings</MenuItem>}
-        </Menu>
-      )}
-    </div>
+          <PopRow onClick={() => { ctrl?.saveAsDefault(); setOpen(false); done("Default set"); }} sub="New ones get this look. Placement and text stay with this drawing.">Use these settings for new ones</PopRow>
+          {hasSavedDefault(d.kind) && <PopRow onClick={() => { ctrl?.clearDefault(d.kind); setOpen(false); done("Default cleared"); }}>Reset to original settings</PopRow>}
+    </Popover>
   );
 }
 
@@ -427,7 +358,7 @@ function TextSection({ d, o, set, ctrl, align = true }: P & { align?: boolean })
         onKeyDown={(e) => e.stopPropagation()}
         placeholder="Type text…"
         rows={2}
-        className="w-full mb-1 px-2.5 py-1.5 rounded-lg bg-elevated border border-white/[0.1] outline-none text-[13px] text-white placeholder:text-[#5A5A62] resize-none focus:border-white/[0.25]"
+        className="w-full mb-1 px-2.5 py-1.5 rounded-lg bg-elevated border border-white/[0.1] outline-none text-[13px] text-white placeholder:text-txt-muted resize-none focus:border-white/[0.25]"
       />
       <Row label="Color"><ColorSwatch withHex value={o.textColor ?? splitColor(d.style.color).hex} onChange={(c) => set({ textColor: c })} /></Row>
       <Row label="Size">
@@ -482,7 +413,7 @@ function Stats({ o, set }: P) {
           <Row label="Position"><Select value={o.statsPos ?? "auto"} width={96} onChange={(v) => set({ statsPos: v })} options={[{ v: "auto", label: "Auto" }, { v: "left", label: "Left" }, { v: "center", label: "Center" }, { v: "right", label: "Right" }]} /></Row>
           <Row label="Always show" hint="Off: stats show only while the line is selected"><Toggle on={!!o.statsAlways} onChange={(v) => set({ statsAlways: v })} /></Row>
         </>
-      ) : <div className="text-[12px] text-[#8E8E96]">Stats are hidden: turn on a stat above to show them.</div>}
+      ) : <div className="text-[12px] text-txt-muted">Stats are hidden: turn on a stat above to show them.</div>}
     </Section>
   );
 }
@@ -503,7 +434,7 @@ function FillRow({ d, o, set }: P) {
   return (
     <Row label="Fill">
       <ColorSwatch withHex value={fill} onChange={(c) => set({ fillColor: c, fill: true })} />
-      <span className="text-[12px] text-[#B4B4BA] ds-num w-9 text-right">{Math.round(splitColor(fill).a * 100)}%</span>
+      <span className="text-[12px] text-txt-secondary ds-num w-9 text-right">{Math.round(splitColor(fill).a * 100)}%</span>
       <Toggle on={o.fill !== false} onChange={(v) => set({ fill: v })} />
     </Row>
   );
@@ -543,7 +474,7 @@ function TextKind(p: P) {
     <Section title="Text">
       <textarea
         value={d.text ?? ""} onChange={(e) => ctrl?.setTextSelected(e.target.value)} onKeyDown={(e) => e.stopPropagation()} placeholder="Type text…" rows={2}
-        className="w-full mb-1 px-2.5 py-1.5 rounded-lg bg-elevated border border-white/[0.1] outline-none text-[13px] text-white placeholder:text-[#5A5A62] resize-none focus:border-white/[0.25]"
+        className="w-full mb-1 px-2.5 py-1.5 rounded-lg bg-elevated border border-white/[0.1] outline-none text-[13px] text-white placeholder:text-txt-muted resize-none focus:border-white/[0.25]"
       />
       <Row label="Color"><ColorSwatch withHex value={d.style.color} onChange={(c) => p.style({ color: c })} /></Row>
       <Row label="Size"><Seg value={o.size ?? "m"} onChange={(v) => set({ size: v })} options={[{ v: "s", label: "S" }, { v: "m", label: "M" }, { v: "l", label: "L" }]} /></Row>
@@ -575,7 +506,7 @@ function Fib(p: P) {
         <Row label="Bold"><Chip on={!!o.bold} onClick={() => set({ bold: !o.bold })}><b>B</b></Chip></Row>
         <Row label="Position"><Select value={o.labelPos ?? "left"} width={96} onChange={(v) => set({ labelPos: v })} options={[{ v: "left", label: "Left" }, { v: "center", label: "Center" }, { v: "right", label: "Right" }]} /></Row>
       </Section>
-      <Section title="Levels" right={<button onClick={() => upd(defaults.map((l) => ({ ...l })))} className="text-[11.5px] text-txt-muted hover:text-txt-primary">Reset</button>}>
+      <Section title="Levels" right={<button onClick={() => upd(defaults.map((l) => ({ ...l })))} className="text-[12px] text-txt-muted hover:text-txt-primary">Reset</button>}>
         <div className="flex flex-wrap gap-1 mb-1">
           {levels.map((l, i) => (
             <Chip key={`${l.v}-${i}`} on={l.on} onClick={() => upd(levels.map((x, j) => (j === i ? { ...x, on: !x.on } : x)))}>{o.fmtPct ? `${+(l.v * 100).toFixed(1)}%` : l.v}</Chip>
@@ -587,17 +518,17 @@ function Fib(p: P) {
         <div className="flex flex-col gap-0.5">
           {levels.map((l, i) => (
             <div key={`${l.v}-${i}`} className="group h-7 flex items-center gap-2 rounded-md px-1 hover:bg-panel">
-              <button onClick={() => upd(levels.map((x, j) => (j === i ? { ...x, on: !x.on } : x)))} className={cn("w-3.5 h-3.5 rounded-[3px] border shrink-0 flex items-center justify-center", l.on ? "bg-white border-white" : "border-white/25")}>
+              <button onClick={() => upd(levels.map((x, j) => (j === i ? { ...x, on: !x.on } : x)))} className={cn("w-3.5 h-3.5 rounded-md border shrink-0 flex items-center justify-center", l.on ? "bg-white border-white" : "border-white/25")}>
                 {l.on && <span className="w-1.5 h-1.5 rounded-[1px] bg-black" />}
               </button>
               <Num value={l.v} width={86} onChange={(v) => v != null && !levels.some((x, j) => j !== i && Math.abs(x.v - v) < 1e-9) && upd(levels.map((x, j) => (j === i ? { ...x, v } : x)))} />
               {o.colorEach && <ColorSwatch size={20} value={l.c ?? levelColor(l.v)} onChange={(c) => upd(levels.map((x, j) => (j === i ? { ...x, c } : x)))} />}
-              <button onClick={() => upd(levels.filter((_, j) => j !== i))} title="Remove level" className="ml-auto opacity-0 group-hover:opacity-100 text-txt-muted hover:text-txt-primary"><X size={12} /></button>
+              <button onClick={() => upd(levels.filter((_, j) => j !== i))} aria-label="Remove level" className="ml-auto opacity-0 group-hover:opacity-100 text-txt-muted hover:text-txt-primary"><X size={12} /></button>
             </div>
           ))}
           <div className="mt-1 flex items-center gap-1.5">
             <input value={adding} onChange={(e) => setAdding(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") add(); e.stopPropagation(); }} placeholder="Add level, e.g. 0.705"
-              className="flex-1 min-w-0 h-7 px-2.5 rounded-lg bg-elevated border border-white/[0.1] outline-none text-[12.5px] ds-num text-white placeholder:text-[#5A5A62]" />
+              className="flex-1 min-w-0 h-7 px-2.5 rounded-lg bg-elevated border border-white/[0.1] outline-none text-[13px] ds-num text-white placeholder:text-txt-muted" />
             <button onClick={add} className="h-7 w-7 rounded-lg flex items-center justify-center text-txt-secondary hover:text-txt-primary hover:bg-elevated" title="Add level"><Plus size={14} /></button>
           </div>
         </div>
@@ -634,18 +565,18 @@ function Position({ d, o, set, ctrl, style }: P) {
     <>
       <Section title="Position">
         <Row label="Risk">
-          {qty != null && <span className="text-[12px] text-[#B4B4BA] ds-num">Qty {fmtQty(qty, o.qtyDp)}</span>}
+          {qty != null && <span className="text-[12px] text-txt-secondary ds-num">Qty {fmtQty(qty, o.qtyDp)}</span>}
           {usd
             ? <Num value={o.riskUsd} onChange={(v) => set({ riskUsd: v })} prefix="$" width={86} placeholder="amount" />
             : <Num value={o.riskPct ?? 1} onChange={(v) => v != null && saveDef({ riskPct: v })} suffix="%" width={70} min={0.01} max={100} />}
         </Row>
         <Row label="Entry"><Num value={rp(E)} width={110} onChange={(v) => v != null && valid(v, T, S) && ctrl?.setPoints(pts(0, v))} /></Row>
         <Row label="Take profit">
-          <span className="text-[11.5px] ds-num text-positive">{pct(T) >= 0 ? "+" : ""}{pct(T).toFixed(2)}%</span>
+          <span className="text-[12px] ds-num text-positive">{pct(T) >= 0 ? "+" : ""}{pct(T).toFixed(2)}%</span>
           <Num value={rp(T)} width={110} onChange={(v) => v != null && valid(E, v, S) && ctrl?.setPoints(pts(1, v))} />
         </Row>
         <Row label="Stop loss">
-          <span className="text-[11.5px] ds-num text-negative">{pct(S) >= 0 ? "+" : ""}{pct(S).toFixed(2)}%</span>
+          <span className="text-[12px] ds-num text-negative">{pct(S) >= 0 ? "+" : ""}{pct(S).toFixed(2)}%</span>
           <Num value={rp(S)} width={110} onChange={(v) => v != null && valid(E, T, v) && ctrl?.setPoints(pts(2, v))} />
         </Row>
         <Row label="Risk / reward"><Num value={+rr.toFixed(2)} width={110} min={0.05} onChange={(v) => v != null && risk > 0 && ctrl?.setPoints(pts(1, up ? E + v * risk : E - v * risk))} /></Row>
@@ -687,7 +618,7 @@ function Avwap(p: P) {
       </Section>
       <Section title="Appearance">
         <Row label="Source"><Select value={o.src ?? "hlc3"} width={120} onChange={(v) => set({ src: v })} options={[{ v: "hlc3", label: "(H + L + C)/3" }, { v: "close", label: "Close" }, { v: "hl2", label: "(H + L)/2" }, { v: "ohlc4", label: "(O + H + L + C)/4" }]} /></Row>
-        <Row label="Bands calculation"><span className="text-[12.5px] text-[#B4B4BA]">Standard deviation</span></Row>
+        <Row label="Bands calculation"><span className="text-[13px] text-txt-secondary">Standard deviation</span></Row>
         {bands.map((b, i) => (
           <Row key={i} label={`Band ${i + 1}`}>
             <Num value={b.m} onChange={(v) => v != null && setBand(i, { m: v })} prefix="×σ" min={0.1} max={6} width={80} />
@@ -829,7 +760,7 @@ function Coords({ d, ctrl }: P) {
               value={toLocal(pt.t)}
               onChange={(e) => { const t = new Date(e.target.value).getTime(); if (isFinite(t)) ctrl?.setPoint(i, { t }); }}
               onKeyDown={(e) => e.stopPropagation()}
-              className="h-8 w-[146px] px-1.5 rounded-lg bg-elevated border border-white/[0.1] outline-none text-[11.5px] font-semibold ds-num text-white [color-scheme:dark]"
+              className="h-8 w-[146px] px-1.5 rounded-lg bg-elevated border border-white/[0.1] outline-none text-[12px] font-semibold ds-num text-white [color-scheme:dark]"
             />
           )}
         </Row>
@@ -854,10 +785,10 @@ function ShowOn({ o, set, ui }: P) {
           </Chip>
         ))}
       </div>
-      <div className="flex items-center gap-3 text-[12.5px] underline-offset-4 [&>button]:underline [&>button]:decoration-white/20">
-        <button onClick={() => put(new Set(IVS.filter(([, ms]) => ms >= ui.iv).map(([, ms]) => ms)))} className="text-[#B4B4BA] hover:text-white">This and above</button>
-        <button onClick={() => put(new Set(IVS.filter(([, ms]) => ms <= ui.iv).map(([, ms]) => ms)))} className="text-[#B4B4BA] hover:text-white">This and below</button>
-        <button onClick={() => put(new Set([ui.iv]))} className="text-[#B4B4BA] hover:text-white">Only this</button>
+      <div className="flex items-center gap-3 text-[13px] underline-offset-4 [&>button]:underline [&>button]:decoration-white/20">
+        <button onClick={() => put(new Set(IVS.filter(([, ms]) => ms >= ui.iv).map(([, ms]) => ms)))} className="text-txt-secondary hover:text-white">This and above</button>
+        <button onClick={() => put(new Set(IVS.filter(([, ms]) => ms <= ui.iv).map(([, ms]) => ms)))} className="text-txt-secondary hover:text-white">This and below</button>
+        <button onClick={() => put(new Set([ui.iv]))} className="text-txt-secondary hover:text-white">Only this</button>
       </div>
     </Section>
   );

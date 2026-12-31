@@ -11,7 +11,7 @@ import { usePrefs } from "@/lib/prefs/prefs";
 import { useSetups } from "@/lib/prefs/setups";
 
 const Kbd = ({ children }: { children: React.ReactNode }) => (
-  <span className="inline-flex h-5 min-w-5 px-1.5 mx-0.5 rounded-[5px] border border-white/[0.14] text-[12px] text-txt-secondary items-center justify-center align-[1px] ds-num">{children}</span>
+  <span className="inline-flex h-5 min-w-5 px-1.5 mx-0.5 rounded-md border border-white/[0.14] text-[12px] text-txt-secondary items-center justify-center align-[1px] ds-num">{children}</span>
 );
 
 type MakoStep = TourStep & { module?: "screener" | "terminal" | "analytics" };
@@ -113,7 +113,8 @@ export const MAKO_TOUR_STEPS: MakoStep[] = [
           ["Overview", "price, OI, funding and sharps vs donors over time."],
           ["Key levels", "the prices that matter, ranked."],
           ["Market pulse", "momentum, OI, funding and CVD against their normal range."],
-          ["Volatility", "implied vs realised vol and options gamma."],
+          ["Volatility", "implied vs realised vol, skew and the vol surface."],
+          ["Options", "call and put walls, gamma and open interest by expiry."],
           ["Cost basis", "where tracked wallets got in."],
         ]}
       />
@@ -125,8 +126,8 @@ export const MAKO_TOUR_STEPS: MakoStep[] = [
     id: "search",
     target: "search",
     placement: "right",
-    title: "Jump to any coin",
-    body: "Find any market from any page.",
+    title: "Jump to anything",
+    body: "Find any market from any page, or type what you want: “eth 4h”, “cvd”, “settings”.",
     hint: <>Press <Kbd>/</Kbd> to search.</>,
   },
   {

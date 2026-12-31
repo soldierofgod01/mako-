@@ -1213,3 +1213,152 @@ function fmtLeft(ms: number): string {
   if (h > 0) return `${p(h)}:${p(m)}:${p(sec)}`;
   return `${p(m)}:${p(sec)}`;
 }
+
+// ─── Options levels (Dec 2026) ───────────────────────────────────
+// TradingView-style labelling: every level's name sits in a small tag flush
+// against the price axis, vertically centred on its level (the axis pill beside
+// it carries the price). Walls: solid tag in the wall colour. Ranges: ONE tag per
+// range ("Today ±4.5%"), placed just inside its top edge; hovering the shaded range
+// expands it to the full range and how much of it price has used.
+// Off-screen walls / max pain: same tag pinned to the top / bottom edge with an arrow.
+export interface OptLine {
+  price: number;
+  rgb: string; // "43,212,217"
+  dash: number[]; // [] solid
+  width: number;
+  label: string;
+  strong: boolean; // walls: solid tag + brighter line
+  /** Price text for the off-screen edge tag (walls / max pain only). */
+  edge?: string;
+  /** Kept for callers; not drawn. */
+  sub?: string;
+}
+export interface OptBox {
+  start: number;
+  end: number;
+  lo: number;
+  hi: number;
+  rgb: string;
+  fill: boolean;
+  tag: string; // "Today ±4.5%"
+  detail: string; // shown on hover: "42,665 – 46,535 · 92% of the downside used"
+  /** Kept for callers; not drawn. */
+  dash?: number[];
+  label?: string;
+  hiSub?: string;
+  loSub?: string;
+}
+type Tag = { y: number; text: string; rgb: string; solid: boolean; arrow?: "up" | "down" };
+
+export class OptLevelsLayer extends Layer {
+  lines: OptLine[] = [];
+  boxes: OptBox[] = [];
+  /** Crosshair position (media px) for the range hover; set by the chart. */
+  mouse: { x: number; y: number } | null = null;
+  private view = new View("bottom", (target) => this.drawLevels(target));
+  paneViews() { return this.enabled ? [this.view] : []; }
+
+  private drawLevels(target: Target) {
+    const s = this.series;
+    if (!s || (!this.lines.length && !this.boxes.length)) return;
+    const tm = this.timeMap();
+    target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+      const W = mediaSize.width, H = mediaSize.height;
+      const FONT = "600 11px Inter, system-ui, sans-serif";
+      const TH = 18; // tag height
+      const tags: Tag[] = [];
+
+      // Ranges: soft band (like the VWAP band), fading in from the cycle start.
+      // Only the innermost range under the mouse expands (today sits inside this week).
+      let hotTaken = false;
+      for (const b of [...this.boxes].sort((p, q) => (p.hi - p.lo) - (q.hi - q.lo))) {
+        if (!tm) break;
+        const x0 = tm.x(b.start), x1 = tm.x(b.end);
+        const ya = s.priceToCoordinate(b.hi), yb = s.priceToCoordinate(b.lo);
+        if (x0 == null || x1 == null || ya == null || yb == null) continue;
+        const L = Math.max(0, x0), R = Math.min(W, x1);
+        if (R <= L) continue;
+        const top = Math.min(ya, yb), bot = Math.max(ya, yb);
+        const m = this.mouse;
+        const hot = !hotTaken && !!m && m.x >= L && m.x <= R && m.y >= top && m.y <= bot;
+        if (hot) hotTaken = true;
+        const a = (b.fill ? 0.075 : 0.035) * (hot ? 1.6 : 1);
+        const g = ctx.createLinearGradient(x0, 0, Math.min(W, x0 + 60), 0);
+        g.addColorStop(0, `rgba(${b.rgb},0)`);
+        g.addColorStop(1, `rgba(${b.rgb},${a})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(L, top, R - L, bot - top);
+        const eg = ctx.createLinearGradient(x0, 0, Math.min(W, x0 + 60), 0);
+        eg.addColorStop(0, `rgba(${b.rgb},0)`);
+        eg.addColorStop(1, `rgba(${b.rgb},${hot ? 0.8 : b.fill ? 0.5 : 0.28})`);
+        ctx.strokeStyle = eg;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (const y of [top, bot]) { const yy = Math.round(y) + 0.5; ctx.moveTo(L, yy); ctx.lineTo(R, yy); }
+        ctx.stroke();
+        // One tag per range, just inside the top edge (or the bottom edge if the top is off screen).
+        const ty = top >= 0 ? top + TH / 2 + 3 : bot <= H ? bot - TH / 2 - 3 : null;
+        if (ty != null) tags.push({ y: ty, text: hot ? `${b.tag} · ${b.detail}` : b.tag, rgb: b.rgb, solid: false });
+      }
+
+      const above: OptLine[] = [], below: OptLine[] = [];
+      for (const l of this.lines) {
+        const y = s.priceToCoordinate(l.price);
+        if (y == null) continue;
+        if (y < 0 || y > H) { if (l.edge) (y < 0 ? above : below).push(l); continue; }
+        const fade = ctx.createLinearGradient(0, 0, W, 0);
+        const al = l.strong ? 0.95 : 0.6;
+        fade.addColorStop(0, `rgba(${l.rgb},0)`);
+        fade.addColorStop(0.45, `rgba(${l.rgb},${al * 0.35})`);
+        fade.addColorStop(1, `rgba(${l.rgb},${al})`);
+        ctx.beginPath();
+        ctx.setLineDash(l.dash);
+        ctx.lineWidth = l.width;
+        ctx.strokeStyle = fade;
+        const yy = Math.round(y) + (l.width % 2 ? 0.5 : 0);
+        ctx.moveTo(0, yy);
+        ctx.lineTo(W, yy);
+        ctx.stroke();
+        tags.push({ y, text: l.label, rgb: l.rgb, solid: l.strong });
+      }
+      ctx.setLineDash([]);
+      above.sort((a, b) => a.price - b.price).forEach((l, i) => tags.push({ y: TH / 2 + 4 + i * (TH + 4), text: `${l.label} ${l.edge}`, rgb: l.rgb, solid: l.strong, arrow: "up" }));
+      below.sort((a, b) => b.price - a.price).forEach((l, i) => tags.push({ y: H - TH / 2 - 4 - i * (TH + 4), text: `${l.label} ${l.edge}`, rgb: l.rgb, solid: l.strong, arrow: "down" }));
+
+      // Stack: centred on their level, pushed apart so tags never overlap.
+      tags.sort((a, b) => a.y - b.y);
+      const GAP = TH + 3;
+      const ys = tags.map((t) => t.y);
+      for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] < GAP) ys[i] = ys[i - 1] + GAP;
+      const over = ys.length ? ys[ys.length - 1] - (H - TH / 2 - 2) : 0;
+      if (over > 0) for (let i = ys.length - 1; i >= 0; i--) { ys[i] -= over; if (i && ys[i] - ys[i - 1] >= GAP) break; }
+
+      ctx.font = FONT;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "right";
+      tags.forEach((t, i) => {
+        const y = ys[i];
+        const text = t.arrow ? `${t.arrow === "up" ? "↑" : "↓"} ${t.text}` : t.text;
+        const w = ctx.measureText(text).width + 14;
+        const x = W - 1 - w; // flush against the price axis
+        ctx.beginPath();
+        ctx.roundRect(x, y - TH / 2, w, TH, [4, 0, 0, 4]);
+        if (t.solid) {
+          ctx.fillStyle = `rgba(${t.rgb},0.92)`;
+          ctx.fill();
+          ctx.fillStyle = "#08080A";
+        } else {
+          ctx.fillStyle = "rgba(11,11,14,0.92)";
+          ctx.fill();
+          ctx.fillStyle = `rgba(${t.rgb},0.16)`;
+          ctx.fill();
+          ctx.strokeStyle = `rgba(${t.rgb},0.45)`;
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.fillStyle = `rgba(${t.rgb},1)`;
+        }
+        ctx.fillText(text, W - 1 - 7, y + 0.5);
+      });
+    });
+  }
+}

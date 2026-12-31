@@ -3,6 +3,7 @@ import { RUN_HALF_4H, RUN_HALF_4H_BASE, STATE_COPY, type RegimeRead, type Regime
 import type { RegimeState } from "@/lib/bias/use-regime";
 import { fmtPrice } from "@/lib/bias/format";
 import { cn } from "@/lib/utils";
+import { Tip } from "@/components/ui/tip";
 import { ProLock } from "@/components/billing/pro-lock";
 
 // ════════════════════════════════════════════════════════════════
@@ -66,14 +67,14 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
   if (!r) {
     if (regime.error) {
       return (
-        <div className="ds-panel ds-panel-signature p-4 text-[12.5px] text-txt-muted">
+        <div className="ds-panel ds-panel-signature p-4 text-[13px] text-txt-muted">
           Can&rsquo;t load candles from Hyperliquid for the range regime right now.
         </div>
       );
     }
     if (!regime.loading) {
       return (
-        <div className="ds-panel ds-panel-signature p-4 text-[12.5px] text-txt-muted">
+        <div className="ds-panel ds-panel-signature p-4 text-[13px] text-txt-muted">
           Not enough history on this coin for a range regime yet (needs ~11 days of candles).
         </div>
       );
@@ -96,15 +97,21 @@ export function RegimeCard({ regime, livePx }: { regime: RegimeState; livePx: nu
             <div className={cn("text-[24px] font-semibold tracking-[-0.02em] leading-[1.05]", t.text)}>{copy.title}</div>
           </div>
           <div className="text-right shrink-0">
-            <div className={cn("ds-num text-[24px] font-semibold leading-none", t.text)} title={bandTip(r, "4h")}>{mid(r)}</div>
-            <div className="ds-label mt-1" title={bandTip(r, "4h")}>expected range</div>
+            <Tip label={bandTip(r, "4h")}>
+              <div>
+                <div className={cn("ds-num text-[24px] font-semibold leading-none", t.text)}>{mid(r)}</div>
+                <div className="ds-label mt-1">expected range</div>
+              </div>
+            </Tip>
             <div className="ds-micro mt-0.5">usual ≈ {rng(r.usualPct)}%</div>
           </div>
         </div>
         {r.state !== "normal" && (
-          <div className="ds-num text-[12px] text-txt-secondary mt-1.5 whitespace-nowrap" title="Odds price runs at least half the range's width past an edge in the next 4h (graded on live data).">
+          <Tip label="Odds price runs at least half the range's width past an edge in the next 4h (graded on live data).">
+          <div className="ds-num text-[12px] text-txt-secondary mt-1.5 whitespace-nowrap">
             Runs ≥ ½ range past an edge: <span className={t.text}>{pctTxt(RUN_HALF_4H[r.state])}</span> · usual {pctTxt(RUN_HALF_4H_BASE)}
           </div>
+          </Tip>
         )}
         <p className="text-[13px] text-txt-primary mt-2 leading-[1.45]">{copy.line}</p>
 
@@ -128,8 +135,8 @@ function RangeBar({ r, px }: { r: RegimeRead; px: number | null }) {
   return (
     <div className="mt-5">
       <div className="flex justify-between ds-micro mb-1.5">
-        <span title="Odds the next 4h trades through the low (mostly set by how close price is to it — not a trend call)">4h low · <span className="ds-num text-txt-secondary">{pctTxt(r.pDown)}</span> taken</span>
-        <span title="Odds the next 4h trades through the high (mostly set by how close price is to it — not a trend call)"><span className="ds-num text-txt-secondary">{pctTxt(r.pUp)}</span> taken · 4h high</span>
+        <Tip label="Odds the next 4h trades through the low (mostly set by how close price is to it — not a trend call)"><span>4h low · <span className="ds-num text-txt-secondary">{pctTxt(r.pDown)}</span> taken</span></Tip>
+        <Tip label="Odds the next 4h trades through the high (mostly set by how close price is to it — not a trend call)"><span><span className="ds-num text-txt-secondary">{pctTxt(r.pUp)}</span> taken · 4h high</span></Tip>
       </div>
       <div className="relative h-2 rounded-full bg-elevated">
         <div className="absolute inset-y-0 left-0 w-[12%] rounded-l-full bg-white/[0.06]" />
@@ -137,7 +144,6 @@ function RangeBar({ r, px }: { r: RegimeRead; px: number | null }) {
         <div
           className="absolute -top-[3px] w-[3px] h-[14px] rounded-full bg-txt-primary transition-[left] duration-700"
           style={{ left: `calc(${pos * 100}% - 1.5px)` }}
-          title={`Price ${fmtPrice(p)}`}
         />
       </div>
       <div className="flex justify-between mt-1.5 ds-num text-[12px] text-txt-primary">
@@ -153,25 +159,25 @@ function OneHourRow({ r, px }: { r: RegimeRead; px: number | null }) {
   const t = TONE[r.state];
   const broke = brokeLine(r, px, "1h");
   return (
-    <div className="mt-2 rounded-[8px] border border-border bg-void px-2.5 py-2">
+    <div className="mt-2 rounded-lg border border-border bg-void px-2.5 py-2">
     <div className="flex items-center justify-between gap-2">
       <div className="min-w-0">
         <div className="ds-label text-[11px]">Next 1h · range</div>
-        <div className={cn("text-[12.5px] font-medium", t.text)}>{STATE_COPY[r.state].title}</div>
+        <div className={cn("text-[13px] font-medium", t.text)}>{STATE_COPY[r.state].title}</div>
       </div>
-      <div className="text-right ds-num text-[11.5px] text-txt-secondary leading-[1.4]">
-        <div title={bandTip(r, "1h")}><span className={t.text}>{mid(r)}</span> expected</div>
+      <div className="text-right ds-num text-[12px] text-txt-secondary leading-[1.4]">
+        <Tip label={bandTip(r, "1h")}><div><span className={t.text}>{mid(r)}</span> expected</div></Tip>
         <div>{fmtPrice(r.rangeLo)} – {fmtPrice(r.rangeHi)}</div>
       </div>
     </div>
-    {broke && <div className="mt-1 text-[11.5px] text-txt-primary">{broke}</div>}
+    {broke && <div className="mt-1 text-[12px] text-txt-primary">{broke}</div>}
     </div>
   );
 }
 
 function Mini({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-[8px] bg-void border border-border px-2.5 py-2">
+    <div className="rounded-lg bg-void border border-border px-2.5 py-2">
       <div className="ds-label text-[11px] whitespace-nowrap truncate">{label}</div>
       <div className="ds-num text-[13px] text-txt-primary mt-0.5">{value}</div>
     </div>

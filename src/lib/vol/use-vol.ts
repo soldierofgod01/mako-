@@ -37,9 +37,13 @@ export interface VolState {
   surface: VolSurface | null;
   dvol: { t: number; v: number }[] | null;
   dvolNow: number | null;
+  /** Where DVOL sits in its last year of daily closes (BTC/ETH only). */
+  ivRank: { rank: number; pct: number; lo: number; hi: number; days: number } | null;
   rv: { d1: number | null; d7: number | null; d30: number | null } | null;
   /** Rolling 30-day realised vol (%) from daily closes, one point per day over the last ~30 days. */
   rvSeries: { t: number; v: number }[] | null;
+  /** Price, 4h closes over the last ~30 days (expected-range cone). */
+  price: { t: number; c: number }[] | null;
   loading: boolean;
   error: boolean;
   updatedAt: number | null;
@@ -74,6 +78,20 @@ export function useVol(coin: string, spot: number | null, chartIntervalMs: numbe
     staleTime: 30_000,
   });
 
+  // One year of daily DVOL for IV rank / percentile (free, keyless).
+  const dvolYearQ = useQuery({
+    queryKey: ["deribit-dvol-1y", coin],
+    enabled: hasDvol,
+    queryFn: async () => {
+      const now = Date.now();
+      const j = await getJson<{ result: { data: [number, number, number, number, number][] } }>(
+        `${DERIBIT}/get_volatility_index_data?currency=${coin}&start_timestamp=${now - 365 * 24 * 3600_000}&end_timestamp=${now}&resolution=1D`
+      );
+      return j.result.data.map(([t, , , , c]) => ({ t, v: c })).sort((a, b) => a.t - b.t);
+    },
+    staleTime: 60 * 60_000,
+    refetchOnWindowFocus: false,
+  });
   const dvolQ = useQuery({
     queryKey: ["deribit-dvol", coin, dw.res],
     enabled: hasDvol,
@@ -92,13 +110,13 @@ export function useVol(coin: string, spot: number | null, chartIntervalMs: numbe
     queryKey: ["hl-rv-daily-v3", coin],
     queryFn: async () => {
       const now = Date.now();
-      const candles = (interval: "1h" | "1d", days: number) =>
+      const candles = (interval: "1h" | "4h" | "1d", days: number) =>
         getJson<{ t: number; c: string }[]>(HL_INFO, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ type: "candleSnapshot", req: { coin, interval, startTime: now - days * 24 * 3600_000, endTime: now } }),
         });
-      const [hourly, daily] = await Promise.all([candles("1h", 2), candles("1d", 75)]);
+      const [hourly, daily, h4] = await Promise.all([candles("1h", 2), candles("1d", 75), candles("4h", 30).catch(() => [])]);
       const dk = daily.map((k) => ({ t: k.t, c: +k.c }));
       const dc = dk.map((k) => k.c);
       const series = rollingRv(dk, 30, 365).filter((p) => p.t >= now - 31 * 24 * 3600_000);
@@ -107,6 +125,7 @@ export function useVol(coin: string, spot: number | null, chartIntervalMs: numbe
         d7: realizedVol(dc, 7, 365),
         d30: realizedVol(dc, 30, 365),
         series,
+        price: h4.map((k) => ({ t: k.t, c: +k.c })).filter((k) => k.c > 0),
       };
     },
     refetchInterval: 5 * 60_000,
@@ -121,14 +140,24 @@ export function useVol(coin: string, spot: number | null, chartIntervalMs: numbe
   }, [chainQ.data, src?.base, spot != null]);
 
   const dvol = hasDvol ? dvolQ.data ?? null : null;
+  const ivRank = useMemo(() => {
+    const yr = hasDvol ? dvolYearQ.data : null;
+    const nowV = dvol?.length ? dvol[dvol.length - 1].v : yr?.[yr.length - 1]?.v;
+    if (!yr || yr.length < 60 || nowV == null) return null;
+    const vs = yr.map((p) => p.v);
+    const lo = Math.min(...vs, nowV), hi = Math.max(...vs, nowV);
+    return { rank: hi > lo ? ((nowV - lo) / (hi - lo)) * 100 : 50, pct: (vs.filter((v) => v < nowV).length / vs.length) * 100, lo, hi, days: vs.length };
+  }, [hasDvol, dvolYearQ.data, dvol]);
   return {
     coin,
     coverage: src?.coverage ?? "none",
     surface,
     dvol,
     dvolNow: dvol?.length ? dvol[dvol.length - 1].v : null,
+    ivRank,
     rv: rvQ.data ? { d1: rvQ.data.d1, d7: rvQ.data.d7, d30: rvQ.data.d30 } : null,
     rvSeries: rvQ.data?.series ?? null,
+    price: rvQ.data?.price?.length ? rvQ.data.price : null,
     loading: (!!src && chainQ.isLoading) || rvQ.isLoading,
     error: (!!src && chainQ.isError) || rvQ.isError,
     updatedAt: chainQ.data?.t ?? null,

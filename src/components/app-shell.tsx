@@ -92,9 +92,9 @@ export function AppShell() {
             8px gaps; the darker void shows between them. */}
         <main className="flex-1 flex flex-col overflow-hidden py-2 pr-2">
           {!ready && <div className="flex-1 ds-card-panel" />}
-          {ready && activeModule === "screener" && <ScreenerModule />}
-          {ready && activeModule === "terminal" && <BiasModule key={setupEpoch} />}
-          {ready && activeModule === "analytics" && <div className="flex-1 flex flex-col overflow-hidden ds-card-panel"><AnalyticsModule /></div>}
+          {ready && activeModule === "screener" && <div key="screener" className="mako-page flex-1 flex flex-col min-h-0"><ScreenerModule /></div>}
+          {ready && activeModule === "terminal" && <div key="terminal" className="mako-page flex-1 flex flex-col min-h-0"><BiasModule key={setupEpoch} /></div>}
+          {ready && activeModule === "analytics" && <div key="analytics" className="mako-page flex-1 flex flex-col overflow-hidden ds-card-panel"><AnalyticsModule /></div>}
           {ready && activeModule === "track" && <div className="flex-1 flex flex-col overflow-hidden ds-card-panel"><TrackRecordModule /></div>}
         </main>
       </div>

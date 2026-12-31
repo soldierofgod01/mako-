@@ -7,6 +7,7 @@ import { LockSimple } from "@phosphor-icons/react";
 import { usePrefs } from "@/lib/prefs/prefs";
 import { usePlan } from "@/lib/billing/use-plan";
 import { cn } from "@/lib/utils";
+import { PRESS } from "@/components/ui/button";
 
 /** Tiny lock glyph for locked tabs and toggles. */
 export function ProBadge({ className }: { className?: string }) {
@@ -26,11 +27,11 @@ export function UpgradePrompt({ title, line, compact }: { title: string; line?: 
         className={cn("pointer-events-none absolute border border-[#A9C7EC]/[0.16]", compact ? "-inset-x-6 -inset-y-5 rounded-[22px]" : "-inset-x-9 -inset-y-7 rounded-[28px]")}
         style={{ background: "linear-gradient(180deg, rgba(169,199,236,0.05), rgba(169,199,236,0) 60%)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.10), 0 18px 40px -12px rgba(0,0,0,0.7)" }}
       />
-      <div className={cn("relative font-semibold text-white tracking-[-0.01em]", compact ? "text-[15px]" : "text-[19px]")}>{title}</div>
-      {line && <div className={cn("relative mt-1.5 text-[#A1A1A8] leading-relaxed", compact ? "text-[12.5px]" : "text-[13.5px]")}>{line}</div>}
+      <div className={cn("relative font-semibold text-white tracking-[-0.01em]", compact ? "text-[15px]" : "text-[20px]")}>{title}</div>
+      {line && <div className={cn("relative mt-1.5 text-txt-secondary leading-relaxed", compact ? "text-[13px]" : "text-[14px]")}>{line}</div>}
       <button
         onClick={() => openSettings("plan")}
-        className={cn("relative mt-4 rounded-full bg-white text-black font-semibold hover:bg-white/90 transition-colors", compact ? "h-8 px-4 text-[12.5px]" : "h-9 px-5 text-[13px]")}
+        className={cn("relative mt-4 rounded-full bg-white text-black font-semibold hover:bg-white/90", PRESS, compact ? "h-8 px-4 text-[13px]" : "h-9 px-5 text-[13px]")}
       >
         Get Pro{monthPrice != null ? ` · $${monthPrice}/mo` : ""}
       </button>
@@ -44,14 +45,26 @@ export function UpgradePrompt({ title, line, compact }: { title: string; line?: 
  * Only put content behind it that's fine to reveal: server-gated numbers
  * should be sample data.
  */
-export function ProLock({ children, title, line, compact, className }: { children: ReactNode; title: string; line?: string; compact?: boolean; className?: string }) {
+export function ProLock({ children, title, line, compact, className, sticky }: { children: ReactNode; title: string; line?: string; compact?: boolean; className?: string;
+  /** Keep the prompt centred in the visible area while a tall locked view scrolls (Analytics). */
+  sticky?: boolean }) {
   return (
-    <div className={cn("relative overflow-hidden isolate", className)}>
+    // overflow-clip (not hidden): hidden would make this the scroll container and break the sticky prompt
+    <div className={cn("relative overflow-clip isolate", className)}>
       <div aria-hidden inert className="pointer-events-none select-none h-full relative z-0" style={{ filter: "blur(14px) saturate(0.8)", transform: "translateZ(0)" }}>{children}</div>
       <div className="absolute inset-0 z-10 bg-[#020202]/50" />
-      <div className="absolute inset-0 z-20 flex items-center justify-center p-4">
-        <UpgradePrompt title={title} line={line} compact={compact} />
-      </div>
+      {sticky ? (
+        <div className="absolute inset-0 z-20 pointer-events-none">
+          {/* sticks at the middle of the scroll viewport; stays inside the locked area at the ends */}
+          <div className="sticky top-1/2 flex justify-center p-4 pointer-events-auto" style={{ transform: "translateY(-50%)" }}>
+            <UpgradePrompt title={title} line={line} compact={compact} />
+          </div>
+        </div>
+      ) : (
+        <div className="absolute inset-0 z-20 flex items-center justify-center p-4">
+          <UpgradePrompt title={title} line={line} compact={compact} />
+        </div>
+      )}
     </div>
   );
 }

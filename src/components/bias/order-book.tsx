@@ -2,6 +2,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { LiveFeed, LiveLevel } from "@/lib/bias/live-feed";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Glide } from "@/components/ui/glide";
+import { Segmented } from "@/components/ui/segmented";
+import { Tip } from "@/components/ui/tip";
 
 // ════════════════════════════════════════════════════════════════
 // Order book + trades — a standard exchange-style book that moves on
@@ -64,39 +68,21 @@ export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin:
   return (
     <section className="ds-card-panel flex-1 flex flex-col overflow-hidden min-h-0">
       <div className="h-9 shrink-0 flex items-center gap-1 px-2 border-b border-border">
-        <TabBtn active={tab === "book"} onClick={() => pickTab("book")}>Order book</TabBtn>
-        <TabBtn active={tab === "trades"} onClick={() => pickTab("trades")}>Trades</TabBtn>
-        <div className="ml-auto min-w-0 flex items-center rounded-full bg-void border border-border p-0.5">
-          {(["coin", "usd"] as Unit[]).map((u) => (
-            <button
-              key={u}
-              onClick={() => pickUnit(u)}
-              className={cn(
-                "h-5 px-1.5 xl:px-2 max-w-[76px] truncate rounded-full text-[10.5px] font-medium transition-colors",
-                unit === u ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-secondary"
-              )}
-            >
-              {u === "coin" ? coin : "USD"}
-            </button>
-          ))}
+        <div className="relative isolate flex items-center gap-1">
+          <Glide on={tab} className="rounded-full bg-elevated-2" />
+          <TabBtn id="book" active={tab === "book"} onClick={() => pickTab("book")}>Order book</TabBtn>
+          <TabBtn id="trades" active={tab === "trades"} onClick={() => pickTab("trades")}>Trades</TabBtn>
         </div>
+        <Segmented pill size="xs" label="Show sizes in" value={unit} onChange={pickUnit} className="ml-auto min-w-0 bg-void" optionClass="max-w-[76px]" options={[{ v: "coin", label: <span className="truncate">{coin}</span> }, { v: "usd", label: "USD" }]} />
       </div>
       {tab === "book" ? <Book feed={feed} coin={coin} unit={unit} /> : <Tape feed={feed} coin={coin} unit={unit} whaleMin={whaleMin} />}
     </section>
   );
 }
 
-function TabBtn({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+function TabBtn({ id, active, onClick, children }: { id: string; active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
-      onClick={onClick}
-      className={cn(
-        "h-7 px-2 xl:px-2.5 rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors",
-        active ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary"
-      )}
-    >
-      {children}
-    </button>
+    <Button glide={id} pill size="sm" on={active} onClick={onClick} className="max-xl:px-2!">{children}</Button>
   );
 }
 
@@ -166,7 +152,7 @@ function Book({ feed, coin, unit }: { feed: LiveFeed; coin: string; unit: Unit }
   const unitLabel = unit === "usd" ? "USD" : coin;
   return (
     <div ref={ref} className="flex-1 min-h-0 flex flex-col overflow-hidden">
-      <div className="h-5 mt-1 shrink-0 grid grid-cols-[1fr_1fr_1fr] px-3 text-[10.5px] text-txt-muted">
+      <div className="h-5 mt-1 shrink-0 grid grid-cols-[1fr_1fr_1fr] px-3 text-[11px] text-txt-muted">
         <span>Price</span>
         <span className="text-right">Size ({unitLabel})</span>
         <span className="text-right">Total ({unitLabel})</span>
@@ -205,7 +191,8 @@ function Imbalance({ bidShare, levels }: { bidShare: number; levels: number }) {
   const ask = 100 - bid;
   const lean = bid >= 60 ? "text-positive" : ask >= 60 ? "text-negative" : "text-txt-secondary";
   return (
-    <div title={`Resting size on each side across the top ${levels} levels of the book (USD). Spoofed or pulled orders can swing it fast.`}>
+    <Tip side="left" label={`Resting size on each side across the top ${levels} levels of the book (USD). Spoofed or pulled orders can swing it fast.`}>
+    <div>
       <div className="flex h-[3px] rounded-full overflow-hidden bg-elevated">
         <div className="bg-positive/80 transition-[width] duration-300 ease-out" style={{ width: `${bid}%` }} />
         <div className="flex-1 bg-negative/80" />
@@ -216,6 +203,7 @@ function Imbalance({ bidShare, levels }: { bidShare: number; levels: number }) {
         <span className={cn(ask >= 60 ? lean : "text-txt-muted")}>Asks {ask}%</span>
       </div>
     </div>
+    </Tip>
   );
 }
 
@@ -224,7 +212,7 @@ function Row({ side, l, cum, max, dec, unit, val, flash }: {
 }) {
   const bid = side === "bid";
   return (
-    <div className="relative shrink-0 grid grid-cols-[1fr_1fr_1fr] items-center px-3 ds-num text-[11.5px]" style={{ height: ROW_H }}>
+    <div className="relative shrink-0 grid grid-cols-[1fr_1fr_1fr] items-center px-3 ds-num text-[12px]" style={{ height: ROW_H }}>
       <div
         className={cn("absolute inset-y-px right-0 transition-[width] duration-150 ease-out", bid ? "bg-positive/[0.13]" : "bg-negative/[0.13]")}
         style={{ width: `${(cum / max) * 100}%` }}
@@ -246,7 +234,7 @@ function Tape({ feed, coin, unit, whaleMin }: { feed: LiveFeed; coin: string; un
   const dec = Math.max(priceDecimals(ref0, 5), 0);
   return (
     <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-      <div className="h-5 mt-1 shrink-0 grid grid-cols-[1fr_1fr_auto] gap-2 px-3 text-[10.5px] text-txt-muted">
+      <div className="h-5 mt-1 shrink-0 grid grid-cols-[1fr_1fr_auto] gap-2 px-3 text-[11px] text-txt-muted">
         <span>Price</span>
         <span className="text-right">Size ({unitLabel})</span>
         <span className="text-right w-[52px]">Time</span>
@@ -259,7 +247,7 @@ function Tape({ feed, coin, unit, whaleMin }: { feed: LiveFeed; coin: string; un
             <div
               key={t.key}
               className={cn(
-                "grid grid-cols-[1fr_1fr_auto] gap-2 items-center px-3 ds-num text-[11.5px] animate-fade-up",
+                "grid grid-cols-[1fr_1fr_auto] gap-2 items-center px-3 ds-num text-[12px] animate-fade-up",
                 big && (t.side === 1 ? "bg-positive/[0.12] font-semibold" : "bg-negative/[0.12] font-semibold")
               )}
               style={{ height: ROW_H }}

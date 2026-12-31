@@ -36,6 +36,19 @@ async function fundingHistory(coin: string, start: number) {
   return out;
 }
 
+type CohortRow = { t: string; divergence: number; relative: number | null; baseline: number | null };
+/**
+ * Newest ~31 days of cohort reads (15-min). The RPC returns oldest-first and PostgREST caps a
+ * response at 1000 rows, so a plain call only ever returned the first ~10 days of history and
+ * the 1W/1M charts came back empty. Pull the newest 3000 in pages, newest-first, then sort.
+ */
+async function cohortRecent(coin: string): Promise<CohortRow[]> {
+  const pages = await Promise.all([0, 1000, 2000].map((off) =>
+    supabaseRpc<CohortRow[]>("cohort_history", { p_coin: coin }, `order=t.desc&limit=1000&offset=${off}`).catch(() => [] as CohortRow[])));
+  const seen = new Set<string>();
+  return pages.flat().filter((r) => (seen.has(r.t) ? false : (seen.add(r.t), true))).sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+}
+
 export async function GET(req: Request) {
   const denied = await requireApproved();
   if (denied) return denied;
@@ -48,7 +61,7 @@ export async function GET(req: Request) {
       hl<RawC[]>({ type: "candleSnapshot", req: { coin, interval: "1d", startTime: now - 90 * D, endTime: now } }).then(parse),
       fundingHistory(coin, now - 30 * D),
       supabaseRpc<{ t: string; px: number; oi: number }[]>("market_history", { p_coin: coin, p_bucket_minutes: 15 }).catch(() => []),
-      supabaseRpc<{ t: string; divergence: number; relative: number | null; baseline: number | null }[]>("cohort_history", { p_coin: coin }).catch(() => []),
+      cohortRecent(coin),
     ]);
     return NextResponse.json({
       coin,

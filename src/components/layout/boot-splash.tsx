@@ -38,6 +38,14 @@ export function BootSplash({ ready: booted }: { ready: boolean }) {
     return () => clearTimeout(t);
   }, [booted]);
   const ready = booted && (pageReady || capped);
+  // While this screen is up, chart draw-in animations wait (globals.css: html[data-mako-booting]),
+  // so they play as the screen fades instead of finishing unseen behind it.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (ready) delete root.dataset.makoBooting;
+    else root.dataset.makoBooting = "1";
+    return () => { delete root.dataset.makoBooting; };
+  }, [ready]);
   useEffect(() => {
     if (!ready) return;
     const t = setTimeout(() => setGone(true), 320);

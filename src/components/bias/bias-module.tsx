@@ -1,9 +1,8 @@
 "use client";
 import { useBookHeat, useLiqHeat, useLiqMap } from "@/lib/liqmap/use-liqmap";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Plus, Search } from "lucide-react";
-import { ArrowCounterClockwise, CaretDown, CaretRight, ChartBar, Info, ListDashes, SidebarSimple } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowsVertical, CaretDown, CaretRight, ChartBar, Check, Info, ListDashes, MagnifyingGlass, Plus, SidebarSimple } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { useOrderflow, CHART_INTERVALS, INTERVAL_LABEL, horizonForInterval, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
 import { CHART_TYPES, DEFAULT_INDICATORS, INDICATORS, OrderflowChart, PARKED_INDICATORS, type ChartType, type IndicatorId, type Indicators, type ScaleMode, type ViewCmd } from "./orderflow-chart";
@@ -24,6 +23,13 @@ import { fmtUsd, HORIZONS, WARMUP_MINUTES, type BiasResult, type Signal } from "
 const warmupFor = (b: BiasResult | null | undefined) => HORIZONS.find((h) => h.id === b?.horizon)?.warmupMin ?? WARMUP_MINUTES;
 import { fmtPrice } from "@/lib/bias/format";
 import { cn } from "@/lib/utils";
+import { Button, PRESS } from "@/components/ui/button";
+import { Glide, listKeys, reallyMoved } from "@/components/ui/glide";
+import { Lit } from "@/components/ui/lit";
+import { Menu, MenuItem, Popover } from "@/components/ui/menu";
+import { Roll } from "@/components/ui/roll";
+import { Tip } from "@/components/ui/tip";
+import { useCommands } from "@/lib/commands";
 import { usePrefs } from "@/lib/prefs/prefs";
 import { SetupsMenu } from "@/components/settings/setups-menu";
 import { GearSix } from "@phosphor-icons/react";
@@ -51,6 +57,7 @@ interface MarketRow {
   coin: string;
   markPrice: number;
   volume24hUsd: number;
+  priceChange24hPct?: number;
 }
 
 const usd = (x: number) => fmtUsd(x).replace("+", "");
@@ -158,6 +165,16 @@ export function BiasModule() {
       return !v;
     });
 
+  // Sent from the search window ("eth 4h", "add CVD").
+  useCommands("terminal", (c) => {
+    if ("tf" in c) setInterval_(c.tf);
+    else if ("indicator" in c) { const id = c.indicator as IndicatorId; setIndicators((s) => ({ ...s, [id]: s[id] !== "off" ? "off" : "on" })); }
+    else if ("study" in c) setStudies((s) => [...s, newStudy(c.study as StudyType, s)]);
+    else if ("scale" in c) setScaleMode(c.scale);
+    else if (c.toggle === "panel") togglePanel();
+    else toggleBook();
+  });
+
   const of = useOrderflow(biasCoin, interval);
   const liqLevels = of.cohorts?.data?.liqLevels ?? [];
   const liqMap = useLiqMap(biasCoin, indicators.liqs !== "off");
@@ -244,21 +261,22 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
   const funding8h = ctx ? ctx.fundingHourly * 8 * 100 : null;
   const tone = chg >= 0 ? "text-positive" : "text-negative";
   return (
-    <div className="h-16 shrink-0 ds-card-panel flex items-center gap-6 pl-2 pr-3">
+    <div className="h-16 shrink-0 ds-card-panel flex items-center gap-5 min-[1400px]:gap-6 pl-2 pr-3">
       <div className="flex items-center gap-2">
         <CoinPicker coin={coin} onPick={onPick} />
       </div>
       <div className="flex flex-col leading-[1.15] min-w-[112px]">
-        <span className="ds-num text-[20px] font-semibold text-txt-primary">{fmtPrice(px)}</span>
-        <span className={cn("ds-num text-[12.5px]", ctx ? tone : "text-txt-muted")}>
-          {ctx ? `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%` : "—"}
+        <span className="ds-num text-[20px] font-semibold text-txt-primary"><Roll text={fmtPrice(px)} id={coin} /></span>
+        <span className={cn("ds-num text-[13px]", ctx ? tone : "text-txt-muted")}>
+          {ctx ? <Roll text={`${chg >= 0 ? "+" : "−"}${Math.abs(chg).toFixed(2)}%`} id={coin} /> : "—"}
         </span>
       </div>
       <Sep />
-      <Stat wide label="24h change" value={ctx && chgAbs != null ? `${chgAbs >= 0 ? "+" : "−"}${Math.abs(chgAbs) >= 1 ? Math.abs(chgAbs).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : fmtPrice(Math.abs(chgAbs))}` : "—"} tone={ctx ? (chg >= 0 ? "pos" : "neg") : undefined} />
-      <Stat label="Mark" value={ctx ? fmtPrice(ctx.markPx) : "—"} />
-      <Stat label="24h volume" value={ctx ? usd(ctx.volume24hUsd) : "—"} />
-      <Stat label="Open interest" value={ctx ? usd(ctx.oiUsd) : "—"} />
+      <Stat wide id={coin} label="24h change" value={ctx && chgAbs != null ? `${chgAbs >= 0 ? "+" : "−"}${Math.abs(chgAbs) >= 1 ? Math.abs(chgAbs).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : fmtPrice(Math.abs(chgAbs))}` : "—"} tone={ctx ? (chg >= 0 ? "pos" : "neg") : undefined} />
+      {/* Within a hair of the last price beside it, so it's the one to go when space runs out. */}
+      <Stat wide id={coin} label="Mark" value={ctx ? fmtPrice(ctx.markPx) : "—"} />
+      <Stat id={coin} label="24h volume" value={ctx ? usd(ctx.volume24hUsd) : "—"} />
+      <Stat id={coin} label="Open interest" value={ctx ? usd(ctx.oiUsd) : "—"} />
       <Stat
         label="Funding 8h / countdown"
         value={funding8h == null ? "—" : `${funding8h >= 0 ? "+" : ""}${funding8h.toFixed(4)}%  ${countdown}`}
@@ -268,28 +286,14 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
       <div className="ml-auto flex items-center gap-2">
         <div data-tour="setups" className="flex"><SetupsMenu /></div>
         {/* The book only shows from lg up, so its toggle does too. */}
-        <button
-          onClick={onToggleBook}
-          title={bookOpen ? "Hide order book" : "Show order book"}
-          className={cn(
-            "hidden lg:flex h-8 px-3 rounded-full text-[12.5px] font-medium whitespace-nowrap items-center gap-1.5 transition-colors",
-            bookOpen ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
-          )}
-        >
-          <ListDashes size={15} />
+        <Button pill on={bookOpen} onClick={onToggleBook} tip={bookOpen ? "Hide order book" : "Show order book"} className="max-lg:hidden px-3">
+          <ListDashes size={16} />
           Book
-        </button>
-        <button
-          onClick={onTogglePanel}
-          title={panelOpen ? "Hide bias panel" : "Show bias panel"}
-          className={cn(
-            "h-8 px-3 rounded-full text-[12.5px] font-medium whitespace-nowrap flex items-center gap-1.5 transition-colors",
-            panelOpen ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
-          )}
-        >
-          <SidebarSimple size={15} mirrored />
+        </Button>
+        <Button pill on={panelOpen} onClick={onTogglePanel} tip={panelOpen ? "Hide bias panel" : "Show bias panel"} className="px-3">
+          <SidebarSimple size={16} mirrored />
           Bias
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -303,27 +307,29 @@ function VolStat({ vol }: { vol: VolState }) {
   if (iv == null && rv == null) return null;
   const daily = iv != null ? iv / Math.sqrt(365) : null;
   return (
+    <Tip label="Implied vol (options) vs 30-day realised vol, and the daily move options price in. Full read in Analytics.">
     <button
       onClick={() => setActiveModule("analytics")}
-      title="Implied vol (options) vs 30-day realised vol, and the daily move options price in. Full read in Analytics."
-      className="hidden xl:flex flex-col leading-[1.2] shrink-0 text-left rounded-md px-1.5 -mx-1.5 hover:bg-elevated"
+      className={cn("hidden xl:flex flex-col leading-[1.2] shrink-0 text-left rounded-md px-1.5 -mx-1.5 hover:bg-elevated", PRESS)}
     >
-      <span className="text-[11.5px] text-txt-muted whitespace-nowrap">Vol · IV / RV</span>
-      <span className="ds-num text-[14.5px] font-medium text-txt-primary mt-0.5 whitespace-nowrap">
+      <span className="text-[12px] text-txt-muted whitespace-nowrap">Vol · IV / RV</span>
+      <span className="ds-num text-[15px] font-medium text-txt-primary mt-0.5 whitespace-nowrap">
         {iv != null ? iv.toFixed(0) : "—"} / {rv != null ? rv.toFixed(0) : "—"}
-        {daily != null && <span className="text-txt-secondary text-[12.5px]"> · ±{daily.toFixed(1)}%/day</span>}
+        {daily != null && <span className="max-[1399px]:hidden text-txt-secondary text-[13px]"> · ±{daily.toFixed(1)}%/day</span>}
       </span>
     </button>
+    </Tip>
   );
 }
 
 const Sep = () => <span className="w-px h-7 bg-border shrink-0" />;
 
-function Stat({ label, value, tone, wide }: { label: string; value: string; tone?: "pos" | "neg"; wide?: boolean }) {
+/** With an `id` (the coin) the value rolls when it changes. */
+function Stat({ label, value, tone, wide, id }: { label: string; value: string; tone?: "pos" | "neg"; wide?: boolean; id?: string }) {
   return (
     <div className={cn("hidden flex-col leading-[1.2] shrink-0", wide ? "xl:flex" : "lg:flex")}>
-      <span className="text-[11.5px] text-txt-muted whitespace-nowrap">{label}</span>
-      <span className={cn("ds-num text-[14.5px] font-medium whitespace-pre mt-0.5", tone === "pos" ? "text-positive" : tone === "neg" ? "text-negative" : "text-txt-primary")}>{value}</span>
+      <span className="text-[12px] text-txt-muted whitespace-nowrap">{label}</span>
+      <span className={cn("ds-num text-[15px] font-medium whitespace-pre mt-0.5", tone === "pos" ? "text-positive" : tone === "neg" ? "text-negative" : "text-txt-primary")}>{id ? <Roll text={value} id={id} /> : value}</span>
     </div>
   );
 }
@@ -349,141 +355,85 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
 }) {
   const pinned = usePrefs((s) => s.trading.pinned);
   const openSettings = usePrefs((s) => s.openSettings);
-  const shown = pinned.includes(interval) ? pinned : [...pinned, interval];
+  const [tfOpen, setTfOpen] = useState(false);
+  // Only as many pinned timeframes as fit: the rest stay in the ▾ menu, so the buttons on the
+  // right (reset, camera, settings) are never pushed off a narrow chart.
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barW, setBarW] = useState(0);
+  useLayoutEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    setBarW(el.clientWidth);
+    const ro = new ResizeObserver(([e]) => setBarW(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const slim = barW > 0 && barW < 520;
+  const fits = barW === 0 ? 99 : Math.max(1, Math.floor((barW - (barW >= 860 ? 470 : slim ? 276 : 372)) / (barW >= 860 ? 50 : 43)));
+  const all = pinned.includes(interval) ? pinned : [...pinned, interval];
+  const shown = all.length <= fits ? all : all.filter((i) => i !== interval).slice(0, fits - 1).concat(interval).sort((a, b) => all.indexOf(a) - all.indexOf(b));
   return (
     // @container: on narrow chart columns the Indicators label and timeframe padding shrink so the
     // camera and settings buttons on the right stay visible.
-    <div className="@container h-10 shrink-0 flex items-center gap-2 px-2 border-b border-border">
-      <div className="flex items-center gap-0.5">
+    <div ref={barRef} className="@container h-10 shrink-0 flex items-center gap-2 px-2 border-b border-border">
+      <div className="relative isolate flex items-center gap-0.5">
+        <Glide on={interval} className="rounded-full bg-elevated-2" />
         {shown.map((i) => (
-          <button
-            key={i}
-            onClick={() => onInterval(i)}
-            className={cn(
-              "h-8 px-2 @[860px]:px-2.5 rounded-full text-[12.5px] font-medium ds-num whitespace-nowrap transition-colors",
-              interval === i ? "bg-elevated-2 text-sel" : "text-txt-secondary hover:text-txt-primary"
-            )}
-          >
+          <Button key={i} glide={i} pill on={interval === i} onClick={() => onInterval(i)} className="@max-[860px]:px-2! ds-num">
             {INTERVAL_LABEL[i]}
-          </button>
+          </Button>
         ))}
-        <Dropdown
-          title="All timeframes"
-          trigger={(open) => (
-            <span className={cn("h-8 w-7 rounded-lg flex items-center justify-center transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}>
-              <CaretDown size={14} />
-            </span>
-          )}
+        <Popover
+          open={tfOpen} onOpenChange={setTfOpen} tip="All timeframes" className="w-[184px] p-1.5"
+          trigger={<Button square aria-label="All timeframes" className="w-7! aria-expanded:bg-elevated-2 aria-expanded:text-txt-primary"><CaretDown size={14} /></Button>}
         >
-          {(close) => (
-            <div className="w-[176px] py-1.5">
-              {INTERVAL_GROUPS.map((g) => (
-                <div key={g.label} className="px-1.5 pb-1">
-                  <div className="px-1.5 pt-1 pb-1 text-[11px] uppercase tracking-wide text-txt-dim">{g.label}</div>
-                  <div className="grid grid-cols-3 gap-1">
-                    {g.items.map((i) => (
-                      <button
-                        key={i}
-                        onClick={() => { onInterval(i); close(); }}
-                        className={cn("h-7 rounded-md text-[12px] ds-num font-medium transition-colors", interval === i ? "bg-elevated-2 text-sel" : "text-txt-secondary hover:bg-white/[0.05] hover:text-txt-primary")}
-                      >
-                        {INTERVAL_LABEL[i]}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ))}
+          {INTERVAL_GROUPS.map((g) => (
+            <div key={g.label} className="pb-1 last:pb-0">
+              <div className="px-1.5 pt-1 pb-1 text-[11px] font-medium text-txt-muted">{g.label}</div>
+              <div className="grid grid-cols-3 gap-1">
+                {g.items.map((i) => (
+                  <Button key={i} size="sm" on={interval === i} onClick={() => { onInterval(i); setTfOpen(false); }} className="ds-num">{INTERVAL_LABEL[i]}</Button>
+                ))}
+              </div>
             </div>
-          )}
-        </Dropdown>
+          ))}
+        </Popover>
       </div>
       <span className="w-px h-5 bg-border" />
-      <Dropdown
-        title="Chart type"
-        trigger={(open) => (
-          <span className={cn("h-8 w-8 rounded-lg flex items-center justify-center transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}>
-            <ChartTypeIcon t={chartType} size={20} />
-          </span>
-        )}
+      <Menu
+        tip="Chart type" className="w-[190px]"
+        trigger={<Button square aria-label="Chart type" className="aria-expanded:bg-elevated-2 aria-expanded:text-txt-primary"><ChartTypeIcon t={chartType} size={20} /></Button>}
       >
-        {(close) => (
-          <div className="w-[190px] py-1.5">
-            {CHART_TYPES.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => { onChartType(t.id); close(); }}
-                className={cn("w-full h-8 px-3 flex items-center gap-2.5 text-left text-[12.5px] transition-colors hover:bg-white/[0.04]", chartType === t.id ? "text-txt-primary" : "text-txt-secondary")}
-              >
-                <ChartTypeIcon t={t.id} />
-                <span className="flex-1">{t.label}</span>
-                {chartType === t.id && <Check className="w-3.5 h-3.5 text-txt-primary" />}
-              </button>
-            ))}
-          </div>
-        )}
-      </Dropdown>
+        {CHART_TYPES.map((t) => (
+          <MenuItem key={t.id} on={chartType === t.id} icon={<ChartTypeIcon t={t.id} />} onSelect={() => onChartType(t.id)}>{t.label}</MenuItem>
+        ))}
+      </Menu>
       <span className="w-px h-5 bg-border" />
       <IndicatorsMenu indicators={indicators} setIndicators={setIndicators} studies={studies} setStudies={setStudies} settings={settings} interval={interval} coin={coin} />
 
       {/* Price scale — right side, like TradingView's bottom-right controls */}
       <div className="ml-auto flex items-center gap-0.5">
-        <ScaleBtn on={scaleMode === "pct"} onClick={() => onScaleMode(scaleMode === "pct" ? "normal" : "pct")} title="Percentage scale">%</ScaleBtn>
-        <ScaleBtn on={scaleMode === "log"} onClick={() => onScaleMode(scaleMode === "log" ? "normal" : "log")} title="Logarithmic scale">log</ScaleBtn>
-        <ScaleBtn on={false} onClick={() => onView("fit")} title="Auto-fit the price axis">auto</ScaleBtn>
-        <button
-          onClick={() => onView("reset")}
-          title="Reset chart view"
-          className="h-8 w-8 rounded-lg flex items-center justify-center text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05] transition-colors"
-        >
-          <ArrowCounterClockwise size={18} />
-        </button>
+        {slim ? (
+          <Menu
+            tip="Price scale" align="end" className="w-[170px]"
+            trigger={<Button square aria-label="Price scale" className="aria-expanded:bg-elevated-2 aria-expanded:text-txt-primary"><ArrowsVertical size={18} /></Button>}
+          >
+            <MenuItem on={scaleMode === "pct"} onSelect={() => onScaleMode(scaleMode === "pct" ? "normal" : "pct")}>Percentage</MenuItem>
+            <MenuItem on={scaleMode === "log"} onSelect={() => onScaleMode(scaleMode === "log" ? "normal" : "log")}>Logarithmic</MenuItem>
+            <MenuItem onSelect={() => onView("fit")}>Auto-fit price</MenuItem>
+          </Menu>
+        ) : (
+          <>
+            <Button on={scaleMode === "pct"} onClick={() => onScaleMode(scaleMode === "pct" ? "normal" : "pct")} tip="Percentage scale" className="@max-[860px]:px-2! ds-num">%</Button>
+            <Button on={scaleMode === "log"} onClick={() => onScaleMode(scaleMode === "log" ? "normal" : "log")} tip="Logarithmic scale" className="@max-[860px]:px-2! ds-num">log</Button>
+            <Button onClick={() => onView("fit")} tip="Auto-fit the price axis" className="@max-[860px]:px-2! ds-num">auto</Button>
+          </>
+        )}
+        <Button square onClick={() => onView("reset")} tip="Reset chart view"><ArrowCounterClockwise size={18} /></Button>
         <span className="w-px h-5 bg-border mx-1" />
         <ShareButton snapRef={snapRef} biasRef={biasRef} panelOpen={panelOpen} setSnapWide={setSnapWide} coin={coin} interval={interval} label={INTERVAL_LABEL[interval] ?? interval} />
-        <button
-          onClick={() => openSettings("chart")}
-          title="Chart look: colours, grid, timezone"
-          className="h-8 w-8 rounded-lg flex items-center justify-center text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05] transition-colors"
-        >
-          <GearSix size={18} />
-        </button>
+        <Button square onClick={() => openSettings("chart")} tip="Chart look: colours, grid, timezone"><GearSix size={18} /></Button>
       </div>
-    </div>
-  );
-}
-
-
-function ScaleBtn({ on, onClick, title, children }: { on: boolean; onClick: () => void; title: string; children: React.ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      title={title}
-      className={cn("h-8 px-2.5 rounded-lg text-[12.5px] font-medium ds-num transition-colors", on ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
-    >
-      {children}
-    </button>
-  );
-}
-
-/** Small popover anchored under its trigger; closes on outside click / Escape. */
-function Dropdown({ trigger, title, children }: { trigger: (open: boolean) => React.ReactNode; title: string; children: (close: () => void) => React.ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
-  }, [open]);
-  return (
-    <div ref={ref} className="relative">
-      <button onClick={() => setOpen((v) => !v)} title={title} className="flex">{trigger(open)}</button>
-      {open && (
-        <div className="absolute left-0 top-9 z-50 rounded-lg border border-white/[0.12] bg-popover shadow-2xl">
-          {children(() => setOpen(false))}
-        </div>
-      )}
     </div>
   );
 }
@@ -528,11 +478,12 @@ function EvidenceList({ bias }: { bias: BiasResult | null }) {
           <EvidenceRow key={s.id} s={s} open={openId === s.id} onToggle={() => setOpenId((v) => (v === s.id ? null : s.id))} />
         ))
       )}
-      <div data-snap-row className="px-4 py-2.5 border-t border-border flex items-center gap-1.5 text-[11px] text-txt-muted"
-        title="Order flow is read live from Hyperliquid from the moment this tab opens. HL has no public historical tape, so delta, prints and OI change build up over the session. Cohorts come from Hyperliquid's public leaderboard; past PnL doesn't guarantee future skill.">
-        <Info size={13} />
-        What the flow is doing, not a trade call.
-      </div>
+      <Tip side="top" label="Order flow is read live from Hyperliquid from the moment this tab opens. HL has no public historical tape, so delta, prints and OI change build up over the session. Cohorts come from Hyperliquid's public leaderboard; past PnL doesn't guarantee future skill.">
+        <div data-snap-row className="px-4 py-2.5 border-t border-border flex items-center gap-1.5 text-[11px] text-txt-muted">
+          <Info size={13} />
+          What the flow is doing, not a trade call.
+        </div>
+      </Tip>
     </div>
   );
 }
@@ -543,11 +494,11 @@ function EvidenceRow({ s, open, onToggle }: { s: Signal; open: boolean; onToggle
   const tone = signed && s.score >= 0.15 ? "text-positive" : signed && s.score <= -0.15 ? "text-negative" : "text-txt-secondary";
   return (
     <div data-snap-row className={cn("border-t border-border first-of-type:border-t-0", !s.available && "opacity-55")}>
-      <button onClick={onToggle} className="w-full px-4 py-2 flex items-center gap-2 text-left ds-row-hover">
+      <button onClick={onToggle} aria-expanded={open} className="w-full px-4 py-2 flex items-center gap-2 text-left ds-row-hover outline-none focus-visible:outline-2 focus-visible:outline-white/70 focus-visible:-outline-offset-2 active:bg-white/[0.06]">
         <CaretRight size={11} className={cn("text-txt-muted shrink-0 transition-transform", open && "rotate-90")} />
         <span className="flex-1 min-w-0">
-          <span className="block text-[12.5px] font-medium text-txt-primary truncate">{s.label}</span>
-          <span className={cn("block ds-num text-[11.5px] leading-snug", tone)}>{s.available ? <Phrases text={s.value} /> : "—"}</span>
+          <span className="block text-[13px] font-medium text-txt-primary truncate">{s.label}</span>
+          <span className={cn("block ds-num text-[12px] leading-snug", tone)}>{s.available ? <Phrases text={s.value} /> : "—"}</span>
         </span>
       </button>
       {open && (s.available ? s.read : s.why) && <p className="px-4 pl-[33px] pb-2.5 -mt-0.5 text-[12px] text-txt-secondary leading-[1.5]">{s.available ? s.read : s.why}</p>}
@@ -593,10 +544,12 @@ const INDICATOR_GROUPS: { key: string; label: string; short: string; ids: Indica
   { key: "price", label: "Price & volume", short: "Price & vol", ids: ["volume", "vwap", "vpvr", "profile"] },
   { key: "flow", label: "Order flow", short: "Order flow", ids: ["heatmap", "delta", "cvd", "absorption", "barstats", "bubbles"] },
   { key: "pos", label: "Positioning", short: "Positioning", ids: ["oi", "regimes", "funding", "liqs", "liqheat"] },
-  { key: "vol", label: "Volatility & options", short: "Volatility", ids: ["rv", "dvol", "gex"] },
+  { key: "vol", label: "Volatility & options", short: "Volatility", ids: ["optlvl", "gex", "dvol", "rv"] },
 ];
 /** Standard TA studies: their own pill, and listed after the order-flow tools in All. */
 const TECH_GROUP = { key: "tech", label: "Technicals", short: "Technicals" };
+
+const ROW = "w-full flex items-start gap-3 px-2.5 py-1.5 rounded-lg text-left outline-none focus-visible:bg-elevated transition-colors";
 
 function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settings, interval, coin }: {
   indicators: Indicators; setIndicators: (f: (i: Indicators) => Indicators) => void;
@@ -606,18 +559,7 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [cat, setCat] = useState("all");
-  const ref = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    // preventScroll: focusing must not scroll the chart panel sideways.
-    requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
-    const close = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
-  }, [open]);
   const active = INDICATORS.filter((i) => indicators[i.id] !== "off").length + studies.length;
   const byId = new Map(INDICATORS.map((i) => [i.id, i]));
   const needle = q.trim().toLowerCase();
@@ -631,57 +573,62 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
     : [];
   const toggle = (id: IndicatorId) => setIndicators((s) => ({ ...s, [id]: s[id] !== "off" ? "off" : "on" }));
   const addStudy = (t: StudyType) => setStudies((s) => [...s, newStudy(t, s)]);
-  const firstMatch = groups[0]?.items.find((i) => indicators[i.id] !== "off" || !unsupportedReason(i.id, interval, coin, settings));
+  // What the arrow keys can land on: everything but indicators this coin or timeframe can't show.
+  const picks: { key: string; run: () => void }[] = [
+    ...groups.flatMap((g) => g.items).filter((i) => indicators[i.id] !== "off" || !unsupportedReason(i.id, interval, coin, settings)).map((i) => ({ key: i.id as string, run: () => toggle(i.id) })),
+    ...techItems.map((d) => ({ key: `t:${d.type}`, run: () => addStudy(d.type) })),
+  ];
+  const [sel, setSel] = useState<string | null>(null);
+  const at = Math.max(0, picks.findIndex((p) => p.key === sel));
+  const pick = picks[at];
+  const listRef = useRef<HTMLDivElement>(null);
+  const moveTo = (i: number) => {
+    setSel(picks[i].key);
+    listRef.current?.querySelector(`[data-glide="${picks[i].key}"]`)?.scrollIntoView({ block: "nearest" });
+  };
+  const top = () => { setSel(null); if (listRef.current) listRef.current.scrollTop = 0; };
   return (
-    <div ref={ref} data-tour="indicators" className="relative">
-      <button
-        onClick={() => { setQ(""); setOpen((v) => !v); }}
-        title="Indicators"
-        className={cn("h-8 px-2.5 rounded-lg text-[12.5px] font-medium flex items-center gap-2 transition-colors", open ? "bg-elevated-2 text-txt-primary" : "text-txt-secondary hover:text-txt-primary hover:bg-white/[0.05]")}
+    <div data-tour="indicators" className="flex">
+      <Popover
+        open={open} onOpenChange={(v) => { if (v) { setQ(""); setSel(null); } setOpen(v); }} focusRef={inputRef}
+        className="w-[472px] flex flex-col max-h-[min(600px,var(--radix-popover-content-available-height))]"
+        trigger={
+          <Button aria-label="Indicators" className="aria-expanded:bg-elevated-2 aria-expanded:text-txt-primary">
+            <ChartBar size={18} />
+            <span className="hidden @[860px]:inline">Indicators</span>
+            {active > 0 && <span className="ds-num text-[11px] text-txt-muted">{active}</span>}
+          </Button>
+        }
       >
-        <ChartBar size={18} />
-        <span className="hidden @[860px]:inline">Indicators</span>
-        {active > 0 && <span className="ds-num text-[11px] text-txt-muted">{active}</span>}
-      </button>
-      {open && (
-        <div onWheel={(e) => e.stopPropagation()} className="absolute right-0 top-9 z-50 w-[388px] rounded-xl border border-white/[0.12] bg-popover shadow-2xl flex flex-col max-h-[min(600px,calc(100vh-170px))]">
           <div className="p-2 border-b border-border">
-            <div className="h-8 flex items-center gap-2 px-2.5 rounded-full bg-panel border border-border">
-              <Search className="w-3.5 h-3.5 text-txt-muted shrink-0" />
+            <div className="h-8 flex items-center gap-2 px-2.5 rounded-full bg-panel border border-border focus-within:border-white/[0.22]">
+              <MagnifyingGlass size={14} className="text-txt-muted shrink-0" />
               <input
                 ref={inputRef}
                 value={q}
-                onChange={(e) => setQ(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key !== "Enter") return;
-                  if (firstMatch) toggle(firstMatch.id);
-                  else if (techItems[0]) addStudy(techItems[0].type);
-                }}
+                onChange={(e) => { setQ(e.target.value); top(); }}
+                onKeyDown={(e) => listKeys(e, at, picks.length, moveTo, () => pick?.run())}
                 placeholder="Search indicators"
-                className="flex-1 min-w-0 bg-transparent outline-none text-[12.5px] text-txt-primary placeholder:text-txt-muted"
+                className="flex-1 min-w-0 bg-transparent outline-none text-[13px] text-txt-primary placeholder:text-txt-muted"
               />
             </div>
-            <div className="mt-2 flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+            <div className="relative isolate mt-2 flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+              <Glide on={cat} className="rounded-full bg-elevated-2" />
               {[
                 { key: "all", short: "All", n: active },
                 ...INDICATOR_GROUPS.map((g) => ({ key: g.key, short: g.short, n: g.ids.filter((id) => byId.has(id) && indicators[id] !== "off").length })),
                 { key: TECH_GROUP.key, short: TECH_GROUP.short, n: studies.length },
               ].map((g) => (
-                <button
-                  key={g.key}
-                  onClick={() => setCat(g.key)}
-                  className={cn(
-                    "h-7 px-2 rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 flex items-center gap-1 transition-colors",
-                    cat === g.key ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary hover:bg-elevated"
-                  )}
-                >
+                <Button key={g.key} glide={g.key} pill size="sm" on={cat === g.key} onClick={() => { setCat(g.key); top(); }} className="px-2! gap-1!">
                   {g.short}
-                  {g.n > 0 && <span className="ds-num text-[10.5px] text-txt-muted">{g.n}</span>}
-                </button>
+                  {g.n > 0 && <span className="ds-num text-[11px] text-txt-muted">{g.n}</span>}
+                </Button>
               ))}
             </div>
           </div>
-          <div className="overflow-y-auto overscroll-contain py-1.5">
+          <div ref={listRef} className="overflow-y-auto overscroll-contain p-1.5">
+            <div className="relative isolate">
+            <Glide fast on={pick?.key} className="rounded-lg bg-white/[0.07]" />
             {groups.map((g) => (
               <div key={g.label}>
                 {g.items.map((i) => {
@@ -690,18 +637,19 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
                   const locked = !!why && !isOn; // can always switch an indicator off
                   return (
                     <button
-                      key={i.id}
-                      disabled={locked}
+                      key={i.id} data-glide={i.id}
+                      disabled={locked} onMouseMove={(e) => { if (!locked && reallyMoved(e)) setSel(i.id); }}
                       onClick={() => toggle(i.id)}
-                      title={why ?? i.desc}
-                      className={cn("w-full flex items-start gap-3 px-3 py-1.5 text-left", locked ? "cursor-default" : "hover:bg-elevated")}
+                      role="checkbox"
+                      aria-checked={isOn}
+                      className={cn(ROW, locked ? "cursor-default" : "active:bg-white/[0.05]")}
                     >
-                      <span className={cn("mt-[3px] w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0", isOn ? "bg-accent border-accent" : "border-border-strong", locked && "opacity-40")}>
-                        {isOn && <Check className="w-2.5 h-2.5 text-black" strokeWidth={3} />}
+                      <span className={cn("mt-[2px] w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors", isOn ? "bg-sel border-sel" : "border-white/[0.22]", locked && "opacity-40")}>
+                        {isOn && <Check size={11} weight="bold" className="text-black" />}
                       </span>
                       <span className="min-w-0">
                         <span className={cn("block text-[13px] font-medium", locked ? "text-txt-dim" : "text-txt-primary")}>{i.label}</span>
-                        <span className="block text-[11.5px] leading-[1.4] text-txt-muted">{why ?? i.desc}</span>
+                        <span className="block text-[12px] leading-[1.4] text-txt-muted">{why ?? i.desc}</span>
                       </span>
                     </button>
                   );
@@ -712,28 +660,27 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
               const n = studies.filter((s) => s.type === d.type).length;
               return (
                 <button
-                  key={d.type}
+                  key={d.type} data-glide={`t:${d.type}`} onMouseMove={(e) => { if (reallyMoved(e)) setSel(`t:${d.type}`); }}
                   onClick={() => addStudy(d.type)}
-                  title={n ? "Add another copy with its own settings" : d.desc}
-                  className="group w-full flex items-start gap-3 px-3 py-1.5 text-left hover:bg-elevated"
+                  className={cn("group active:bg-white/[0.05]", ROW)}
                 >
-                  <span className={cn("mt-[3px] w-3.5 h-3.5 rounded-[3px] border flex items-center justify-center shrink-0", n ? "bg-accent border-accent" : "border-border-strong")}>
-                    {n ? <span className="text-[9.5px] font-bold text-black ds-num leading-none">{n}</span> : <Plus className="w-2.5 h-2.5 text-txt-muted group-hover:text-txt-primary" strokeWidth={3} />}
+                  <span className={cn("mt-[2px] w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors", n ? "bg-sel border-sel" : "border-white/[0.22]")}>
+                    {n ? <span className="text-[11px] font-bold text-black ds-num leading-none">{n}</span> : <Plus size={10} weight="bold" className="text-txt-muted group-hover:text-txt-primary" />}
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13px] font-medium text-txt-primary">{d.label}</span>
-                    <span className="block text-[11.5px] leading-[1.4] text-txt-muted">
+                    <span className="block text-[12px] leading-[1.4] text-txt-muted">
                       {d.desc}{n ? ` · ${studies.filter((s) => s.type === d.type).map((s) => STUDY_BY_TYPE.get(s.type)!.title(s.v)).join(", ")} on chart` : ""}
                     </span>
                   </span>
-                  <span className="mt-[2px] text-[11px] text-txt-muted opacity-0 group-hover:opacity-100 whitespace-nowrap">{n ? "+ Add another" : "+ Add"}</span>
+                  <span className="mt-[2px] text-[11px] text-txt-muted opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 whitespace-nowrap">{n ? "+ Add another" : "+ Add"}</span>
                 </button>
               );
             })}
-            {!groups.length && !techItems.length && <div className="px-3 py-6 text-center text-[12.5px] text-txt-muted">No indicator matches “{q}”{cat !== "all" && " in this group"}</div>}
+            {!groups.length && !techItems.length && <div className="px-3 py-6 text-center text-[13px] text-txt-muted">No indicator matches “{q}”{cat !== "all" && " in this group"}</div>}
+            </div>
           </div>
-        </div>
-      )}
+      </Popover>
     </div>
   );
 }
@@ -742,8 +689,9 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
 export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const boxRef = useRef<HTMLDivElement>(null);
-
+  const [sel, setSel] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const { data } = useQuery({
     queryKey: ["bias-markets"],
     queryFn: async (): Promise<MarketRow[]> => {
@@ -756,74 +704,70 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
     enabled: open,
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
-
+  const s = q.trim().toUpperCase();
   const rows = useMemo(() => {
     const all = data ?? [];
-    const s = q.trim().toUpperCase();
-    return (s ? all.filter((m) => m.symbol.includes(s)) : all).slice(0, 60);
-  }, [data, q]);
+    if (!s) return all.slice(0, 60);
+    // Names that start with it come first.
+    const hit = all.filter((m) => m.coin.toUpperCase().includes(s));
+    const first = (m: MarketRow) => m.coin.toUpperCase().startsWith(s);
+    return [...hit.filter(first), ...hit.filter((m) => !first(m))].slice(0, 60);
+  }, [data, s]);
+  const at = Math.min(sel, Math.max(0, rows.length - 1));
+  const pick = (c: string) => { onPick(c); setOpen(false); };
+  const moveTo = (i: number) => { setSel(i); listRef.current?.querySelector(`[data-glide="${rows[i].coin}"]`)?.scrollIntoView({ block: "nearest" }); };
 
   return (
-    <div ref={boxRef} className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-2 h-9 pl-1.5 pr-2.5 rounded-md hover:bg-elevated transition-colors"
-      >
-        <TokenIcon symbol={coin} size={22} />
-        <span className="text-[15px] font-semibold text-txt-primary">{coin}</span>
-        <span className="text-[11px] text-txt-muted">-PERP</span>
-        <CaretDown size={14} className="text-txt-muted" />
-      </button>
-      {open && (
-        <div className="absolute left-0 top-11 z-50 w-[300px] rounded-xl border border-white/[0.12] bg-popover shadow-2xl overflow-hidden">
-          <div className="flex items-center gap-2 px-3 h-10 border-b border-border">
-            <Search className="w-3.5 h-3.5 text-txt-muted" />
+    <Popover
+      open={open} onOpenChange={(v) => { if (v) { setQ(""); setSel(0); } setOpen(v); }} focusRef={inputRef} className="w-[340px] overflow-hidden"
+      trigger={
+        <button type="button" className={cn("group flex items-center gap-2 h-9 pl-[7px] pr-3 rounded-full border border-white/[0.1] bg-elevated hover:bg-elevated-2 hover:border-white/[0.18] aria-expanded:bg-elevated-2 aria-expanded:border-white/[0.18]", PRESS)}>
+          <TokenIcon symbol={coin} size={22} />
+          <span className="text-[15px] font-semibold text-txt-primary">{coin}</span>
+          <span className="text-[11px] text-txt-muted whitespace-nowrap">-PERP</span>
+          <CaretDown size={14} className="text-txt-muted transition-transform duration-200 group-hover:text-txt-primary group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+        </button>
+      }
+    >
+          <div className="flex items-center gap-2.5 px-4 h-11 border-b border-border">
+            <MagnifyingGlass size={16} className="text-txt-muted" />
             <input
-              autoFocus
+              ref={inputRef}
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={(e) => { setQ(e.target.value); setSel(0); if (listRef.current) listRef.current.scrollTop = 0; }}
+              onKeyDown={(e) => listKeys(e, at, rows.length, moveTo, () => pick(rows[at].coin))}
               placeholder="Search Hyperliquid perps"
-              className="flex-1 bg-transparent outline-none text-[13px] placeholder:text-txt-muted"
+              className="flex-1 bg-transparent outline-none text-[14px] placeholder:text-txt-muted"
             />
           </div>
-          <div className="max-h-[360px] overflow-y-auto py-1">
-            {!data && <div className="px-3 py-4 text-[12px] text-txt-muted">Loading markets…</div>}
-            {data && rows.length === 0 && <div className="px-3 py-4 text-[12px] text-txt-muted">No match</div>}
-            {rows.map((m) => (
-              <button
-                key={m.coin}
-                onClick={() => {
-                  onPick(m.coin);
-                  setOpen(false);
-                  setQ("");
-                }}
-                className={cn(
-                  "w-full flex items-center gap-2.5 px-3 h-9 text-left ds-row-hover",
-                  m.coin === coin && "bg-elevated"
-                )}
-              >
-                <TokenIcon symbol={m.coin} size={18} />
-                <span className="text-[13px] font-medium text-txt-primary flex-1">{m.coin}</span>
-                <span className="ds-num text-[11.5px] text-txt-muted">{fmtUsd(m.volume24hUsd).replace("+", "")}</span>
-              </button>
-            ))}
+          <div ref={listRef} className="max-h-[372px] overflow-y-auto overscroll-contain p-1.5">
+            <div className="relative isolate">
+              <Glide fast on={rows[at]?.coin} className="rounded-lg bg-white/[0.08]" />
+              {!data && <div className="px-3 py-4 text-[13px] text-txt-muted">Loading markets…</div>}
+              {data && rows.length === 0 && <div className="px-3 py-4 text-[13px] text-txt-muted">No market matches “{q.trim()}”</div>}
+              {rows.map((m, i) => {
+                const hit = s ? m.coin.toUpperCase().indexOf(s) : -1;
+                const chg = m.priceChange24hPct;
+                return (
+                  <button
+                    key={m.coin} data-glide={m.coin} tabIndex={-1}
+                    onMouseMove={(e) => { if (reallyMoved(e)) setSel(i); }}
+                    onClick={() => pick(m.coin)}
+                    className="w-full flex items-center gap-2.5 px-2.5 h-9 rounded-lg text-left outline-none active:scale-[0.99] transition-transform motion-reduce:transform-none"
+                  >
+                    <TokenIcon symbol={m.coin} size={20} />
+                    <span className="text-[13px] font-semibold text-txt-primary"><Lit text={m.coin} idx={hit < 0 ? [] : Array.from({ length: s.length }, (_, k) => hit + k)} /></span>
+                    {m.coin === coin && <Check size={13} weight="bold" className="text-txt-muted" />}
+                    <span className="ml-auto ds-num text-[13px] text-txt-secondary">{fmtPrice(m.markPrice)}</span>
+                    <span className={cn("w-[58px] text-right ds-num text-[12px]", chg == null ? "text-txt-muted" : chg >= 0 ? "text-positive" : "text-negative")}>
+                      {chg == null ? fmtUsd(m.volume24hUsd).replace("+", "") : `${chg >= 0 ? "+" : "−"}${Math.abs(chg).toFixed(2)}%`}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
-    </div>
+    </Popover>
   );
 }
 
@@ -844,7 +788,7 @@ const ratioOf = (b: BiasResult | null | undefined) => {
 
 /** Headline: one side only when no other window clearly points the other way. */
 function flowHeadline(ratio: number | null, mtf: OrderflowState["mtf"], active: "5m" | "15m" | "1h"): { text: string; side: number } {
-  if (ratio == null) return { text: "Reading the tape", side: 0 };
+  if (ratio == null) return { text: mtf?.[active].flow?.full ? "Few trades" : "Reading the tape", side: 0 };
   const side = sideOf(ratio);
   if (mtf) {
     const others = (["5m", "15m", "1h"] as const).filter((h) => h !== active).map((h) => ({ h, s: sideOf(ratioOf(mtf[h])) }));
@@ -859,13 +803,14 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
   if (!bias) {
     return <div className="ds-panel ds-panel-signature h-[190px] skeleton" />;
   }
-  const d = deltaOf(bias);
+  const loading = of.flowLoading;
+  const d = loading ? undefined : deltaOf(bias);
   const ratio = d?.available && d.meta ? d.meta.ratio : null;
   const warm = Math.min(1, bias.tapeMinutes / warmupFor(bias));
-  // Until this tab's tape covers the window, the live read covers only what's been seen.
+  // Recorder + live trades fill the window at once; without the recorder, only what this tab has seen.
   const winMin = { "5m": 5, "15m": 15, "1h": 60 }[active];
-  const seen = bias.source === "recorder" ? winMin : Math.floor(Math.min(winMin, bias.tapeMinutes));
-  const win = seen >= winMin ? active : `${Math.max(1, seen)}m (of ${active})`;
+  const seen = bias.flow ? (bias.flow.full ? winMin : Math.floor(bias.flow.min)) : bias.source === "recorder" ? winMin : Math.floor(Math.min(winMin, bias.tapeMinutes));
+  const win = loading || seen >= winMin ? active : `${Math.max(1, seen)}m (of ${active})`;
   const markerLeft = ratio == null ? "50%" : `${50 + Math.max(-1, Math.min(1, ratio / 0.4)) * 50}%`;
   const oi = bias.signals.find((s) => s.id === "oi");
   // Green/red glow follows who is aggressing (net taker volume), stronger past 20% net.
@@ -881,9 +826,9 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
       <div className="relative">
       <div className="flex items-start justify-between">
         <div>
-          <div className="ds-label mb-1" title="What the tape is doing right now. A description, not a trade call.">Flow · last {win}</div>
+          <Tip label="What the tape is doing right now. A description, not a trade call."><div className="ds-label mb-1 w-fit">Flow · last {win}</div></Tip>
           <div className="text-[15px] font-semibold tracking-[-0.01em] leading-none text-txt-primary">
-            {head.text}
+            {loading ? "Loading flow" : head.text}
           </div>
         </div>
         {ratio != null && d?.meta && (
@@ -914,24 +859,26 @@ function BiasCard({ bias, of, active }: { bias: BiasResult | null; of: Orderflow
         <span>Buyers</span>
       </div>
 
-      {oi?.available && <p className="mt-3 text-[12.5px] text-txt-secondary leading-[1.45]">{oi.read}</p>}
+      {oi?.available && <p className="mt-3 text-[13px] text-txt-secondary leading-[1.45]">{oi.read}</p>}
 
-      {of.mtf && <MtfRow mtf={of.mtf} active={active} />}
+      {of.mtf && <MtfRow mtf={of.mtf} active={active} loading={loading} />}
 
-      {of.restored && of.restored.minutes > 0 && (
-        <p className="mt-3 text-[11.5px] text-txt-muted">
+      {bias.flow?.full && !d?.available && d?.why && <p className="mt-3 text-[13px] text-txt-secondary leading-[1.45]">{d.why}</p>}
+
+      {!loading && !bias.flow && of.restored && of.restored.minutes > 0 && (
+        <p className="mt-3 text-[12px] text-txt-muted">
           Resumed {of.restored.minutes} min of saved tape
           {of.restored.gapSec > 90 ? ` · ${Math.round(of.restored.gapSec / 60)} min gap while away (not reconstructed)` : ""}.
         </p>
       )}
-      {bias.warmingUp && (
+      {bias.warmingUp && !loading && !bias.flow && (
         <div className="mt-4">
           <div className="flex justify-between ds-label mb-1.5">
             <span>Reading the tape — fills in after {warmupFor(bias)} min</span>
             <span className="ds-num">{Math.floor(warm * 100)}%</span>
           </div>
           <div className="h-1 rounded-full bg-elevated overflow-hidden">
-            <div className="h-full bg-accent transition-[width] duration-1000" style={{ width: `${warm * 100}%` }} />
+            <div className="h-full bg-txt-secondary transition-[width] duration-1000" style={{ width: `${warm * 100}%` }} />
           </div>
         </div>
       )}
@@ -967,29 +914,31 @@ function fmtUsdSigned(x: number): string {
 
 // ─── Multi-timeframe ────────────────────────────────────────────
 
-function MtfRow({ mtf, active }: { mtf: NonNullable<OrderflowState["mtf"]>; active: "5m" | "15m" | "1h" }) {
+function MtfRow({ mtf, active, loading }: { mtf: NonNullable<OrderflowState["mtf"]>; active: "5m" | "15m" | "1h"; loading: boolean }) {
   const items = [mtf["5m"], mtf["15m"], mtf["1h"]];
   return (
     <div className="mt-4">
       <div className="grid grid-cols-3 gap-2">
         {items.map((b) => {
-          const d = deltaOf(b);
+          const d = loading ? undefined : deltaOf(b);
+          const need = ({ "5m": 5, "15m": 15, "1h": 60 } as const)[b.horizon];
+          const got = Math.max(1, Math.floor(b.flow?.min ?? b.tapeMinutes));
           const r = d?.available && d.meta ? d.meta.ratio : null;
-          const tone = r == null ? "text-txt-dim" : sideOf(r) > 0 ? "text-positive" : sideOf(r) < 0 ? "text-negative" : "text-txt-secondary";
+          const tone = r == null ? "text-txt-muted" : sideOf(r) > 0 ? "text-positive" : sideOf(r) < 0 ? "text-negative" : "text-txt-secondary";
           return (
-            <div key={b.horizon} className={cn("rounded-[8px] border px-2.5 py-2", b.horizon === active ? "border-border-strong bg-elevated/40" : "border-border bg-void")}>
-              <div className="flex items-baseline justify-between">
-                <span className="ds-num text-[11px] text-txt-muted">{b.horizon}{b.source === "recorder"
-                  ? <span className="ml-1 text-txt-dim" title="From the 24/7 recorder until this tab's tape warms up">rec</span>
-                  : b.tapeMinutes < ({ "5m": 5, "15m": 15, "1h": 60 } as const)[b.horizon] && (
-                    <span className="ml-1 text-txt-dim" title={`Only ${Math.floor(b.tapeMinutes)} min of tape so far`}>{Math.max(1, Math.floor(b.tapeMinutes))}m</span>
-                  )}</span>
-                <span className={cn("ds-num text-[12.5px] font-semibold", tone)}>
-                  {r == null ? "…" : signedShare(r, deltaOf(b)?.meta?.capped)}
-                </span>
+            <div key={b.horizon} className={cn("rounded-lg border px-2.5 py-2 whitespace-nowrap", b.horizon === active ? "border-border-strong bg-elevated/40" : "border-border bg-void")}>
+              <div className="ds-num text-[11px] text-txt-muted">{loading || b.flow?.full
+                  ? b.horizon
+                  : b.source === "recorder" && !b.flow
+                  ? <>{b.horizon}<Tip label="From the 24/7 recorder until this tab's tape warms up"><span className="ml-1">rec</span></Tip></>
+                  : b.flow || b.tapeMinutes < need
+                    ? <Tip label={`Only ${got} min of trades so far`}><span>{got}m of {b.horizon}</span></Tip>
+                    : b.horizon}</div>
+              <div className={cn("ds-num text-[15px] font-semibold leading-[1.35] mt-0.5", tone)}>
+                {r == null ? (b.flow?.full ? "—" : "…") : signedShare(r, d?.meta?.capped)}
               </div>
-              <div className={cn("text-[11.5px] font-medium mt-0.5", r == null ? "text-txt-dim" : "text-txt-secondary")}>
-                {r == null ? "Warming up" : sideOf(r) > 0 ? "Net buying" : sideOf(r) < 0 ? "Net selling" : "Balanced"}
+              <div className={cn("text-[12px] font-medium mt-0.5", r == null ? "text-txt-muted" : "text-txt-secondary")}>
+                {r == null ? (b.flow?.full ? "Few trades" : loading ? "Loading" : "Warming up") : sideOf(r) > 0 ? "Net buying" : sideOf(r) < 0 ? "Net selling" : "Balanced"}
               </div>
             </div>
           );

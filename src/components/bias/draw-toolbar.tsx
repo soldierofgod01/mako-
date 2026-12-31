@@ -1,12 +1,13 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import {
   Angle, ArrowFatDown, ArrowFatLeft, ArrowFatLinesRight, ArrowFatRight, ArrowFatUp, ArrowLineRight, ArrowRight, ArrowsHorizontal, ArrowUpRight,
   CaretRight, ChartBarHorizontal, ChatTeardropText, Circle, Crosshair, Cursor, Eye, EyeSlash, Flag, Highlighter, Info, LineSegment,
   LineVertical, Lock, LockOpen, Magnet, Minus, Note, PaintBrush, PencilSimpleLine, Polygon, Rectangle, Ruler, Signpost,
   Tag, TextT, Trash, TrendDown, TrendUp, Triangle,
 } from "@phosphor-icons/react";
-import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Menu, MenuItem, MenuLabel, MenuSep } from "@/components/ui/menu";
 import { KINDS, TEXT_PX, type DrawingController, type DrawKind, type DrawUiState } from "./drawings";
 
 type Icon = React.ComponentType<{ size?: number }>;
@@ -120,13 +121,14 @@ export function DrawToolbar({ ui, ctrl }: { ui: DrawUiState; ctrl: DrawingContro
       <Btn on={ui.hidden} title={ui.hidden ? "Show drawings" : "Hide drawings"} onClick={() => ctrl?.setHidden(!ui.hidden)}>
         {ui.hidden ? <EyeSlash size={21} /> : <Eye size={21} />}
       </Btn>
-      <button
+      <Button
+        square size="lg" variant="danger" tipSide="right"
         onClick={() => { if (!ui.count) return; if (confirmClear) { ctrl?.removeAll(); setConfirmClear(false); } else setConfirmClear(true); }}
-        title={!ui.count ? "No drawings on this coin" : confirmClear ? "Click again to remove every drawing on this coin" : "Remove all drawings"}
-        className={cn("h-9 w-9 shrink-0 rounded-lg flex items-center justify-center transition-colors", confirmClear ? "bg-negative/15 text-negative" : "text-txt-secondary hover:text-txt-primary hover:bg-elevated")}
+        tip={!ui.count ? "No drawings on this coin" : confirmClear ? "Click again to remove every drawing on this coin" : "Remove all drawings"}
+        className={confirmClear ? "bg-negative/15! text-negative!" : undefined}
       >
         <Trash size={21} />
-      </button>
+      </Button>
     </div>
   );
 }
@@ -136,9 +138,7 @@ function ToolGroup({ group, ui, ctrl }: { group: Group; ui: DrawUiState; ctrl: D
   const all = group.sections.flatMap((s) => s.tools);
   const storeKey = `mako:draw:last:${group.key}`;
   const [last, setLast] = useState<DrawKind>(all[0].id);
-  const [menu, setMenu] = useState<{ top: number; left: number } | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState(false);
   useEffect(() => {
     try {
       const v = localStorage.getItem(storeKey) as DrawKind | null;
@@ -147,80 +147,45 @@ function ToolGroup({ group, ui, ctrl }: { group: Group; ui: DrawUiState; ctrl: D
     } catch { /* ignore */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storeKey]);
-  useEffect(() => {
-    if (!menu) return;
-    const close = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (menuRef.current?.contains(t) || ref.current?.contains(t)) return;
-      setMenu(null);
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
-  }, [menu]);
-
-  const openMenu = () => {
-    const r = ref.current?.getBoundingClientRect();
-    if (!r) return;
-    const est = group.sections.reduce((h, s) => h + (s.title ? 28 : 0) + s.tools.length * 34, 12);
-    setMenu((m) => (m ? null : { left: r.right + 6, top: Math.max(8, Math.min(r.top, window.innerHeight - est - 8)) }));
-  };
   const choose = (t: DrawKind) => {
     setLast(t);
     try { localStorage.setItem(storeKey, t); } catch { /* ignore */ }
-    setMenu(null);
     ctrl?.setTool(t);
   };
   const active = all.find((t) => t.id === ui.tool);
   const shown = active ?? all.find((t) => t.id === last) ?? all[0];
   return (
-    <div ref={ref} className="relative shrink-0" onContextMenu={(e) => { e.preventDefault(); openMenu(); }}>
-      <Btn on={!!active} title={`${KINDS[shown.id].label} · right-click for all ${group.label.toLowerCase()}`} onClick={() => ctrl?.setTool(active ? "cursor" : shown.id)}><shown.Icon size={21} /></Btn>
-      <button
-        onClick={openMenu}
-        title={`All ${group.label.toLowerCase()}`}
-        className={cn("absolute -right-[6px] top-0 h-9 w-[10px] flex items-center justify-center rounded-r-md transition-colors", menu ? "text-txt-primary" : "text-txt-muted hover:text-txt-primary")}
+    <div className="relative shrink-0" onContextMenu={(e) => { e.preventDefault(); setMenu(true); }}>
+      <Btn on={!!active} title={`${KINDS[shown.id].label}. Right-click for all ${group.label.toLowerCase()}`} onClick={() => ctrl?.setTool(active ? "cursor" : shown.id)}><shown.Icon size={21} /></Btn>
+      <Menu
+        open={menu} onOpenChange={setMenu} side="right" className="w-[264px]" noRefocus
+        trigger={
+          <button
+            type="button"
+            aria-label={`All ${group.label.toLowerCase()}`}
+            className="absolute -right-[7px] top-0 h-9 w-[14px] flex items-center justify-center rounded-md outline-none transition-colors text-txt-muted hover:text-txt-primary hover:bg-elevated aria-expanded:text-txt-primary aria-expanded:bg-elevated-2 focus-visible:text-txt-primary focus-visible:bg-elevated-2"
+          >
+            <CaretRight size={10} weight="bold" />
+          </button>
+        }
       >
-        <CaretRight size={9} weight="bold" />
-      </button>
-      {menu && (
-        <div
-          ref={menuRef}
-          className="fixed z-[60] w-[264px] max-h-[calc(100vh-16px)] overflow-y-auto rounded-xl border border-white/[0.12] bg-popover shadow-2xl py-1.5"
-          style={{ top: menu.top, left: menu.left }}
-        >
-          {group.sections.map((s, si) => (
-            <div key={si} className={cn(si > 0 && "mt-1 pt-1 border-t border-border")}>
-              {s.title && <div className="px-3 pt-1.5 pb-1 text-[10.5px] font-semibold uppercase tracking-wide text-txt-dim">{s.title}</div>}
-              {s.tools.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => choose(t.id)}
-                  className={cn("w-full h-[34px] px-3 flex items-center gap-2.5 text-left transition-colors hover:bg-elevated", ui.tool === t.id ? "text-txt-primary bg-elevated" : "text-txt-secondary")}
-                >
-                  <t.Icon size={18} />
-                  <span className="flex-1 min-w-0 text-[12.5px] truncate">{KINDS[t.id].label}</span>
-                  {HINT[t.id] && <span className="text-[10.5px] text-txt-dim shrink-0">{HINT[t.id]}</span>}
-                </button>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
+        {group.sections.map((s, si) => (
+          <Fragment key={si}>
+            {si > 0 && <MenuSep />}
+            {s.title && <MenuLabel>{s.title}</MenuLabel>}
+            {s.tools.map((t) => (
+              <MenuItem key={t.id} on={ui.tool === t.id} icon={<t.Icon size={18} />} hint={HINT[t.id]} onSelect={() => choose(t.id)}>{KINDS[t.id].label}</MenuItem>
+            ))}
+          </Fragment>
+        ))}
+      </Menu>
     </div>
   );
 }
 
 function Btn({ on, title, onClick, children }: { on: boolean; title: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button
-      onClick={onClick}
-      title={title}
-      className={cn("h-9 w-9 shrink-0 rounded-lg flex items-center justify-center transition-colors", on ? "bg-elevated-2 text-sel" : "text-txt-secondary hover:text-txt-primary hover:bg-elevated")}
-    >
-      {children}
-    </button>
+    <Button square size="lg" on={on} tip={title} tipSide="right" onClick={onClick}>{children}</Button>
   );
 }
 

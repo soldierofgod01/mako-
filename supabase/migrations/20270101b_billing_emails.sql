@@ -69,7 +69,9 @@ begin
 end $$;
 
 -- Accounts the daily reminder job should look at: Pro ending within ~6 days,
--- or ended in the last 3 days.
+-- or ended in the last 3 days. Card subscriptions that renew are left out.
+--   last_source  how they last paid ('np' | 'hl' | 'arb' | 'dodo'), null = never
+--                paid (Pro added by hand)
 create or replace function public.billing_reminder_candidates(p_token text)
 returns jsonb
 language plpgsql
@@ -79,19 +81,25 @@ as $$
 begin
   if not private.prefs_token_ok(p_token) then raise exception 'unauthorized'; end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('user_id', a.user_id, 'plan', a.plan, 'paid_until', a.paid_until, 'founder', a.founder))
+    select jsonb_agg(jsonb_build_object('user_id', a.user_id, 'plan', a.plan, 'paid_until', a.paid_until, 'founder', a.founder,
+      'last_source', (select p.source from billing_payments p where p.user_id = a.user_id and p.source <> 'manual' order by p.id desc limit 1),
+      'card_status', a.dodo_status))
     from billing_accounts a
     where a.plan <> 'free' and a.paid_until is not null
       and a.paid_until > now() - interval '3 days'
       and a.paid_until < now() + interval '6 days'
+      and not (coalesce(a.dodo_status, '') = 'active' and not a.dodo_cancel)
   ), '[]'::jsonb);
 end $$;
 
-revoke all on function public.billing_email_claim(text, text, text, text) from public;
-revoke all on function public.billing_email_release(text, text, text) from public;
-revoke all on function public.billing_payment_info(text, text) from public;
-revoke all on function public.billing_reminder_candidates(text) from public;
-grant execute on function public.billing_email_claim(text, text, text, text) to anon;
-grant execute on function public.billing_email_release(text, text, text) to anon;
-grant execute on function public.billing_payment_info(text, text) to anon;
-grant execute on function public.billing_reminder_candidates(text) to anon;
+-- Server only (the secret key), like the other billing functions since 1 Jan 2027.
+revoke all on table public.billing_emails from public, anon, authenticated;
+revoke all on sequence public.billing_emails_id_seq from public, anon, authenticated;
+revoke all on function public.billing_email_claim(text, text, text, text) from public, anon, authenticated;
+grant execute on function public.billing_email_claim(text, text, text, text) to service_role;
+revoke all on function public.billing_email_release(text, text, text) from public, anon, authenticated;
+grant execute on function public.billing_email_release(text, text, text) to service_role;
+revoke all on function public.billing_payment_info(text, text) from public, anon, authenticated;
+grant execute on function public.billing_payment_info(text, text) to service_role;
+revoke all on function public.billing_reminder_candidates(text) from public, anon, authenticated;
+grant execute on function public.billing_reminder_candidates(text) to service_role;

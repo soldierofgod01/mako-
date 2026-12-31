@@ -51,5 +51,7 @@ export type BillingState = {
   prices: Record<Period, number>;
   founder_left: number;
   intent: BillingIntent | null;
+  /** Card subscription through Dodo, if the user has one (any status). */
+  card?: { status: string; cancel_at_end: boolean } | null;
   credited?: boolean;
 };

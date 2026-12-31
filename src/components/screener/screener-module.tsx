@@ -1,19 +1,26 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { usePlan } from "@/lib/billing/use-plan";
 import { ProBadge, ProLock } from "@/components/billing/pro-lock";
 import { useQuery } from "@tanstack/react-query";
 import { usePageReady } from "@/lib/boot";
-import { ArrowDown, ArrowUp, Search, Star } from "lucide-react";
-import { Rows, ChartScatter, Columns, Check, ArrowCounterClockwise } from "@phosphor-icons/react";
+import { ArrowCounterClockwise, ArrowDown, ArrowUp, ChartScatter, Columns, Rows, Star } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
 import { TokenIcon } from "@/components/scanner/token-icon";
 import { PRESETS, sortRows, type PresetId, type ScreenerRow } from "@/lib/screener/build";
-import type { MarketStance } from "@/lib/bias/scan";
+import { fetchScreener, SCREENER_KEY, type ScreenerResp } from "@/lib/screener/fetch";
+import { useLiveFeed, useLiveRow } from "@/lib/screener/live";
+import { useRowGlide } from "@/lib/hooks/use-row-glide";
+import { useCommands } from "@/lib/commands";
 import { cn } from "@/lib/utils";
+import { Button, PRESS } from "@/components/ui/button";
+import { CheckRow, PopRow, Popover } from "@/components/ui/menu";
+import { Glide, GlideList } from "@/components/ui/glide";
+import { Segmented } from "@/components/ui/segmented";
+import { Tip } from "@/components/ui/tip";
 import { UP, DN, UP_HEX, DN_HEX, usd, price, Dash, Pct, Lean, signed, fundingText, type FundUnit } from "./format";
 import { PositioningMap } from "./positioning-map";
+import { Spark } from "./spark";
 
 // ════════════════════════════════════════════════════════════════
 // Screener — Orion-scale table: 14px values, 44px rows, wide columns,
@@ -24,13 +31,6 @@ import { PositioningMap } from "./positioning-map";
 // Columns can be dragged to reorder and hidden; favourites, column
 // order and funding unit persist in localStorage.
 // ════════════════════════════════════════════════════════════════
-
-interface Resp {
-  rows: ScreenerRow[];
-  historyMinutes: number;
-  market: MarketStance;
-  fetchedAt: number;
-}
 
 type View = "market" | "positioning";
 type Layout = "table" | "map";
@@ -50,33 +50,21 @@ interface Col {
   cell: (r: ScreenerRow, ctx: Ctx) => React.ReactNode;
 }
 
-function Spark({ pts }: { pts: number[] }) {
-  if (pts.length < 3) return <span className="text-txt-dim text-[12px]">building…</span>;
-  const W = 104, H = 30, pad = 2;
-  const lo = Math.min(...pts), hi = Math.max(...pts);
-  const span = hi - lo || hi * 0.001 || 1;
-  const x = (i: number) => (i / (pts.length - 1)) * W;
-  const y = (v: number) => pad + (1 - (v - lo) / span) * (H - pad * 2);
-  const line = pts.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
-  const up = pts[pts.length - 1] >= pts[0];
-  const c = up ? UP_HEX : DN_HEX;
-  const id = `g${up ? "u" : "d"}`;
-  return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="inline-block align-middle">
-      <defs>
-        <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={c} stopOpacity="0.22" />
-          <stop offset="100%" stopColor={c} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <path d={`${line}L${W},${H}L0,${H}Z`} fill={`url(#${id})`} />
-      <path d={line} fill="none" stroke={c} strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
-  );
+/** Price that blinks green or red when it ticks. */
+function Tick({ v }: { v: number }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const last = useRef(v);
+  useEffect(() => {
+    const was = last.current;
+    last.current = v;
+    if (price(was) === price(v)) return;
+    ref.current?.animate([{ color: v > was ? UP_HEX : DN_HEX }, { color: v > was ? UP_HEX : DN_HEX, offset: 0.35 }, {}], { duration: 900, easing: "ease-out" });
+  }, [v]);
+  return <span ref={ref} className="text-txt-primary">{price(v)}</span>;
 }
 
 const COLS: Col[] = [
-  { id: "price", label: "Price", view: "both", align: "left", w: "min-w-[104px]", sort: "price", cell: (r) => <span className="text-txt-primary">{price(r.price)}</span> },
+  { id: "price", label: "Price", view: "both", align: "left", w: "min-w-[104px]", sort: "price", cell: (r) => <Tick v={r.price} /> },
   // Left-aligned so the chart sits right next to the price.
   {
     id: "spark", label: "24h chart", title: "Price over the last 24h (30-min steps)", view: "market", align: "left", w: "min-w-[136px]", optional: true,
@@ -127,7 +115,42 @@ const COLS: Col[] = [
     cell: (r) => <span className={cn("font-semibold", r.positioning >= 20 ? UP : r.positioning <= -20 ? DN : "text-txt-secondary")}>{r.positioning > 0 ? "+" : ""}{r.positioning}</span>,
   },
 ];
+const FUND_UNITS: { v: FundUnit; label: string; tip: string }[] = [
+  { v: "1h", label: "1h", tip: "Funding per hour" }, { v: "8h", label: "8h", tip: "Funding per 8 hours" }, { v: "apr", label: "APR", tip: "Funding as a yearly rate" },
+];
 const DEFAULT_ORDER = COLS.map((c) => c.id);
+
+interface RowActs { open: (c: string) => void; toggleFav: (c: string) => void }
+
+const CoinRow = memo(function CoinRow({ row, cols, fund, fav, spacer, acts }: {
+  row: ScreenerRow; cols: Col[]; fund: FundUnit; fav: boolean; spacer: boolean; acts: React.RefObject<RowActs>;
+}) {
+  const r = useLiveRow(row);
+  return (
+    <tr data-row={r.coin} data-glide-row onClick={() => acts.current.open(r.coin)} className="group h-11 cursor-pointer active:[&>td]:bg-elevated">
+      <td className="sticky left-0 z-10 bg-bg-base border-b border-border pl-3 pr-4 whitespace-nowrap">
+        <span className="flex items-center gap-2.5">
+          <button
+            onClick={(e) => { e.stopPropagation(); acts.current.toggleFav(r.coin); }}
+            aria-label={fav ? `Remove ${r.coin} from favourites` : `Add ${r.coin} to favourites`}
+            aria-pressed={fav}
+            className={cn("w-7 h-7 -mr-0.5 flex items-center justify-center rounded-md hover:bg-elevated-2", PRESS)}
+          >
+            <Star size={16} weight={fav ? "fill" : "regular"} className={fav ? "text-warning" : "text-txt-dim group-hover:text-txt-muted"} />
+          </button>
+          <TokenIcon symbol={r.coin} size={22} />
+          <span className="text-[14px] font-semibold text-txt-primary">{r.coin}</span>
+        </span>
+      </td>
+      {cols.map((c) => (
+        <td key={c.id} className={cn("bg-bg-base px-4 border-b border-border whitespace-nowrap", c.align === "right" ? "text-right" : "text-left")}>
+          {c.cell(r, { fund })}
+        </td>
+      ))}
+      {spacer && <td className="bg-bg-base border-b border-border" />}
+    </tr>
+  );
+});
 
 // ─── localStorage helpers ───
 function load<T>(k: string, fallback: T): T {
@@ -139,7 +162,6 @@ export function ScreenerModule() {
   const { setBiasCoin, setActiveModule } = useAppStore();
   const [view, setView] = useState<View>("market");
   const [preset, setPreset] = useState<Preset>("all");
-  const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ key: keyof ScreenerRow; dir: 1 | -1 }>({ key: "volume24h", dir: -1 });
   const [hidden, setHidden] = useState<string[]>([]);
   const [order, setOrder] = useState<string[]>(DEFAULT_ORDER);
@@ -192,42 +214,27 @@ export function ScreenerModule() {
   const resetCols = () => { setOrder(DEFAULT_ORDER); setHiddenSaved([]); save("mako:screener:order", DEFAULT_ORDER); };
 
   const { data, isLoading, isError } = useQuery({
-    queryKey: ["screener-v3"],
-    queryFn: async (): Promise<Resp> => {
-      const r = await fetch("/api/screener");
-      if (r.ok) return r.json();
-      // Server couldn't reach Hyperliquid (usually HL rate-limiting Vercel's
-      // shared IPs). Fetch the market list from this browser and let the
-      // server build the rest from it.
-      const hl = await fetch("https://api.hyperliquid.xyz/info", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "metaAndAssetCtxs" }),
-      });
-      if (!hl.ok) throw new Error("screener");
-      const r2 = await fetch("/api/screener", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: await hl.text(),
-      });
-      if (!r2.ok) throw new Error("screener");
-      return r2.json();
-    },
+    queryKey: SCREENER_KEY,
+    queryFn: fetchScreener,
     // A round without history (hist 0) refetches in 5s instead of 30s.
-    refetchInterval: (q) => ((q.state.data as Resp | undefined)?.historyMinutes === 0 ? 5_000 : 30_000),
+    refetchInterval: (q) => ((q.state.data as ScreenerResp | undefined)?.historyMinutes === 0 ? 5_000 : 30_000),
     refetchOnWindowFocus: false,
   });
   usePageReady(!isLoading);
 
+  const coins = useMemo(() => (data?.rows ?? []).map((r) => r.coin), [data]);
+  useLiveFeed(coins, !showMap);
+
   const byId = useMemo(() => new Map(COLS.map((c) => [c.id, c])), []);
-  const cols = order.map((id) => byId.get(id)!).filter((c) => c && (c.view === "both" || c.view === view) && !hidden.includes(c.id));
-  const total = data?.rows.length ?? 0;
+  const cols = useMemo(
+    () => order.map((id) => byId.get(id)!).filter((c) => c && (c.view === "both" || c.view === view) && !hidden.includes(c.id)),
+    [order, byId, view, hidden],
+  );
   const rows = useMemo(() => {
-    const s = q.trim().toUpperCase();
     const match = preset === "favs" ? (r: ScreenerRow) => favs.includes(r.coin) : (PRESETS.find((x) => x.id === preset) ?? PRESETS[0]).match;
-    const filtered = (data?.rows ?? []).filter((r) => match(r) && (!s || r.symbol.includes(s) || r.coin.includes(s)));
+    const filtered = (data?.rows ?? []).filter(match);
     return sortRows(filtered, sort.key, sort.dir);
-  }, [data, preset, q, sort, favs]);
+  }, [data, preset, sort, favs]);
 
   const choosePreset = (id: Preset) => {
     setPreset(id);
@@ -241,6 +248,14 @@ export function ScreenerModule() {
     setSort((s) => (s.key === key ? { key, dir: (s.dir * -1) as 1 | -1 } : { key, dir: align === "left" ? 1 : -1 }));
   };
   const open = (coin: string) => { setBiasCoin(coin); setActiveModule("terminal"); };
+  // Sent from the search window ("Squeeze setup").
+  useCommands("screener", (c) => { if (showMap) setLayoutSaved("table"); choosePreset(c.preset); });
+
+  const scroller = useRef<HTMLDivElement>(null);
+  useRowGlide(scroller, rows.map((r) => r.coin).join(","));
+  // Rows are memoised; these keep the same identity between renders.
+  const acts = useRef({ open, toggleFav });
+  useEffect(() => { acts.current = { open, toggleFav }; });
 
   const hist = data?.historyMinutes ?? 0;
   // hist === 0 means the history call failed this round (it fills on the next
@@ -249,7 +264,7 @@ export function ScreenerModule() {
     ? `Timeframe, OI-change and 24h-chart columns fill as Mako's own history builds · ${hist < 60 ? `${hist}m` : `${Math.floor(hist / 60)}h ${hist % 60}m`} of 24h collected`
     : null;
   const sortIcon = (k?: keyof ScreenerRow) =>
-    k && sort.key === k ? (sort.dir === -1 ? <ArrowDown className="w-3.5 h-3.5 text-txt-primary" /> : <ArrowUp className="w-3.5 h-3.5 text-txt-primary" />) : null;
+    k && sort.key === k ? (sort.dir === -1 ? <ArrowDown size={13} weight="bold" className="text-txt-primary" /> : <ArrowUp size={13} weight="bold" className="text-txt-primary" />) : null;
 
   return (
     <div className="flex-1 flex flex-col gap-2 overflow-hidden">
@@ -258,14 +273,15 @@ export function ScreenerModule() {
       {/* Toolbar — title, views, search, funding unit, columns */}
       <div className="h-16 shrink-0 flex items-center gap-4 xl:gap-6 px-4 xl:px-6 border-b border-border">
         <span className="hidden lg:block text-[20px] font-semibold tracking-[-0.02em] text-txt-primary">Screener</span>
-        <div data-tour="screener-views" className="flex items-center h-full gap-5">
+        <div data-tour="screener-views" className="relative isolate flex items-center h-full gap-5">
+          <Glide on={view} className="border-b-2 border-txt-primary" />
           {(["market", "positioning"] as View[]).map((v) => (
             <button
-              key={v}
+              key={v} data-glide={v}
               onClick={() => setViewSaved(v)}
               className={cn(
-                "h-full text-[15px] font-medium capitalize border-b-2 -mb-px transition-colors",
-                view === v ? "text-txt-primary border-txt-primary" : "text-txt-muted border-transparent hover:text-txt-primary"
+                "h-full text-[15px] font-medium capitalize -mb-px transition-colors outline-none focus-visible:text-txt-primary focus-visible:underline underline-offset-4",
+                view === v ? "text-txt-primary" : "text-txt-muted hover:text-txt-primary"
               )}
             >
               {v}
@@ -273,53 +289,33 @@ export function ScreenerModule() {
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2 xl:gap-3 min-w-0">
-          <div className="flex items-center gap-2.5 h-10 px-3.5 rounded-lg border border-border-strong bg-panel w-[180px] xl:w-[280px] min-w-0 focus-within:border-txt-muted">
-            <Search className="w-4 h-4 text-txt-muted shrink-0" />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search markets" className="flex-1 min-w-0 bg-transparent outline-none text-[14px] text-txt-primary placeholder:text-txt-muted" />
-            <span className="ds-num text-[12.5px] text-txt-muted shrink-0">{rows.length}/{total}</span>
-          </div>
           {/* The map has its own 1h/4h/24h window; two timeframe-looking toggles side by side confused. */}
           {!showMap && (
-          <div className="flex items-center h-10 shrink-0 rounded-lg border border-border-strong p-1" title="Funding rate unit">
-            {(["1h", "8h", "apr"] as FundUnit[]).map((u) => (
-              <button
-                key={u}
-                onClick={() => setFundSaved(u)}
-                className={cn("h-full px-3 rounded-md text-[13px] font-medium", fund === u ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary")}
-              >
-                {u === "apr" ? "APR" : u}
-              </button>
-            ))}
-          </div>
+            <Segmented size="lg" label="Funding rate unit" value={fund} onChange={setFundSaved} options={FUND_UNITS} />
           )}
           {view === "positioning" && (
-            <div className="flex items-center h-10 shrink-0 rounded-lg border border-border-strong p-1" title="Show as table or map">
-              {([["table", "Table", Rows], ["map", "Map", ChartScatter]] as const).map(([l, label, Icon]) => (
-                <button
-                  key={l}
-                  onClick={() => setLayoutSaved(l)}
-                  className={cn("h-full px-3 rounded-md text-[13px] font-medium inline-flex items-center gap-1.5", layout === l ? "bg-elevated-2 text-sel" : "text-txt-muted hover:text-txt-primary")}
-                >
-                  <Icon size={15} />
-                  {label}
-                  {l === "map" && !pro && <ProBadge className="ml-0.5" />}
-                </button>
-              ))}
-            </div>
+            <Segmented
+              size="lg" label="Show as table or map" value={layout} onChange={setLayoutSaved}
+              options={[
+                { v: "table", label: <><Rows size={15} />Table</> },
+                { v: "map", label: <><ChartScatter size={15} />Map{!pro && <ProBadge className="ml-0.5" />}</> },
+              ]}
+            />
           )}
           {!showMap && <ColumnPicker view={view} hidden={hidden} setHidden={setHiddenSaved} reset={resetCols} />}
         </div>
       </div>
 
       {/* Preset pills */}
-      <div data-tour="screener-presets" className={cn("h-14 shrink-0 flex items-center gap-2 px-6 overflow-x-auto", (histNote || (view === "positioning" && data?.market?.baseline != null)) && "border-b border-border")}>
-        <PresetPill active={preset === "favs"} onClick={() => choosePreset("favs")} hint="Markets you've starred">
-          <Star className={cn("w-3.5 h-3.5", preset === "favs" ? "fill-warning text-warning" : "")} />
+      <div data-tour="screener-presets" className={cn("relative isolate h-14 shrink-0 flex items-center gap-2 px-6 overflow-x-auto", (histNote || (view === "positioning" && data?.market?.baseline != null)) && "border-b border-border")}>
+        <Glide on={preset} className="rounded-full bg-elevated-2" />
+        <PresetPill id="favs" active={preset === "favs"} onClick={() => choosePreset("favs")} hint="Markets you've starred">
+          <Star size={15} weight={preset === "favs" ? "fill" : "regular"} className={preset === "favs" ? "text-warning" : undefined} />
           Favourites{favs.length ? <span className="text-txt-muted ds-num">{favs.length}</span> : null}
         </PresetPill>
         <span className="w-px h-5 bg-border mx-1 shrink-0" />
         {PRESETS.map((p) => (
-          <PresetPill key={p.id} active={preset === p.id} onClick={() => choosePreset(p.id)} hint={p.hint}>{p.label}</PresetPill>
+          <PresetPill key={p.id} id={p.id} active={preset === p.id} onClick={() => choosePreset(p.id)} hint={p.hint}>{p.label}</PresetPill>
         ))}
       </div>
 
@@ -365,9 +361,10 @@ export function ScreenerModule() {
         />
       ) : (
       /* Table card */
-      <div className="flex-1 overflow-auto ds-card-panel">
+      <div ref={scroller} className="flex-1 overflow-auto ds-card-panel">
         {/* Market view stretches to the panel so spare width goes to the columns;
             Positioning (fewer columns) keeps a spacer at the end instead of huge gaps. */}
+        <GlideList className="w-max min-w-full" bar="z-[15] rounded-lg bg-white/[0.07]">
         <table className={cn("border-separate border-spacing-0 ds-num text-[14px]", view === "market" ? "w-full" : "min-w-full")}>
           <thead className="sticky top-0 z-20">
             <tr className="h-11">
@@ -386,7 +383,6 @@ export function ScreenerModule() {
                   onDrop={(e) => { e.preventDefault(); if (drag) moveCol(drag.from, c.id); setDrag(null); }}
                   onDragEnd={() => setDrag(null)}
                   onClick={() => clickSort(c.sort, c.align)}
-                  title={c.title ? `${c.title} · drag to reorder` : "Drag to reorder"}
                   className={cn(
                     "bg-bg-base border-b border-border px-4 text-[12px] font-semibold uppercase tracking-[0.05em] text-txt-muted select-none whitespace-nowrap",
                     c.w,
@@ -396,10 +392,12 @@ export function ScreenerModule() {
                     drag?.over === c.id && drag.from !== c.id && "shadow-[inset_2px_0_0_0_var(--color-accent)]"
                   )}
                 >
-                  <span className={cn("inline-flex items-center gap-1.5", c.align === "right" && "flex-row-reverse")}>
-                    {c.id === "funding" ? `Funding ${fund === "apr" ? "APR" : fund}` : c.label}
-                    {sortIcon(c.sort)}
-                  </span>
+                  <Tip label={c.title ? `${c.title}. Drag to reorder` : "Drag to reorder"}>
+                    <span className={cn("inline-flex items-center gap-1.5", c.align === "right" && "flex-row-reverse")}>
+                      {c.id === "funding" ? `Funding ${fund === "apr" ? "APR" : fund}` : c.label}
+                      {sortIcon(c.sort)}
+                    </span>
+                  </Tip>
                 </th>
               ))}
               {view !== "market" && <th className="bg-bg-base border-b border-border w-full" />}
@@ -417,35 +415,11 @@ export function ScreenerModule() {
                 {preset === "favs" ? "No favourites yet — star a market to pin it here." : "Nothing matches this screen right now."}
               </td></tr>
             ) : (
-              rows.map((r) => {
-                const fav = favs.includes(r.coin);
-                return (
-                  <tr key={r.coin} onClick={() => open(r.coin)} className="group h-11 cursor-pointer">
-                    <td className="sticky left-0 z-10 bg-bg-base group-hover:bg-panel border-b border-border pl-3 pr-4 whitespace-nowrap">
-                      <span className="flex items-center gap-2.5">
-                        <button
-                          onClick={(e) => { e.stopPropagation(); toggleFav(r.coin); }}
-                          title={fav ? "Remove from favourites" : "Add to favourites"}
-                          className="w-7 h-7 -mr-0.5 flex items-center justify-center rounded hover:bg-elevated"
-                        >
-                          <Star className={cn("w-4 h-4", fav ? "fill-warning text-warning" : "text-txt-dim group-hover:text-txt-muted")} />
-                        </button>
-                        <TokenIcon symbol={r.coin} size={22} />
-                        <span className="text-[14.5px] font-semibold text-txt-primary">{r.coin}</span>
-                      </span>
-                    </td>
-                    {cols.map((c) => (
-                      <td key={c.id} className={cn("px-4 border-b border-border whitespace-nowrap group-hover:bg-panel", c.align === "right" ? "text-right" : "text-left")}>
-                        {c.cell(r, { fund })}
-                      </td>
-                    ))}
-                    {view !== "market" && <td className="border-b border-border group-hover:bg-panel" />}
-                  </tr>
-                );
-              })
+              rows.map((r) => <CoinRow key={r.coin} row={r} cols={cols} fund={fund} fav={favs.includes(r.coin)} spacer={view !== "market"} acts={acts} />)
             )}
           </tbody>
         </table>
+        </GlideList>
         <p className="px-6 py-5 text-[13px] text-txt-muted max-w-[960px] leading-[1.6]">
           Hyperliquid perps with $500K+ daily volume. OI change is measured in contracts (positions), not USD, so price moves don&rsquo;t distort it.
           Positioning uses tracked wallets, not the whole market. Drag column headers to reorder. Click any market to open it in the Terminal.
@@ -456,81 +430,28 @@ export function ScreenerModule() {
   );
 }
 
-function PresetPill({ active, onClick, hint, children }: { active: boolean; onClick: () => void; hint: string; children: React.ReactNode }) {
-  return (
-    <button
-      onClick={onClick}
-      title={hint}
-      className={cn(
-        "h-9 px-4 rounded-full text-[13.5px] font-medium whitespace-nowrap inline-flex items-center gap-1.5 border transition-colors shrink-0",
-        active ? "bg-elevated-2 border-border-strong text-sel" : "border-transparent text-txt-muted hover:text-txt-primary hover:bg-panel"
-      )}
-    >
-      {children}
-    </button>
-  );
+function PresetPill({ id, active, onClick, hint, children }: { id: string; active: boolean; onClick: () => void; hint: string; children: React.ReactNode }) {
+  return <Button glide={id} pill size="lg" on={active} onClick={onClick} tip={hint} className="px-4! text-[14px]!">{children}</Button>;
 }
 
 function ColumnPicker({ view, hidden, setHidden, reset }: { view: View; hidden: string[]; setHidden: (h: string[]) => void; reset: () => void }) {
-  // Rendered in a portal, pinned under the button: the header card clips its
-  // overflow, which cut the menu off and let the table header show over it.
-  const [at, setAt] = useState<{ top: number; right: number } | null>(null);
-  const btnRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const open = at !== null;
-  const toggle = () => {
-    if (open) { setAt(null); return; }
-    const r = btnRef.current?.getBoundingClientRect();
-    if (r) setAt({ top: r.bottom + 8, right: window.innerWidth - r.right });
-  };
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      const t = e.target as Node;
-      if (btnRef.current?.contains(t) || menuRef.current?.contains(t)) return;
-      setAt(null);
-    };
-    const shut = () => setAt(null);
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setAt(null); };
-    document.addEventListener("mousedown", close);
-    window.addEventListener("resize", shut);
-    window.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", close); window.removeEventListener("resize", shut); window.removeEventListener("keydown", esc); };
-  }, [open]);
   const optional = COLS.filter((c) => c.optional && (c.view === view || c.view === "both"));
   return (
-    <div className="relative">
-      <button ref={btnRef} onClick={toggle} title="Columns" className={cn("h-10 w-10 rounded-lg border border-border-strong flex items-center justify-center", open ? "bg-elevated text-txt-primary" : "text-txt-muted hover:text-txt-primary")}>
-        <Columns size={18} />
-      </button>
-      {at && createPortal(
-        <div ref={menuRef} style={{ top: at.top, right: at.right }} className="fixed z-[100] w-[248px] max-h-[calc(100vh-24px)] overflow-y-auto rounded-[14px] border border-white/[0.12] bg-popover shadow-2xl p-2">
-          <div className="px-2.5 pt-1.5 pb-2 text-[12px] font-semibold uppercase tracking-[0.06em] text-[#8E8E96]">Columns</div>
-          {optional.length === 0 && <p className="px-2.5 py-2 text-[13.5px] text-[#8E8E96]">No optional columns in this view.</p>}
-          {optional.map((c) => {
-            const isOn = !hidden.includes(c.id);
-            return (
-              <button
-                key={c.id}
-                onClick={() => setHidden(isOn ? [...hidden, c.id] : hidden.filter((h) => h !== c.id))}
-                className="group w-full h-9 px-2.5 rounded-lg flex items-center gap-3 text-left text-[14px] text-[#D4D4D8] hover:text-white hover:bg-[#131318] transition-colors"
-              >
-                <span className={cn("w-[18px] h-[18px] rounded-[5px] border flex items-center justify-center transition-colors", isOn ? "bg-white border-white" : "border-white/[0.18] group-hover:border-white/[0.3]")}>
-                  {isOn && <Check size={12} weight="bold" className="text-[#0B0B0E]" />}
-                </span>
-                {c.label}
-              </button>
-            );
-          })}
-          <div className="border-t border-white/[0.06] mt-1.5 pt-1.5">
-            <button onClick={reset} className="group w-full h-9 px-2.5 rounded-lg flex items-center gap-3 text-left text-[14px] text-[#D4D4D8] hover:text-white hover:bg-[#131318] transition-colors">
-              <span className="w-[18px] flex justify-center text-[#8E8E96] group-hover:text-[#D4D4D8]"><ArrowCounterClockwise size={16} /></span>
-              Reset order and columns
-            </button>
-          </div>
-        </div>,
-        document.body,
-      )}
-    </div>
+    <Popover
+      align="end" tip="Columns" className="w-[248px] p-1.5 overflow-y-auto max-h-[var(--radix-popover-content-available-height)]"
+      trigger={<Button square aria-label="Columns" className="h-10! w-10! border border-border-strong aria-expanded:bg-elevated-2 aria-expanded:text-txt-primary"><Columns size={18} /></Button>}
+    >
+      <div className="px-2.5 pt-1 pb-1.5 text-[12px] font-medium text-txt-muted">Columns</div>
+      {optional.length === 0 && <p className="px-2.5 py-2 text-[14px] text-txt-muted">No optional columns in this view.</p>}
+      <GlideList>
+      {optional.map((c) => {
+        const isOn = !hidden.includes(c.id);
+        return <CheckRow key={c.id} on={isOn} onClick={() => setHidden(isOn ? [...hidden, c.id] : hidden.filter((h) => h !== c.id))}>{c.label}</CheckRow>;
+      })}
+      <div className="border-t border-border mt-1.5 pt-1.5">
+        <PopRow icon={<ArrowCounterClockwise size={16} />} onClick={reset}>Reset order and columns</PopRow>
+      </div>
+      </GlideList>
+    </Popover>
   );
 }

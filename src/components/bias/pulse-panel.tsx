@@ -59,7 +59,7 @@ const METRIC_C: Record<string, string> = {
   ivrv: OV.violet,                                   // Volatility IV
 };
 /** Oscillators read best as lines; levels as areas; per-day totals as bars. */
-const KIND: Record<string, SeriesSpec["kind"]> = { oi: "area", volume: "histogram", cvd: "histogram" };
+const KIND: Record<string, SeriesSpec["kind"]> = { oi: "area", volume: "histogram", cvd: "histogram", funding: "baseline", ivrv: "baseline" };
 
 // Market pulse — same anatomy as Overview: centred title, a real chart with axes,
 // the coin's normal range (p20–p80) as two faint dashed lines, and one quiet line
@@ -76,12 +76,30 @@ export function PulsePanel({ vol, coin, oiUsd }: { vol: VolState; coin: string; 
   }
   if (!p.metrics.length) return <div className="p-4 text-[13px] text-txt-secondary">Couldn&rsquo;t load history for {coin}.</div>;
   const order = GROUPS.flatMap((g) => p.metrics.filter((m) => m.group === g.id));
+  // Readings without a history chart (skew, book depth) stack into one grid cell as compact
+  // cards, so the last row isn't left half empty.
+  const charted = order.filter((m) => m.series && m.series.length > 2);
+  const compact = order.filter((m) => !(m.series && m.series.length > 2));
   return (
     <div className="px-3 pt-3">
       <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
-        {order.map((m) => <PulseCard key={m.id} m={m} coin={coin} />)}
+        {charted.map((m, i) => <PulseCard key={m.id} m={m} coin={coin} rise={i} />)}
+        {compact.length > 0 && (charted.length % 3 === 0 ? (
+          // Chart rows are full: compact readings share one full-width row.
+          <div className="xl:col-span-3 md:col-span-2 grid gap-3 grid-cols-1 md:grid-cols-2">
+            {compact.map((m, i) => <PulseCard key={m.id} m={m} coin={coin} rise={charted.length + i} compact />)}
+          </div>
+        ) : charted.length % 3 === 1 ? (
+          // Two cells left in the last row: one reading per cell (extras stack in the last).
+          compact.map((m, i) => <PulseCard key={m.id} m={m} coin={coin} rise={charted.length + i} />)
+        ) : (
+          // One cell left: stack them in it.
+          <div className="flex flex-col gap-3 min-w-0">
+            {compact.map((m, i) => <PulseCard key={m.id} m={m} coin={coin} rise={charted.length + i} compact />)}
+          </div>
+        ))}
       </div>
-      <p className="px-1 pt-4 pb-6 text-[11.5px] text-txt-muted max-w-[900px] leading-[1.55]">
+      <p className="px-1 pt-4 pb-6 text-[12px] text-txt-muted max-w-[900px] leading-[1.55]">
         Dashed lines mark this coin&rsquo;s normal range (20th–80th percentile of its own history); p-numbers say where today sits in it.
         Open interest and perp CVD histories are still building, and their windows are labelled. Book depth uses Hyperliquid&rsquo;s
         aggregated book so it really spans ±1%, refreshed every 15s. Descriptive, not a trade call.
@@ -106,9 +124,10 @@ function clean(xs: { t: number; v: number }[]) {
   return [...by.values()].sort((a, b) => a.t - b.t);
 }
 
-const RANGE_LINE = { color: "rgba(237,237,239,0.28)", width: 1 as const, dashed: true, labelBg: "#1C1C21", labelText: "#8A8A91" };
+// Range lines carry their p80/p20 title on the line only: axis tags for them piled onto the value tag.
+const RANGE_LINE = { color: "rgba(237,237,239,0.28)", width: 1 as const, dashed: true, labelBg: "#1C1C21", labelText: "#8A8A91", axisLabel: false };
 
-function PulseCard({ m, coin }: { m: PulseMetric; coin: string }) {
+function PulseCard({ m, coin, rise, compact }: { m: PulseMetric; coin: string; rise?: number; compact?: boolean }) {
   const color = METRIC_C[m.id] ?? "#D4D4D8";
   const hasChart = !!m.series && m.series.length > 2;
   const kind = KIND[m.id] ?? "line";
@@ -120,6 +139,7 @@ function PulseCard({ m, coin }: { m: PulseMetric; coin: string }) {
       ...(m.id === "cvd" ? { color: d.v >= 0 ? OV.pos : OV.neg } : {}),
     })),
     ...(kind === "area" ? { fill: ["40", "05"] as [string, string] } : {}),
+    ...(kind === "baseline" ? { color: OV.pos, negColor: m.id === "ivrv" ? OV.orange : OV.neg } : {}),
     priceLines: m.range ? [
       { price: m.range.hi, title: "p80", ...RANGE_LINE },
       { price: m.range.lo, title: "p20", ...RANGE_LINE },
@@ -132,19 +152,20 @@ function PulseCard({ m, coin }: { m: PulseMetric; coin: string }) {
       : null;
 
   return (
-    <section className="rounded-lg border border-border bg-tile flex flex-col min-w-0">
-      <h3 className="pt-3.5 text-center text-[13.5px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} {m.label}</h3>
-      <div className="h-[230px] px-2 pt-2">
+    <section data-pop="" className={`rounded-lg border border-border bg-tile flex flex-col min-w-0 ${compact ? "flex-1" : ""} ${rise != null ? "mako-rise" : ""}`}
+      style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
+      <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} {m.label}</h3>
+      <div className={compact ? "min-h-[96px] flex-1 px-2 pt-1" : "h-[230px] px-2 pt-2"}>
         {hasChart ? (
           <TimeChart series={series} format={fmtFor(m.id)} zeroLine={m.id === "funding" || m.id === "ivrv"} />
         ) : (
           <div className="h-full flex flex-col justify-center px-6">
-            <div className="text-center ds-num text-[30px] font-semibold text-txt-primary">{m.display}</div>
+            <div className={`text-center ds-num font-semibold text-txt-primary ${compact ? "text-[24px]" : "text-[30px]"}`}>{m.display}</div>
             {gauge}
           </div>
         )}
       </div>
-      <p className="min-h-[34px] px-4 pb-3 pt-1 text-center text-[12.5px] text-txt-secondary leading-[1.45]">
+      <p className="min-h-[34px] px-4 pb-3 pt-1 text-center text-[13px] text-txt-secondary leading-[1.45]">
         {m.pct != null && <span className="ds-num text-txt-primary font-medium">p{Math.round(m.pct)} </span>}
         {m.pct != null && m.window && <span className="text-txt-muted">{m.window} · </span>}
         {m.read}
