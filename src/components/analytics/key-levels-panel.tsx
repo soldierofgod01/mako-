@@ -15,8 +15,9 @@ import { cn } from "@/lib/utils";
 // levels drawn as price lines, and level tiles in the Market pulse style.
 // ════════════════════════════════════════════════════════════════
 
-// Price is the subject: silver and solid, as on every Analytics chart. Levels are quiet grey context behind it.
-const PRICE_C = "#E4E4E7";
+// Price is the subject (steel blue); levels are quiet grey context behind it. Blue on purpose: it is the only
+// colour on this page, and in silver the whole tab went grey (tried 1 Jan 2027, Sid wanted the colour back).
+const PRICE_C = "#7C9CD6";
 const LEVEL_LINE: Record<"Strong" | "Medium", string> = { Strong: "rgba(237,237,239,0.62)", Medium: "rgba(237,237,239,0.36)" };
 const CARD = "mako-card border bg-tile";
 

@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 // because scattered entries make the average land in empty space.
 
 const CARD = "mako-card border bg-tile";
-const PRICE_C = "#E4E4E7"; // price is silver on every Analytics chart
+const PRICE_C = "#E4E4E7"; // silver, so the green and red entries carry the colour
 const LONG_C = "#1FB880";
 const SHORT_C = "#EF4444";
 const FONT = "Inter, -apple-system, BlinkMacSystemFont, sans-serif";
