@@ -43,7 +43,7 @@ export interface VolState {
   /** Rolling 30-day realised vol (%) from daily closes, one point per day over the last ~30 days. */
   rvSeries: { t: number; v: number }[] | null;
   /** Price, 4h closes over the last ~30 days (expected-range cone). */
-  price: { t: number; o: number; h: number; l: number; c: number }[] | null;
+  price: { t: number; c: number }[] | null;
   loading: boolean;
   error: boolean;
   updatedAt: number | null;
@@ -107,11 +107,11 @@ export function useVol(coin: string, spot: number | null, chartIntervalMs: numbe
   });
 
   const rvQ = useQuery({
-    queryKey: ["hl-rv-daily-v4", coin],
+    queryKey: ["hl-rv-daily-v3", coin],
     queryFn: async () => {
       const now = Date.now();
       const candles = (interval: "1h" | "4h" | "1d", days: number) =>
-        getJson<{ t: number; o: string; h: string; l: string; c: string }[]>(HL_INFO, {
+        getJson<{ t: number; c: string }[]>(HL_INFO, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ type: "candleSnapshot", req: { coin, interval, startTime: now - days * 24 * 3600_000, endTime: now } }),
@@ -125,7 +125,7 @@ export function useVol(coin: string, spot: number | null, chartIntervalMs: numbe
         d7: realizedVol(dc, 7, 365),
         d30: realizedVol(dc, 30, 365),
         series,
-        price: h4.map((k) => ({ t: k.t, o: +k.o, h: +k.h, l: +k.l, c: +k.c })).filter((k) => k.c > 0),
+        price: h4.map((k) => ({ t: k.t, c: +k.c })).filter((k) => k.c > 0),
       };
     },
     refetchInterval: 5 * 60_000,
