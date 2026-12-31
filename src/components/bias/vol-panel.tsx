@@ -324,7 +324,7 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
     </Panel>,
   );
   if (!cards.length) return null;
-  if (s && spot && s.expiries.length >= 3) cards.push(<OiExpiryCard key="oiexp" className="xl:col-span-6" coin={coin} rows={s.expiries} spot={spot} />);
+  if (s && spot && s.expiries.length >= 3) cards.push(<OiExpiryCard key="oiexp" className="xl:col-span-6" coin={coin} rows={s.expiries} spot={spot} thin={vol.coverage !== "full"} />);
   const POS = new Set(["levels", "oiexp"]);
   const shown = cards.filter((c) => POS.has(String((c as React.ReactElement).key)) === (view === "pos"));
   if (!shown.length) return null;

@@ -107,8 +107,8 @@ export interface VolSurface {
   /** Gamma per strike for the same scopes as the walls, low strike to high. */
   strikes: Record<WallScope, StrikeGamma[]>;
   weeklyPain: { expiry: number; strike: number } | null;
-  /** Open interest per expiry, calls and puts, in underlying units (all live expiries). */
-  expiries: { expiry: number; days: number; call: number; put: number }[];
+  /** Open interest per expiry, calls and puts, in underlying units (all live expiries), with that expiry's max pain. */
+  expiries: { expiry: number; days: number; call: number; put: number; pain: number | null }[];
 }
 
 // ─── Options levels (Dec 2026) ──────────────────────────────────
@@ -194,20 +194,24 @@ export function wallsFor(rows: OptionRow[], spot: number, now: number, scope: Wa
   return { call: pick(calls, callTot, true), put: pick(puts, putTot, false) };
 }
 
+/** Max pain: the strike where the options of ONE expiry pay holders the least. */
+export function painOf(rs: OptionRow[]): number | null {
+  let bestK = 0, bestPay = Infinity;
+  for (const k of [...new Set(rs.map((r) => r.strike))].sort((a, b) => a - b)) {
+    let pay = 0;
+    for (const r of rs) pay += r.oi * (r.type === "C" ? Math.max(0, k - r.strike) : Math.max(0, r.strike - k));
+    if (pay < bestPay) { bestPay = pay; bestK = k; }
+  }
+  return bestK > 0 ? bestK : null;
+}
+
 /** Max pain for the next Friday (weekly) expiry; falls back to the nearest 12h+ expiry. */
 export function weeklyMaxPain(rows: OptionRow[], now: number): { expiry: number; strike: number } | null {
   const exps = [...new Set(rows.map((r) => r.expiry))].filter((e) => (e - now) / DAY_MS >= SCOPE_MIN_DAYS).sort((a, b) => a - b);
   const e = exps.find((x) => new Date(x).getUTCDay() === 5) ?? exps[0];
   if (e == null) return null;
-  const rs = rows.filter((r) => r.expiry === e);
-  const ks = [...new Set(rs.map((r) => r.strike))].sort((a, b) => a - b);
-  let bestK = 0, bestPay = Infinity;
-  for (const k of ks) {
-    let pay = 0;
-    for (const r of rs) pay += r.oi * (r.type === "C" ? Math.max(0, k - r.strike) : Math.max(0, r.strike - k));
-    if (pay < bestPay) { bestPay = pay; bestK = k; }
-  }
-  return bestK > 0 ? { expiry: e, strike: bestK } : null;
+  const strike = painOf(rows.filter((r) => r.expiry === e));
+  return strike != null ? { expiry: e, strike } : null;
 }
 
 export const MOVE_HORIZONS: { key: ExpectedMove["key"]; label: string; days: number }[] = [
@@ -425,19 +429,8 @@ export function buildSurface(rows: OptionRow[], spotIn: number | null, now = Dat
   }
 
   // Max pain for the nearest expiry (strike that minimises holders' payout).
-  let maxPain: VolSurface["maxPain"] = null;
-  {
-    const e = exps[0];
-    const rs = byExp.get(e)!;
-    const ks = [...new Set(rs.map((r) => r.strike))].sort((a, b) => a - b);
-    let bestK = 0, bestPay = Infinity;
-    for (const k of ks) {
-      let pay = 0;
-      for (const r of rs) pay += r.oi * (r.type === "C" ? Math.max(0, k - r.strike) : Math.max(0, r.strike - k));
-      if (pay < bestPay) { bestPay = pay; bestK = k; }
-    }
-    if (bestK > 0) maxPain = { expiry: e, strike: bestK };
-  }
+  const pain0 = painOf(byExp.get(exps[0])!);
+  const maxPain: VolSurface["maxPain"] = pain0 != null ? { expiry: exps[0], strike: pain0 } : null;
 
   // Smile for the expiry closest to 30 days (default selection).
   let smile: VolSurface["smile"] = null;
@@ -461,7 +454,7 @@ export function buildSurface(rows: OptionRow[], spotIn: number | null, now = Dat
   const expiries = exps.map((e) => {
     let call = 0, put = 0;
     for (const r of byExp.get(e)!) (r.type === "C" ? (call += r.oi) : (put += r.oi));
-    return { expiry: e, days: (e - now) / DAY_MS, call, put };
+    return { expiry: e, days: (e - now) / DAY_MS, call, put, pain: painOf(byExp.get(e)!) };
   });
 
   return {

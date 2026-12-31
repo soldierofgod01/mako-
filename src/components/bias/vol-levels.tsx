@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 //   ranges options priced (today, this week, 30 days) underneath on the same price
 //   scale. Same walls and ranges as the Terminal chart's "Options levels" indicator
 //   (lib/vol/levels.ts).
-//   Open interest card: one bar split by expiry.
+//   Open interest card: calls up and puts down at each expiry, with its size and max pain underneath.
 // Walls say where open interest sits, never which way dealers hedge.
 // ════════════════════════════════════════════════════════════════
 
@@ -230,73 +230,105 @@ function Skyline({ v, strikes, ranges }: { v: LevelsView; strikes: StrikeGamma[]
 
 // ─── Open interest by expiry ────────────────────────────────────
 
-export interface ExpiryOi { expiry: number; days: number; call: number; put: number }
+export interface ExpiryOi { expiry: number; days: number; call: number; put: number; pain: number | null }
 
-export function oiExpiryHead(rows: ExpiryOi[]): string {
-  const tot = rows.reduce((a, r) => a + r.call + r.put, 0);
-  const top = rows.slice().sort((a, b) => b.call + b.put - a.call - a.put);
-  const share = (r: ExpiryOi) => ((r.call + r.put) / tot) * 100;
-  if (!(tot > 0)) return "";
-  if (share(top[0]) > 50) return `Over half of it expires on ${fmtExpiry(top[0].expiry)}`;
-  if (top[1] && share(top[0]) + share(top[1]) > 50) {
-    const [a, b] = [top[0], top[1]].sort((p, q) => p.expiry - q.expiry);
-    return `Over half of it expires on two dates: ${fmtExpiry(a.expiry)} and ${fmtExpiry(b.expiry)}`;
-  }
-  return `Biggest expiry: ${fmtExpiry(top[0].expiry)}, with ${share(top[0]).toFixed(0)}% of it`;
+const daysLeft = (d: number) => (d < 1 ? `${Math.max(1, Math.round(d * 24))} hours` : `${Math.round(d)} ${Math.round(d) === 1 ? "day" : "days"}`);
+
+/** Headline = the dates that hold most of it; under it, how much, how soon, and which side it leans to. */
+export function oiExpiryRead(rows: ExpiryOi[], spot: number): { head: string; sub: string } {
+  const size = (r: ExpiryOi) => r.call + r.put;
+  const tot = rows.reduce((a, r) => a + size(r), 0);
+  if (!(tot > 0)) return { head: "", sub: "" };
+  const top = rows.slice().sort((a, b) => size(b) - size(a));
+  const share = (r: ExpiryOi) => (size(r) / tot) * 100;
+  const lean = (r: ExpiryOi) => { const c = (r.call / size(r)) * 100; return c >= 55 ? "leans to calls" : c <= 45 ? "leans to puts" : "is split evenly"; };
+  const pick = share(top[0]) > 50 || !top[1] ? [top[0]] : share(top[0]) + share(top[1]) > 50 ? [top[0], top[1]].sort((p, q) => p.expiry - q.expiry) : [top[0]];
+  const both = pick.reduce((a, r) => a + share(r), 0);
+  const names = pick.map((r) => fmtExpiry(r.expiry)).join(" and ");
+  const head = both > 50 ? `Over half expires on ${names}` : `Biggest expiry is ${names}, ${both.toFixed(0)}% of it`;
+  const each = pick.map((r) => `${usdShort(size(r) * spot)} in ${daysLeft(r.days)}`);
+  const sub = pick.length === 1 ? `${each[0]}; it ${lean(pick[0])}.`
+    : lean(pick[0]) === lean(pick[1]) ? `${each.join(" and ")}. Each ${lean(pick[0])}.`
+    : `${pick.map((r, i) => `${each[i]} ${lean(r).replace("leans", "leaning").replace("is split", "split")}`).join(", ")}.`;
+  return { head, sub };
 }
 
-/** Neighbouring small expiries share one block, so every block is wide enough to read. */
-export function groupExpiries(rows: ExpiryOi[]): { from: ExpiryOi; to: ExpiryOi; n: number; call: number; put: number; share: number }[] {
-  const tot = rows.reduce((a, r) => a + r.call + r.put, 0) || 1;
-  const out: (ReturnType<typeof groupExpiries>[number] & { small: boolean })[] = [];
-  for (const r of rows) {
-    const share = ((r.call + r.put) / tot) * 100, last = out[out.length - 1], small = share < 6;
-    if (last && ((small && last.small) || (share < 2 && last.share < 20))) {
-      last.to = r; last.n++; last.call += r.call; last.put += r.put; last.share += share;
-    } else out.push({ from: r, to: r, n: 1, call: r.call, put: r.put, share, small });
-  }
-  return out;
-}
-
-export function OiExpiryCard({ coin, rows: all, spot, className }: { coin: string; rows: ExpiryOi[]; spot: number; className?: string }) {
-  const [hi, setHi] = useState<number | null>(null);
-  const [ref, w] = useSize<HTMLDivElement>();
-  const rows = all.filter((r) => r.call + r.put > 0);
-  if (!rows.length) return null;
-  const groups = groupExpiries(rows);
-  const hot = groups.find((g) => g.from.expiry === hi);
-  const left = (d: number) => (d < 1 ? `${Math.max(1, Math.round(d * 24))}h` : `${Math.round(d)}d`);
+export function OiExpiryCard({ coin, rows: all, spot, thin, className }: { coin: string; rows: ExpiryOi[]; spot: number; thin?: boolean; className?: string }) {
+  const tot = all.reduce((a, r) => a + r.call + r.put, 0);
+  // Expiries under 1% would only be empty columns; they're counted in a note instead.
+  const rows = all.filter((r) => r.call + r.put >= tot * 0.01);
+  if (!(tot > 0) || !rows.length) return null;
+  const small = all.filter((r) => r.call + r.put > 0).length - rows.length;
+  const { head, sub } = oiExpiryRead(rows, spot);
   return (
     <section data-pop="" className={cn("relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4", className)}>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-        <div className="min-w-0">
-          <h3 className={CARD_TITLE}>{coin} Open Interest by Expiry</h3>
-          <p className="mt-1 ds-num text-[13px] leading-[1.45] text-txt-secondary">{oiExpiryHead(rows)}</p>
-        </div>
-        {hot && (
-          <div className="ds-num flex items-center gap-x-5 text-[12px] leading-5 text-txt-secondary">
-            <span className="text-txt-primary">{hot.n > 1 ? `${hot.n} expiries, ${left(hot.from.days)} to ${left(hot.to.days)} left` : `${left(hot.from.days)} left`}</span>
-            <Swatch color={CALL_C}>Calls {usdShort(hot.call * spot)}</Swatch>
-            <Swatch color={PUT_C}>Puts {usdShort(hot.put * spot)}</Swatch>
-          </div>
-        )}
-      </div>
-      <div ref={ref} className="mt-3 flex gap-[3px] min-w-0" onPointerLeave={() => setHi(null)}>
-        {groups.map((g, i) => {
-          const big = g.share >= 20, on = hi === g.from.expiry;
-          const name = g.n === 1 ? fmtExpiry(g.from.expiry) : i === 0 ? `To ${fmtExpiry(g.to.expiry)}` : `${fmtExpiry(g.from.expiry)} to ${fmtExpiry(g.to.expiry)}`;
-          const room = (w * g.share) / 100 - 6;
-          const long = `${usdShort((g.call + g.put) * spot)} · ${g.share < 0.5 ? "<1" : g.share.toFixed(0)}%`;
-          const tone = on || (big && hi == null) ? "text-txt-primary" : "text-txt-secondary";
-          return (
-            <div key={g.from.expiry} className="min-w-[6px]" style={{ flex: `${g.share} 1 0` }} onPointerEnter={() => setHi(g.from.expiry)}>
-              <div className="h-9 rounded-[4px] transition-colors duration-150" style={{ background: on ? "#F4F4F5" : big ? (hi == null ? BAND : "#8E8E96") : "#3A3A40" }} />
-              <div className={cn("mt-1.5 h-4 ds-num text-[12px] leading-4 font-semibold whitespace-nowrap", tone)}>{room > name.length * 6.8 ? name : ""}</div>
-              <div className="h-4 ds-num text-[12px] leading-4 whitespace-nowrap text-txt-secondary">{room > long.length * 6.8 ? long : room > (long.indexOf(" ")) * 7 ? long.split(" ")[0] : ""}</div>
-            </div>
-          );
-        })}
+      <h3 className={CARD_TITLE}>{coin} Open Interest by Expiry</h3>
+      <p className="mt-1 ds-num text-[24px] leading-[1.1] font-semibold tracking-[-0.02em] text-txt-primary">{head}</p>
+      <p className="mt-1.5 ds-num text-[13px] leading-[1.45] text-txt-secondary">{sub}</p>
+      <div className="mt-4" style={{ height: thin ? 320 : 346 }}><ExpirySkyline rows={rows} tot={tot} spot={spot} pain={!thin} /></div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-txt-secondary">
+        <Swatch color={CALL_C}>Calls</Swatch>
+        <Swatch color={PUT_C}>Puts</Swatch>
+        <span className="text-txt-muted">{thin ? "" : "Max pain: the strike where that expiry's options pay holders the least."}{small > 0 ? ` ${small} ${small === 1 ? "expiry" : "expiries"} under 1% not shown.` : ""}</span>
       </div>
     </section>
+  );
+}
+
+/** The strike chart's twin: one column per expiry, calls up and puts down, facts lined up underneath. */
+function ExpirySkyline({ rows, tot, spot, pain }: { rows: ExpiryOi[]; tot: number; spot: number; pain: boolean }) {
+  const [ref, w, h] = useSize<HTMLDivElement>();
+  const [cur, setCur] = useState<number | null>(null);
+  const gid = useId().replace(/:/g, "");
+  const L = 88, step = Math.max(1, (w - L) / rows.length), X = (i: number) => L + step * (i + 0.5);
+  const lines = pain ? 3 : 2, FACT = h - lines * 26 + 14, DATE = FACT - 26, top = 38, bottom = DATE - 46;
+  const maxC = Math.max(...rows.map((r) => r.call)), maxP = Math.max(...rows.map((r) => r.put));
+  const k = (bottom - top) / (maxC + maxP || 1), base = top + maxC * k;
+  const barW = Math.min(44, step * 0.5);
+  const hot = cur != null && cur < rows.length ? cur : null;
+  const tight = step < 88;
+  const text = (i: number, y: number, s: string, cls: string, weight = 400, size = 12) => (
+    <text key={`${i}-${y}`} x={X(i)} y={y} textAnchor="middle" fontSize={size} fontWeight={weight} fontFamily={NUM} className={cls}>{s}</text>
+  );
+  return (
+    <div ref={ref} className="relative h-full select-none cursor-crosshair" onPointerLeave={() => setCur(null)}
+      onPointerMove={(e) => {
+        const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+        setCur(Math.min(rows.length - 1, Math.max(0, Math.floor((x - L) / step))));
+      }}>
+      {w > 0 && h > 0 && (
+        <svg width={w} height={h} className="block absolute inset-0" style={{ fontVariantNumeric: "tabular-nums" }}>
+          <defs>
+            <linearGradient id={`${gid}-c`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={CALL_C} /><stop offset="1" stopColor={CALL_C} stopOpacity={0.25} /></linearGradient>
+            <linearGradient id={`${gid}-p`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={PUT_C} stopOpacity={0.25} /><stop offset="1" stopColor={PUT_C} /></linearGradient>
+          </defs>
+          <rect x={-(step - 8) / 2} y={18} width={Math.max(0, step - 8)} height={h - 18} rx={6} fill="#fff" opacity={hot != null ? 0.05 : 0} pointerEvents="none"
+            style={{ transform: `translateX(${X(hot ?? 0)}px)`, transition: "transform 140ms ease-out, opacity 140ms" }} />
+          {rows.map((r, i) => {
+            const t = r.call + r.put, share = (t / tot) * 100, big = share >= 20, on = hot === i;
+            const o = hot != null ? (on ? 1 : 0.35) : big ? 1 : 0.6, x = X(i) - barW / 2;
+            const strong = on || (big && hot == null) ? "fill-txt-primary" : "fill-txt-secondary";
+            const tip = on || share >= 8;
+            return (
+              <g key={r.expiry}>
+                <g opacity={o} style={{ transition: "opacity 140ms ease-out" }}>
+                  <g className="mako-grow" style={{ animationDelay: `${i * 30}ms` }}><rect x={x} y={base - 1 - r.call * k} width={barW} height={r.call * k} rx={4} fill={`url(#${gid}-c)`} /></g>
+                  <g className="mako-grow" style={{ transformOrigin: "50% 0", animationDelay: `${i * 30}ms` }}><rect x={x} y={base + 1} width={barW} height={r.put * k} rx={4} fill={`url(#${gid}-p)`} /></g>
+                </g>
+                {tip && text(i, base - r.call * k - 9, usdShort(r.call * spot), strong, big || on ? 600 : 400)}
+                {tip && text(i, base + r.put * k + 18, usdShort(r.put * spot), strong, big || on ? 600 : 400)}
+                {text(i, DATE, fmtExpiry(r.expiry), strong, 600, 13)}
+                {text(i, FACT, daysLeft(r.days), "fill-txt-secondary")}
+                {text(i, FACT + 26, tight ? usdShort(t * spot) : `${usdShort(t * spot)} · ${share.toFixed(0)}%`, strong, big || on ? 600 : 400)}
+                {pain && text(i, FACT + 52, r.pain == null ? "–" : tight ? fmtPx(r.pain) : `${fmtPx(r.pain)} (${fmtPct(pctFrom(r.pain, spot))})`, strong)}
+              </g>
+            );
+          })}
+          {["Time left", "Total", ...(pain ? ["Max pain"] : [])].map((n, i) => (
+            <text key={n} x={0} y={FACT + i * 26} fontSize={12} fontWeight={500} className="fill-txt-secondary">{n}</text>
+          ))}
+        </svg>
+      )}
+    </div>
   );
 }
