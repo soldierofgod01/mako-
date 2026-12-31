@@ -1,21 +1,21 @@
 "use client";
 import { CARD_TITLE } from "@/components/analytics/charts";
 import { useId, useState } from "react";
-import { useSize } from "@/components/analytics/mini-chart";
-import { H4, fmtDate, fmtPx, steady, useTween } from "@/components/bias/vol-cone";
+import { niceScale, useSize } from "@/components/analytics/mini-chart";
+import { fmtPx, steady, useTween } from "@/components/bias/vol-cone";
 import { Segmented } from "@/components/ui/segmented";
 import { WALL_SCOPES, type StrikeGamma, type WallScope } from "@/lib/vol/options";
-import { fmtExpiry, fmtPct, levelsView, pctFrom, type AnchoredRange, type LevelsView } from "@/lib/vol/levels";
+import { fmtExpiry, fmtPct, levelsView, pctFrom, type LevelsView } from "@/lib/vol/levels";
 import type { VolState } from "@/lib/vol/use-vol";
 import { cn } from "@/lib/utils";
 
 // ════════════════════════════════════════════════════════════════
 // Options tab (Analytics, Pro).
-//   Levels card: price with today's and this week's priced ranges on the left,
-//   option gamma at each strike on the right, both on ONE price axis, so a wall
-//   lines up with where price is. Same walls and ranges as the Terminal chart's
-//   "Options levels" indicator (lib/vol/levels.ts).
-//   Open interest card: calls and puts per expiry, every expiry labelled.
+//   Levels card: calls up and puts down at each strike, price as one line, and the
+//   ranges options priced (today, this week, 30 days) underneath on the same price
+//   scale. Same walls and ranges as the Terminal chart's "Options levels" indicator
+//   (lib/vol/levels.ts).
+//   Open interest card: one bar split by expiry.
 // Walls say where open interest sits, never which way dealers hedge.
 // ════════════════════════════════════════════════════════════════
 
@@ -23,7 +23,7 @@ const CALL_C = "#2BD4D9";
 const PUT_C = "#F0643C";
 const BAND = "#E4E4E7";
 const NUM = "var(--font-mono, ui-monospace)";
-const DAY = 86_400_000;
+const EASE = "cubic-bezier(.22,.8,.3,1)";
 
 /** $28.3M, $860M, $4.7B: enough digits to compare, no more. */
 export function usdShort(x: number): string {
@@ -41,16 +41,13 @@ export function OptionsLevelsCard({ vol, spot }: { vol: VolState; spot: number |
   const [scope, setScope] = useState<WallScope>("30d");
   const v = levelsView(vol, spot, scope);
   if (!v || !vol.surface || (!v.moves.length && !v.ranges.length)) return null;
-  const now = vol.updatedAt ?? vol.price?.[vol.price.length - 1]?.t ?? 0;
   const { head, sub } = levelsRead(v, vol.coin);
   const short: Record<WallScope, string> = { near: "Next expiry", "30d": "30 days", all: "All" };
   const m30 = v.moves.find((m) => m.key === "1m");
-  const cells = [
-    ...v.ranges.map((r) => ({ key: r.key as string, name: r.key === "1d" ? "Today, to 08:00 UTC" : `This week, to ${fmtExpiry(r.end)}`, lo: r.lo, hi: r.hi })),
-    ...(m30 ? [{ key: "1m", name: "Next 30 days", lo: m30.lo, hi: m30.hi }] : []),
+  const ranges: PricedRange[] = [
+    ...v.ranges.map((r) => ({ name: r.label, lo: r.lo, hi: r.hi })),
+    ...(m30 ? [{ name: "30 days", lo: m30.lo, hi: m30.hi }] : []),
   ];
-  const lo = Math.min(v.spot, ...cells.map((c) => c.lo)), hi = Math.max(v.spot, ...cells.map((c) => c.hi));
-  const at = (p: number) => 2 + ((p - lo) / (hi - lo || 1)) * 96;
   return (
     <section data-pop="" className="xl:col-span-6 relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4">
       <div className="flex items-start justify-between gap-4">
@@ -62,265 +59,169 @@ export function OptionsLevelsCard({ vol, spot }: { vol: VolState; spot: number |
         <Segmented size="sm" label="Which expiries" value={scope} onChange={setScope}
           options={(["near", "30d", "all"] as const).map((m) => ({ v: m, label: short[m], tip: WALL_SCOPES.find((o) => o.v === m)!.sub }))} />
       </div>
-      <div className="mt-4 h-[420px]">
-        <LevelsChart v={v} price={vol.price ?? []} strikes={vol.surface.strikes[scope]} now={now} />
+      <div className="mt-4" style={{ height: 356 + ranges.length * 30 }}>
+        <Skyline v={v} strikes={vol.surface.strikes[scope]} ranges={ranges} />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-txt-secondary">
-        <Swatch color={PUT_C}>Puts</Swatch>
         <Swatch color={CALL_C}>Calls</Swatch>
-        <Swatch color={BAND} o={0.5}>Range options priced (1σ, about 68%)</Swatch>
+        <Swatch color={PUT_C}>Puts</Swatch>
+        <Swatch color={BAND} o={0.6}>Range options priced (1σ, about 68%)</Swatch>
         <span className="text-txt-muted">{v.wallsWhy ? `${v.wallsWhy}.` : "Walls show where open interest sits, not which way dealers hedge."}</span>
-      </div>
-      <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-2">
-        {cells.map((c) => {
-          const out = v.spot > c.hi ? "Price is above" : v.spot < c.lo ? "Price is below" : null;
-          return (
-            <div key={c.key} className="rounded-lg bg-white/[0.03] px-3 py-2.5 min-w-0">
-              <div className="flex justify-between gap-2 text-[12px] leading-4 font-medium">
-                <span className="text-txt-secondary truncate">{c.name}</span>
-                <span className={cn("whitespace-nowrap", out ? "text-txt-primary" : "text-txt-muted")}>{out ?? "Inside"}</span>
-              </div>
-              <div className="mt-1 ds-num text-[15px] leading-5 font-semibold text-txt-primary whitespace-nowrap">{steady(c.lo)} – {steady(c.hi)}</div>
-              <div className="relative mt-2 h-3">
-                <span className="absolute inset-x-0 top-[5px] h-[2px] rounded-full bg-white/[0.08]" />
-                <span className="absolute top-[3px] h-[6px] rounded-full" style={{ left: `${at(c.lo)}%`, width: `${at(c.hi) - at(c.lo)}%`, background: BAND, opacity: 0.45 }} />
-                <span className="absolute top-0 h-3 w-3 -translate-x-1/2 rounded-full border-2 border-[#131316] bg-[#F4F4F5]" style={{ left: `${at(v.spot)}%` }} />
-              </div>
-            </div>
-          );
-        })}
       </div>
     </section>
   );
 }
 
-/** Headline = where price is against today's priced range; the line under it = how big the move is, then the walls. */
+/** Headline = the two walls price sits between (price against today's range when there aren't two); under it, the day's move against what options priced. */
 export function levelsRead(v: LevelsView, coin: string): { head: string; sub: string } {
   const d = v.ranges.find((r) => r.key === "1d"), w = v.ranges.find((r) => r.key === "1w");
   const parts: string[] = [];
-  let head = `${coin} at ${steady(v.spot)}`;
+  let range = "", day = "";
   if (d) {
     const below = v.spot < d.lo, above = v.spot > d.hi;
-    const wBelow = w && v.spot < w.lo, wAbove = w && v.spot > w.hi;
-    const which = (below && wBelow) || (above && wAbove) ? "today's and this week's range" : "today's range";
-    head = below ? `${coin} fell out of ${which}` : above ? `${coin} broke above ${which}` : `${coin} is inside today's range`;
+    const both = w && ((below && v.spot < w.lo) || (above && v.spot > w.hi));
+    const which = both ? "today's and this week's range" : "today's range";
+    range = below ? `fell out of ${which}` : above ? `broke above ${which}` : `is inside ${which}`;
     const mv = pctFrom(v.spot, d.anchor), times = Math.abs(Math.log(v.spot / d.anchor)) / (d.pct / 100);
-    const dir = Math.abs(mv) < 0.05 ? "Flat" : `${mv > 0 ? "Up" : "Down"} ${Math.abs(mv).toFixed(1)}%`;
-    parts.push(below || above ? `${dir} since 08:00 UTC, about ${times.toFixed(1)}× the move options priced for the day.` : `${dir} since 08:00 UTC; options priced ±${d.pct.toFixed(1)}% for the day.`);
+    const dir = Math.abs(mv) < 0.05 ? "flat" : `${mv > 0 ? "up" : "down"} ${Math.abs(mv).toFixed(1)}%`;
+    day = below || above ? `${dir} since 08:00 UTC, about ${times.toFixed(1)}× the move options priced` : `${dir} since 08:00 UTC, options priced ±${d.pct.toFixed(1)}%`;
   }
-  if (!v.wallsWhy) {
-    const away = (p: number, side: string) => `${Math.abs(pctFrom(p, v.spot)).toFixed(1)}% ${side}`;
-    if (v.call && v.put) parts.push(`Call wall ${away(v.call.strike, "above")}, put wall ${away(v.put.strike, "below")}.`);
-    else if (v.call) parts.push(`Call wall ${away(v.call.strike, "above")}, no put wall below.`);
-    else if (v.put) parts.push(`Put wall ${away(v.put.strike, "below")}, no call wall above.`);
+  const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+  if (v.call && v.put) {
+    if (d) parts.push(`Price ${range}: ${day}.`);
+    return { head: `${coin} sits between ${fmtPx(v.put.strike)} and ${fmtPx(v.call.strike)}`, sub: parts.join(" ") };
   }
-  return { head, sub: parts.join(" ") };
+  if (d) parts.push(`${cap(day)}.`);
+  if (v.call) parts.push(`Call wall ${pctFrom(v.call.strike, v.spot).toFixed(1)}% above, no put wall below.`);
+  else if (v.put) parts.push(`Put wall ${(-pctFrom(v.put.strike, v.spot)).toFixed(1)}% below, no call wall above.`);
+  return { head: range ? `${coin} ${range}` : `${coin} at ${steady(v.spot)}`, sub: parts.join(" ") };
 }
 
-/** Where the reader is: a time on the price side, or a strike on the gamma side. */
-type Cursor = { t: number } | { k: number };
+interface PricedRange { name: string; lo: number; hi: number }
 
-function LevelsChart({ v, price, strikes, now }: { v: LevelsView; price: { t: number; c: number }[]; strikes: StrikeGamma[]; now: number }) {
+/** Calls up, puts down at each strike; price is one line; priced ranges sit under the strikes on the same scale. */
+function Skyline({ v, strikes, ranges }: { v: LevelsView; strikes: StrikeGamma[]; ranges: PricedRange[] }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
-  const [cur, setCur] = useState<Cursor | null>(null);
+  const [cur, setCur] = useState<number | null>(null);
   const gid = useId().replace(/:/g, "");
-  const day = v.ranges.find((r) => r.key === "1d"), week = v.ranges.find((r) => r.key === "1w");
 
-  // Time: from a day before the week's range opens (at least 6 days back) to where the range ends.
-  const t1 = week?.end ?? day?.end ?? now + DAY;
-  const t0 = Math.min(week ? week.start - DAY : now, now - 6 * DAY);
-  const pts = [...price.map((p) => ({ t: p.t + H4, c: p.c })).filter((p) => p.t < now && p.t >= t0), { t: now, c: v.spot }];
+  // Window: every range, plus levels that aren't too far away to be worth the space.
+  const near = [v.call?.strike, v.put?.strike, v.pain?.strike].filter((k): k is number => k != null && Math.abs(pctFrom(k, v.spot)) <= 20);
+  const marks = [v.spot, ...ranges.flatMap((r) => [r.lo, r.hi]), ...near];
+  const [lo, hi] = useTween([Math.min(...marks), Math.max(...marks)]);
+  const L = 80, R = w < 700 ? 104 : 128;
+  const X = (p: number) => L + ((p - lo) / (hi - lo || 1)) * Math.max(1, w - L - R);
+  const inside = (p: number) => X(p) > 12 && X(p) < w - 12;
 
-  // Price: everything drawn on the left, plus walls that aren't too far away to be worth the space.
-  const nearby = [v.call?.strike, v.put?.strike].filter((k): k is number => k != null && Math.abs(pctFrom(k, v.spot)) <= 12);
-  const marks = [...pts.map((p) => p.c), ...v.ranges.flatMap((r) => [r.lo, r.hi]), ...nearby];
-  const lo = Math.min(...marks), hi = Math.max(...marks), pad = (hi - lo) * 0.09 || v.spot * 0.01;
-  const [yLo, yHi] = useTween([lo - pad, hi + pad]);
+  // Rows, top to bottom: price tag, call wall name, bars, put wall name, strikes, ranges.
+  const RANGE_Y = h - ranges.length * 30 + 12, AXIS_Y = RANGE_Y - 42, top = 56, bottom = AXIS_Y - 40;
+  const rows = strikes.filter((s) => s.call + s.put > 0 && inside(s.strike));
+  const maxC = Math.max(0, ...rows.map((r) => r.call)), maxP = Math.max(0, ...rows.map((r) => r.put));
+  const k = (bottom - top) / (maxC + maxP || 1);
+  const base = top + maxC * k;
+  const gap = rows.reduce((m, r, i) => (i ? Math.min(m, X(r.strike) - X(rows[i - 1].strike)) : m), 60);
+  const barW = Math.max(2, Math.min(26, gap * 0.62));
+  const hot = cur != null ? rows.find((r) => r.strike === cur) ?? null : null;
 
-  const T = 30, B = 24;
-  const ph = Math.max(1, h - T - B);
-  const colW = Math.round(Math.min(560, Math.max(230, w * 0.4)));
-  const barX = w - colW, strikeX = barX - 12;
-  const pw = Math.max(1, barX - 118); // price chart; then the live price tag and the strike labels
-  const X = (t: number) => ((t - t0) / (t1 - t0)) * pw;
-  const Y = (p: number) => T + ph - ((p - yLo) / (yHi - yLo)) * ph;
-  const inside = (p: number) => p >= yLo && p <= yHi;
-  const spotY = Y(v.spot);
+  // Strike labels: the levels and the hovered strike first, then round prices.
+  const labels: { p: number; strong: boolean }[] = [];
+  const put = (p: number, strong: boolean, room: number) => { if (inside(p) && !labels.some((q) => Math.abs(X(q.p) - X(p)) < room)) labels.push({ p, strong }); };
+  for (const p of [hot?.strike, v.call?.strike, v.put?.strike, v.pain?.strike]) if (p != null) put(p, true, 34);
+  if (w > 0) for (const p of niceScale(lo, hi, Math.max(2, Math.floor((w - L - R) / 70))).ticks) put(p, false, 46);
 
-  // ±1σ grows with √time from where the cycle opened, and reaches its full width when it ends.
-  const edgeAt = (r: AnchoredRange, t: number, k: number) => r.anchor * Math.exp(k * (r.pct / 100) * Math.sqrt(Math.min(1, Math.max(0, (t - r.start) / (r.end - r.start)))));
-  const edge = (r: AnchoredRange, k: number) => Array.from({ length: 49 }, (_, i) => {
-    const t = r.start + (r.end - r.start) * Math.pow(i / 48, 2);
-    return `${X(t).toFixed(1)},${Y(edgeAt(r, t, k)).toFixed(1)}`;
-  });
-  const envelope = (r: AnchoredRange, fill: number, line: number) => (
-    <g>
-      <path d={`M${edge(r, 1).join("L")}L${edge(r, -1).reverse().join("L")}Z`} fill={BAND} fillOpacity={fill} />
-      <path d={`M${edge(r, 1).join("L")}M${edge(r, -1).join("L")}`} fill="none" stroke={BAND} strokeOpacity={line} strokeWidth={1.25} />
-    </g>
-  );
-  const rangeTag = (r: AnchoredRange, y: number, strong: boolean) => {
-    const half = strong ? 72 : 82;
-    return <text x={Math.min(Math.max(X((r.start + r.end) / 2), half), pw - half)} y={y} textAnchor="middle" fontSize={12} fontWeight={strong ? 600 : 400} fontFamily={NUM} className={strong ? "fill-txt-primary" : "fill-txt-secondary"} stroke="#0D0D10" strokeWidth={4} paintOrder="stroke">{r.label} {steady(r.lo)} – {steady(r.hi)}</text>;
+  const spotX = X(v.spot);
+  /** Centre for a label `half` px wide each way at price p, moved off the price line onto p's own side. */
+  const clear = (p: number, half: number) => (p <= v.spot ? Math.min(X(p), spotX - half - 6) : Math.max(X(p), spotX + half + 6));
+  const painMerged = v.pain && (v.pain.strike === v.put?.strike || v.pain.strike === v.call?.strike);
+  const wallTag = (side: "call" | "put") => {
+    const wall = v[side];
+    if (!wall) return null;
+    const name = side === "call" ? "Call wall" : "Put wall";
+    const up = side === "call";
+    if (!inside(wall.strike)) return (
+      <text key={side} x={up ? w - 2 : 2} y={up ? top - 14 : bottom + 20} textAnchor={up ? "end" : "start"} fontSize={13} fontFamily={NUM} className="fill-txt-secondary">{up ? `${name} ${fmtPx(wall.strike)} →` : `← ${name} ${fmtPx(wall.strike)}`}</text>
+    );
+    const r = rows.find((q) => q.strike === wall.strike);
+    const note = `${wall.share.toFixed(0)}% of ${side} gamma${v.pain?.strike === wall.strike ? ", also max pain" : ""}`;
+    // Reads away from price, over the shorter bars; turns round when it would run off the card.
+    const len = (name.length + fmtPx(wall.strike).length + 1) * 7.6 + 8 + note.length * 6.8;
+    const x = up ? Math.max(X(wall.strike) - barW / 2, spotX + 8) : Math.min(X(wall.strike) + barW / 2, spotX - 8);
+    const fits = up ? x + len < w : x - len > 0;
+    const y = up ? base - (r?.call ?? 0) * k - 10 : base + (r?.put ?? 0) * k + 20;
+    return (
+      <text key={side} textAnchor={up === fits ? "start" : "end"} fontSize={13} fontFamily={NUM} opacity={hot && hot.strike !== wall.strike ? 0.5 : 1} stroke="#0D0D10" strokeWidth={5} strokeLinejoin="round" paintOrder="stroke"
+        style={{ transform: `translate(${fits ? x : up ? w - 2 : 2}px,${y}px)`, transition: `transform 320ms ${EASE}, opacity 140ms` }}>
+        <tspan fontWeight={600} className="fill-txt-primary">{name} {fmtPx(wall.strike)}</tspan>
+        <tspan dx={8} className="fill-txt-secondary">{note}</tspan>
+      </text>
+    );
   };
-  // Above the range and above any price that passes behind the label.
-  const dayMid = day ? Math.min(Math.max(X((day.start + day.end) / 2), 72), pw - 72) : 0;
-  const dayTagY = day ? Math.min(Y(day.hi), ...pts.filter((p) => Math.abs(X(p.t) - dayMid) < 80).map((p) => Y(p.c))) - 9 : 0;
-  const weekTagY = week ? Math.min(Y(week.hi) - 9, day ? dayTagY - 18 : Infinity) : 0;
-
-  // Dates along the bottom.
-  const step = Math.max(1, Math.ceil(62 / (pw / ((t1 - t0) / DAY))));
-  const xl: { x: number; label: string; strong?: boolean }[] = [{ x: X(now), label: "now", strong: true }];
-  const d0 = new Date(now);
-  d0.setHours(0, 0, 0, 0);
-  for (const dir of [-1, 1]) for (let i = dir < 0 ? 0 : 1; i < 20; i++) {
-    const d = new Date(d0);
-    d.setDate(d.getDate() + dir * i * step);
-    const x = X(d.getTime());
-    if (x > 20 && x < pw - 16 && !xl.some((q) => Math.abs(q.x - x) < 50)) xl.push({ x, label: fmtDate(d.getTime()) });
-  }
-
-  // Gamma bars, spaced by real strike distance.
-  const rows = strikes.filter((s) => inside(s.strike) && s.call + s.put > 0);
-  const max = Math.max(1, ...rows.map((r) => r.call + r.put));
-  const gap = rows.reduce((m, r, i) => (i ? Math.min(m, Y(rows[i - 1].strike) - Y(r.strike)) : m), 24);
-  const barH = Math.max(2, Math.min(16, gap - 3));
-  const wide = colW > 420;
-  const tags = new Map<number, { name: string[]; note: string }>();
-  const tag = (k: number | undefined, name: string, note: string) => {
-    if (k == null) return;
-    const cur0 = tags.get(k);
-    if (cur0) tags.set(k, { name: [...cur0.name, name], note: "" }); else tags.set(k, { name: [name], note });
-  };
-  tag(v.call?.strike, "Call wall", v.call && wide ? `${v.call.share.toFixed(0)}% of call gamma` : "");
-  tag(v.put?.strike, "Put wall", v.put && wide ? `${v.put.share.toFixed(0)}% of put gamma` : "");
-  tag(v.pain?.strike, "Max pain", v.pain ? fmtExpiry(v.pain.expiry) : "");
-  const tagLen = (k: number) => { const t = tags.get(k); return t ? 14 + (t.name.join(" + ").length + (t.note ? t.note.length + 1 : 0)) * 6.6 : 4; };
-  const scale = Math.min(...rows.map((r) => (colW - tagLen(r.strike)) / Math.max(r.call + r.put, max * 0.02)), (colW - 8) / max);
-  // Strike labels: levels first, then the biggest bars, never closer than 18px.
-  const named: number[] = [];
-  for (const k of [...[...tags.keys()].filter(inside), ...rows.slice().sort((a, b) => b.call + b.put - a.call - a.put).filter((r) => r.call + r.put > max * 0.03).map((r) => r.strike)]) {
-    if (!named.some((q) => Math.abs(Y(q) - Y(k)) < 18)) named.push(k);
-  }
-  const off = [...tags.entries()].filter(([k]) => !inside(k));
-  const hot = cur && "k" in cur ? rows.find((r) => r.strike === cur.k) ?? null : null;
-  const isWall = (k: number, side: "call" | "put") => (side === "call" ? v.call?.strike === k : v.put?.strike === k);
-
-  // Marker on the price side: on the line in the past, on the priced edges ahead of now.
-  const ct = cur && "t" in cur ? cur.t : null;
-  const past = ct != null && ct <= now;
-  const i1 = past ? Math.max(1, pts.findIndex((p) => p.t >= ct)) : 1;
-  const a = pts[i1 - 1], b = pts[i1] ?? a;
-  const onLine = past ? a.c + (b.c - a.c) * Math.min(1, Math.max(0, (ct - a.t) / (b.t - a.t || 1))) : v.spot;
-  const ahead = ct != null && !past ? (day && ct <= day.end ? day : week ?? null) : null;
-  const cx = ct != null ? X(ct) : 0;
-  const chip = ct != null ? new Date(Math.round(ct / 3_600_000) * 3_600_000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }) : "";
-  const chipX = Math.min(Math.max(cx, 48), pw - 48);
-  const flip = cx > pw - 64;
-  const lift = past ? Math.min(0, ...pts.filter((p) => (flip ? X(p.t) > cx - 64 && X(p.t) <= cx : X(p.t) >= cx && X(p.t) < cx + 64)).map((p) => Y(p.c) - Y(onLine))) : 0;
-  const value = (p: number, dy: number) => <text x={flip ? -10 : 10} y={dy} textAnchor={flip ? "end" : "start"} fontSize={13} fontWeight={600} fontFamily={NUM} className="fill-txt-primary" stroke="#0D0D10" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke">{steady(p)}</text>;
 
   return (
     <div ref={ref} className="relative h-full select-none cursor-crosshair" onPointerLeave={() => setCur(null)}
       onPointerMove={(e) => {
-        const r = e.currentTarget.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-        if (x <= pw + 4) { setCur(pts.length > 1 ? { t: Math.min(t1, Math.max(pts[0].t, t0 + (x / pw) * (t1 - t0))) } : null); return; }
-        if (x < strikeX - 44 || !rows.length) { setCur(null); return; }
-        const k = rows.reduce((m, q) => (Math.abs(Y(q.strike) - y) < Math.abs(Y(m.strike) - y) ? q : m), rows[0]).strike;
-        setCur((c) => (c && "k" in c && c.k === k ? c : { k }));
+        if (!rows.length) return;
+        const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
+        setCur(rows.reduce((m, q) => (Math.abs(X(q.strike) - x) < Math.abs(X(m.strike) - x) ? q : m), rows[0]).strike);
       }}>
       {w > 0 && h > 0 && (
         <svg width={w} height={h} className="block absolute inset-0" style={{ fontVariantNumeric: "tabular-nums" }}>
           <defs>
-            {([["call", CALL_C], ["put", PUT_C]] as const).map(([k, c]) => (
-              <linearGradient key={k} id={`${gid}-${k}`} gradientUnits="userSpaceOnUse" x1={0} x2={strikeX - 40} y1={0} y2={0}>
-                <stop offset="0" stopColor={c} stopOpacity={0} /><stop offset="1" stopColor={c} stopOpacity={0.8} />
-              </linearGradient>
-            ))}
+            <linearGradient id={`${gid}-c`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={CALL_C} /><stop offset="1" stopColor={CALL_C} stopOpacity={0.25} /></linearGradient>
+            <linearGradient id={`${gid}-p`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={PUT_C} stopOpacity={0.25} /><stop offset="1" stopColor={PUT_C} /></linearGradient>
           </defs>
-          <g className="mako-reveal" style={{ animationDelay: "250ms" }}>
-            {week && envelope(week, 0.07, 0.3)}
-            {day && envelope(day, 0.2, 0.75)}
-          </g>
-          {([["call", v.call], ["put", v.put]] as const).map(([k, wall]) => wall && inside(wall.strike) && (
-            <rect key={k} className="mako-fade" x={0} y={Y(wall.strike) - 0.75} width={strikeX - 40} height={1.5} fill={`url(#${gid}-${k})`} />
-          ))}
-          <path className="mako-reveal" d={`M${pts.map((p) => `${X(p.t).toFixed(1)},${Y(p.c).toFixed(1)}`).join("L")}`} fill="none" stroke="#F4F4F5" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-          <circle cx={X(now)} cy={spotY} r={9} fill="#E4E4E7" opacity={0.16} />
-          <circle cx={X(now)} cy={spotY} r={4} fill="#F4F4F5" stroke="#0D0D10" strokeWidth={2} />
-          <g opacity={ct != null ? 0.35 : 1} style={{ transition: "opacity 160ms ease-out" }}>
-            {week && rangeTag(week, weekTagY, false)}
-            {day && rangeTag(day, dayTagY, true)}
-          </g>
-          {xl.map((t) => (
-            <text key={t.label} x={t.x} y={h - 5} textAnchor="middle" fontSize={11} fontFamily={NUM} opacity={ct != null && Math.abs(t.x - chipX) < 68 ? 0 : 1} style={{ transition: "opacity 120ms ease-out" }} className={t.strong ? "fill-txt-primary" : "fill-txt-muted"}>{t.label}</text>
-          ))}
-          <line x1={X(now) + 10} x2={pw + 4} y1={spotY} y2={spotY} stroke="rgba(255,255,255,0.22)" strokeDasharray="3 4" />
-          <rect x={pw + 6} y={spotY - 10} width={54} height={20} rx={6} fill="#EDEDEF" />
-          <text x={pw + 33} y={spotY + 4} textAnchor="middle" fontSize={12} fontWeight={600} fontFamily={NUM} fill="#0D0D10">{steady(v.spot)}</text>
 
-          {/* Gamma at each strike */}
-          <text x={barX} y={11} fontSize={12} fontFamily={NUM} className={hot ? "fill-txt-primary" : "fill-txt-muted"}>
-            {hot ? `${fmtPx(hot.strike)} (${fmtPct(pctFrom(hot.strike, v.spot))}) · calls ${usdShort(hot.call)} · puts ${usdShort(hot.put)}` : wide ? "Gamma at each strike, $ per 1% move" : "Gamma, $ per 1% move"}
-          </text>
-          {!rows.length && <text x={barX} y={T + 24} fontSize={12} className="fill-txt-muted">No gamma at these strikes for this choice.</text>}
+          <rect x={-(barW + 12) / 2} y={top - 6} width={barW + 12} height={AXIS_Y - top + 12} rx={6} fill="#fff" opacity={hot ? 0.05 : 0} pointerEvents="none"
+            style={{ transform: `translateX(${X(hot?.strike ?? v.spot)}px)`, transition: `transform 140ms ease-out, opacity 140ms` }} />
+          {!rows.length && <text x={w / 2} y={(top + bottom) / 2} textAnchor="middle" fontSize={12} className="fill-txt-muted">No gamma at these strikes for this choice.</text>}
           {rows.map((r, i) => {
-            const y = Y(r.strike), pW = r.put * scale, cW = r.call * scale, seam = r.put > 0 && r.call > 0 && pW > 3 ? 2 : 0;
-            const on = hot?.strike === r.strike;
-            const slide = "x 260ms cubic-bezier(.22,.8,.3,1), width 260ms cubic-bezier(.22,.8,.3,1), fill-opacity 120ms";
+            const x = X(r.strike) - barW / 2, cH = r.call * k, pH = r.put * k;
+            const o = (side: "call" | "put") => (hot ? (hot.strike === r.strike ? 1 : 0.35) : v[side]?.strike === r.strike ? 1 : 0.6);
+            const t = `opacity 140ms ease-out, y 320ms ${EASE}, height 320ms ${EASE}`;
             return (
-              <g key={r.strike} opacity={hot && !on ? 0.45 : 1} style={{ transition: "opacity 140ms ease-out" }}>
-                <g className="mako-grow-x" style={{ transformBox: "fill-box", transformOrigin: "0 50%", animationDelay: `${i * 18}ms` }}>
-                  <rect y={y - barH / 2} height={barH} rx={2} fill={PUT_C} fillOpacity={on || isWall(r.strike, "put") ? 1 : 0.5} style={{ x: barX, width: Math.max(0, pW), transition: slide } as React.CSSProperties} />
-                  <rect y={y - barH / 2} height={barH} rx={2} fill={CALL_C} fillOpacity={on || isWall(r.strike, "call") ? 1 : 0.5} style={{ x: barX + pW + seam, width: Math.max(0, cW - seam), transition: slide } as React.CSSProperties} />
+              <g key={r.strike}>
+                <g className="mako-grow" style={{ animationDelay: `${i * 14}ms` }}>
+                  <rect x={x} width={barW} rx={Math.min(4, barW / 3)} fill={`url(#${gid}-c)`} style={{ y: base - 1 - cH, height: cH, opacity: o("call"), transition: t } as React.CSSProperties} />
+                </g>
+                <g className="mako-grow" style={{ transformOrigin: "50% 0", animationDelay: `${i * 14}ms` }}>
+                  <rect x={x} width={barW} rx={Math.min(4, barW / 3)} fill={`url(#${gid}-p)`} style={{ y: base + 1, height: pH, opacity: o("put"), transition: t } as React.CSSProperties} />
                 </g>
               </g>
             );
           })}
-          {named.map((k) => (
-            <text key={k} x={strikeX} y={Y(k) + 4} textAnchor="end" fontSize={12} fontFamily={NUM} fontWeight={tags.has(k) || hot?.strike === k ? 600 : 400} className={tags.has(k) || hot?.strike === k ? "fill-txt-primary" : "fill-txt-muted"}
-              opacity={hot && hot.strike !== k && Math.abs(Y(hot.strike) - Y(k)) < 18 ? 0 : 1}>{fmtPx(k)}</text>
-          ))}
-          {hot && !named.includes(hot.strike) && <text x={strikeX} y={Y(hot.strike) + 4} textAnchor="end" fontSize={12} fontWeight={600} fontFamily={NUM} className="fill-txt-primary">{fmtPx(hot.strike)}</text>}
-          {[...tags.entries()].filter(([k]) => inside(k)).map(([k, t]) => {
-            const r = rows.find((q) => q.strike === k);
-            return (
-              <text key={k} y={Y(k) + 4} fontSize={12} fontFamily={NUM} opacity={hot && hot.strike !== k ? 0.45 : 1} style={{ transform: `translateX(${barX + (r ? (r.call + r.put) * scale : 0) + 10}px)`, transition: "transform 260ms cubic-bezier(.22,.8,.3,1), opacity 140ms ease-out" }}>
-                <tspan fontWeight={600} className="fill-txt-primary">{t.name.map((n, i) => (i ? n.toLowerCase() : n)).join(" + ")}</tspan>
-                {t.note && <tspan dx={6} className="fill-txt-secondary">{t.note}</tspan>}
-              </text>
-            );
-          })}
-          {[true, false].map((up) => off.filter(([k]) => k > v.spot === up).map(([k, t], i) => (
-            <text key={k} x={w - 2} y={up ? T + 12 + i * 16 : T + ph - i * 16} textAnchor="end" fontSize={12} fontFamily={NUM} className="fill-txt-secondary">{t.name.map((n, j) => (j ? n.toLowerCase() : n)).join(" + ")} {fmtPx(k)} {up ? "↑" : "↓"}</text>
-          )))}
 
-          <g pointerEvents="none">
-            {hot && <line x1={0} x2={strikeX - 44} y1={0} y2={0} stroke="rgba(255,255,255,0.4)" strokeDasharray="3 4" style={{ transform: `translateY(${Y(hot.strike)}px)`, transition: "transform 120ms ease-out" }} />}
-            {ct != null && <line x1={cx} x2={cx} y1={T} y2={T + ph} stroke="rgba(255,255,255,0.35)" />}
-            {past && (
-              <g transform={`translate(${cx},${Y(onLine)})`}>
-                <circle r={10} fill="#F4F4F5" opacity={0.18} />
-                <circle r={4.5} fill="#F4F4F5" stroke="#0D0D10" strokeWidth={2} />
-                {value(onLine, lift - 12)}
+          {ranges.map((r, i) => {
+            const y = RANGE_Y + i * 30, out = v.spot > r.hi ? "price is above" : v.spot < r.lo ? "price is below" : null;
+            const val = `${steady(r.lo)} – ${steady(r.hi)}`, len = (val.length + (out ? out.length + 1 : 0)) * 6.8;
+            // After the bar, or past the price line when it would run through the text.
+            const after = X(r.hi) + 12, x2 = after < spotX + 10 && after + len > spotX - 6 ? spotX + 10 : after;
+            return (
+              <g key={r.name} fontSize={12} fontFamily={NUM} className="mako-fade" style={{ animationDelay: `${200 + i * 80}ms` }}>
+                <rect x={X(r.lo)} y={y - 4} width={Math.max(2, X(r.hi) - X(r.lo))} height={8} rx={4} fill={BAND} fillOpacity={[0.9, 0.5, 0.28][i + 3 - ranges.length] ?? 0.5} />
+                <text x={0} y={y + 4} fontWeight={500} className="fill-txt-secondary">{r.name}</text>
+                <text x={x2} y={y + 4}>
+                  <tspan fontWeight={600} className="fill-txt-primary">{val}</tspan>
+                  {out && x2 + len < w && <tspan dx={8} className="fill-txt-secondary">{out}</tspan>}
+                </text>
               </g>
-            )}
-            {ahead && ct != null && [1, -1].map((k) => {
-              const p = edgeAt(ahead, ct, k);
-              return (
-                <g key={k} transform={`translate(${cx},${Y(p)})`}>
-                  <circle r={4.5} fill={BAND} stroke="#0D0D10" strokeWidth={2} />
-                  {value(p, k > 0 ? -10 : 19)}
-                </g>
-              );
-            })}
-            {ct != null && (
-              <g transform={`translate(${chipX},${h - 10})`}>
-                <rect x={-46} y={-10} width={92} height={20} rx={6} fill="#2A2A30" />
-                <text y={4} textAnchor="middle" fontSize={11} fontWeight={500} fontFamily={NUM} className="fill-txt-primary">{chip}</text>
-              </g>
-            )}
-          </g>
+            );
+          })}
+
+          <line x1={spotX} x2={spotX} y1={22} y2={h - 6} stroke="#F4F4F5" strokeWidth={1.5} />
+          {labels.map(({ p, strong }) => (
+            <text key={p} x={clear(p, fmtPx(p).length * 3.6)} y={AXIS_Y + 4} textAnchor="middle" fontSize={12} fontFamily={NUM} fontWeight={strong ? 600 : 400} stroke="#0D0D10" strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className={strong ? "fill-txt-primary" : "fill-txt-muted"}>{fmtPx(p)}</text>
+          ))}
+          {v.pain && !painMerged && inside(v.pain.strike) && (
+            <text x={clear(v.pain.strike, 41)} y={AXIS_Y + 19} textAnchor="middle" fontSize={11} fontFamily={NUM} stroke="#0D0D10" strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className="fill-txt-secondary">Max pain, {fmtExpiry(v.pain.expiry)}</text>
+          )}
+          {wallTag("call")}
+          {wallTag("put")}
+
+          <rect x={spotX - 28} y={0} width={56} height={22} rx={6} fill="#F4F4F5" />
+          <text x={spotX} y={15} textAnchor="middle" fontSize={12} fontWeight={600} fontFamily={NUM} fill="#0D0D10">{steady(v.spot)}</text>
+          <text x={w - 2} y={15} textAnchor="end" fontSize={12} fontFamily={NUM} className={hot ? "fill-txt-primary" : "fill-txt-muted"}>
+            {hot ? `${fmtPx(hot.strike)} (${fmtPct(pctFrom(hot.strike, v.spot))}): calls ${usdShort(hot.call)}, puts ${usdShort(hot.put)}` : "Gamma, $ per 1% move"}
+          </text>
         </svg>
       )}
     </div>
@@ -344,13 +245,27 @@ export function oiExpiryHead(rows: ExpiryOi[]): string {
   return `Biggest expiry: ${fmtExpiry(top[0].expiry)}, with ${share(top[0]).toFixed(0)}% of it`;
 }
 
+/** Neighbouring small expiries share one block, so every block is wide enough to read. */
+export function groupExpiries(rows: ExpiryOi[]): { from: ExpiryOi; to: ExpiryOi; n: number; call: number; put: number; share: number }[] {
+  const tot = rows.reduce((a, r) => a + r.call + r.put, 0) || 1;
+  const out: (ReturnType<typeof groupExpiries>[number] & { small: boolean })[] = [];
+  for (const r of rows) {
+    const share = ((r.call + r.put) / tot) * 100, last = out[out.length - 1], small = share < 6;
+    if (last && ((small && last.small) || (share < 2 && last.share < 20))) {
+      last.to = r; last.n++; last.call += r.call; last.put += r.put; last.share += share;
+    } else out.push({ from: r, to: r, n: 1, call: r.call, put: r.put, share, small });
+  }
+  return out;
+}
+
 export function OiExpiryCard({ coin, rows: all, spot, className }: { coin: string; rows: ExpiryOi[]; spot: number; className?: string }) {
   const [hi, setHi] = useState<number | null>(null);
-  const tot = all.reduce((a, r) => a + r.call + r.put, 0);
+  const [ref, w] = useSize<HTMLDivElement>();
   const rows = all.filter((r) => r.call + r.put > 0);
   if (!rows.length) return null;
-  const max = Math.max(...rows.map((r) => r.call + r.put)), H = 140;
-  const hot = rows.find((r) => r.expiry === hi);
+  const groups = groupExpiries(rows);
+  const hot = groups.find((g) => g.from.expiry === hi);
+  const left = (d: number) => (d < 1 ? `${Math.max(1, Math.round(d * 24))}h` : `${Math.round(d)}d`);
   return (
     <section data-pop="" className={cn("relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4", className)}>
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
@@ -358,31 +273,29 @@ export function OiExpiryCard({ coin, rows: all, spot, className }: { coin: strin
           <h3 className={CARD_TITLE}>{coin} Open Interest by Expiry</h3>
           <p className="mt-1 ds-num text-[13px] leading-[1.45] text-txt-secondary">{oiExpiryHead(rows)}</p>
         </div>
-        <div className="ds-num flex items-center gap-x-5 text-[12px] leading-5 text-txt-secondary">
-          {hot && <span className="text-txt-primary">{fmtExpiry(hot.expiry)}, {hot.days < 1 ? `${Math.max(1, Math.round(hot.days * 24))}h` : `${Math.round(hot.days)}d`} left</span>}
-          <Swatch color={PUT_C}>Puts{hot ? ` ${usdShort(hot.put * spot)}` : ""}</Swatch>
-          <Swatch color={CALL_C}>Calls{hot ? ` ${usdShort(hot.call * spot)}` : ""}</Swatch>
-        </div>
+        {hot && (
+          <div className="ds-num flex items-center gap-x-5 text-[12px] leading-5 text-txt-secondary">
+            <span className="text-txt-primary">{hot.n > 1 ? `${hot.n} expiries, ${left(hot.from.days)} to ${left(hot.to.days)} left` : `${left(hot.from.days)} left`}</span>
+            <Swatch color={CALL_C}>Calls {usdShort(hot.call * spot)}</Swatch>
+            <Swatch color={PUT_C}>Puts {usdShort(hot.put * spot)}</Swatch>
+          </div>
+        )}
       </div>
-      <div className="mt-3 overflow-x-auto" onPointerLeave={() => setHi(null)}>
-        <div className="grid items-end min-w-fit" style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(52px, 1fr))` }}>
-          {rows.map((r, i) => {
-            const t = r.call + r.put, share = (t / tot) * 100, big = share >= 20, on = hi === r.expiry;
-            const tone = on || (big && hi == null) ? "text-txt-primary" : "text-txt-secondary";
-            const o = hi != null ? (on ? 1 : 0.35) : big ? 1 : 0.55;
-            return (
-              <div key={r.expiry} className="flex flex-col items-center min-w-0" onPointerEnter={() => setHi(r.expiry)}>
-                <span className={cn("ds-num text-[12px] leading-4 font-semibold whitespace-nowrap", tone)}>{share >= 0.5 || on ? usdShort(t * spot) : ""}</span>
-                <div className="mt-1 w-[62%] max-w-[44px] flex flex-col gap-[2px] mako-grow transition-opacity duration-150" style={{ opacity: o, animationDelay: `${i * 30}ms` }}>
-                  {r.call > 0 && <span className="rounded-t-[4px]" style={{ height: Math.max(1, (r.call / max) * H), background: CALL_C }} />}
-                  {r.put > 0 && <span style={{ height: Math.max(1, (r.put / max) * H), background: PUT_C }} />}
-                </div>
-                <span className={cn("mt-1.5 text-[12px] leading-4 font-medium whitespace-nowrap", tone)}>{fmtExpiry(r.expiry)}</span>
-                <span className="ds-num text-[11px] leading-4 text-txt-muted">{share < 0.5 ? "<1%" : `${share.toFixed(0)}%`}</span>
-              </div>
-            );
-          })}
-        </div>
+      <div ref={ref} className="mt-3 flex gap-[3px] min-w-0" onPointerLeave={() => setHi(null)}>
+        {groups.map((g, i) => {
+          const big = g.share >= 20, on = hi === g.from.expiry;
+          const name = g.n === 1 ? fmtExpiry(g.from.expiry) : i === 0 ? `To ${fmtExpiry(g.to.expiry)}` : `${fmtExpiry(g.from.expiry)} to ${fmtExpiry(g.to.expiry)}`;
+          const room = (w * g.share) / 100 - 6;
+          const long = `${usdShort((g.call + g.put) * spot)} · ${g.share < 0.5 ? "<1" : g.share.toFixed(0)}%`;
+          const tone = on || (big && hi == null) ? "text-txt-primary" : "text-txt-secondary";
+          return (
+            <div key={g.from.expiry} className="min-w-[6px]" style={{ flex: `${g.share} 1 0` }} onPointerEnter={() => setHi(g.from.expiry)}>
+              <div className="h-9 rounded-[4px] transition-colors duration-150" style={{ background: on ? "#F4F4F5" : big ? (hi == null ? BAND : "#8E8E96") : "#3A3A40" }} />
+              <div className={cn("mt-1.5 h-4 ds-num text-[12px] leading-4 font-semibold whitespace-nowrap", tone)}>{room > name.length * 6.8 ? name : ""}</div>
+              <div className="h-4 ds-num text-[12px] leading-4 whitespace-nowrap text-txt-secondary">{room > long.length * 6.8 ? long : room > (long.indexOf(" ")) * 7 ? long.split(" ")[0] : ""}</div>
+            </div>
+          );
+        })}
       </div>
     </section>
   );

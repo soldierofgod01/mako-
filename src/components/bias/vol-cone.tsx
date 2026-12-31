@@ -18,10 +18,10 @@ import { cn } from "@/lib/utils";
 export interface ConeNode { days: number; expiry: number; sigma: number /* annual, decimal */; label: string }
 
 const DAY = 86_400_000;
-export const H4 = DAY / 6;
+const H4 = DAY / 6;
 /** Neutral silver: price is the bright line, the range sits behind it, and neither is near the call and put colours. */
 const BAND = "#E4E4E7";
-export const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 /** Same as fmtPx but keeps its decimals, so numbers don't change width while you move along the chart. */
 export const steady = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(1)}k` : v >= 1 && v < 100 ? v.toFixed(2) : fmtPx(v));
 
