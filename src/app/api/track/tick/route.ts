@@ -50,6 +50,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: true, stored: snapshots.length, result });
   } catch (err) {
     console.error("track tick error:", err);
-    return NextResponse.json({ error: String(err) }, { status: 500 });
+    return NextResponse.json({ error: "Track tick failed" }, { status: 500 });
   }
 }

@@ -8,6 +8,7 @@
 import { NextResponse } from "next/server";
 import { supabaseSelect } from "@/lib/track/supabase";
 import { requireApproved } from "@/lib/api-guard";
+import { readFrom } from "@/lib/api-params";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,8 @@ export async function GET(req: Request) {
   const coin = u.searchParams.get("coin") ?? "";
   if (!/^[A-Za-z0-9]{1,20}$/.test(coin)) return NextResponse.json({ error: "Invalid coin" }, { status: 400 });
   const now = Date.now();
-  const fromReq = Number(u.searchParams.get("from")) || now - FINE_SPAN;
+  const fromReq = readFrom(u.searchParams.get("from"), now - FINE_SPAN, now);
+  if (fromReq === null) return NextResponse.json({ error: "Invalid from" }, { status: 400 });
   const from = Math.floor(Math.max(fromReq, now - MAX_SPAN) / 900_000) * 900_000;
   const split = Math.max(from, Math.floor((now - FINE_SPAN) / 60_000) * 60_000);
   const key = `${coin}:${from}`;

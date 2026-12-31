@@ -43,6 +43,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: true, coins: rows.length, result });
   } catch (err) {
     console.error("market tick error:", err);
-    return NextResponse.json({ error: String(err) }, { status: 500 });
+    return NextResponse.json({ error: "Market tick failed" }, { status: 500 });
   }
 }

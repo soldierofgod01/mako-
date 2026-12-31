@@ -7,6 +7,7 @@ import { NextResponse } from "next/server";
 import { supabaseRpc, supabaseSelect } from "@/lib/track/supabase";
 import { coarsenHeat, type LiqHeatFrame } from "@/lib/liqmap/liqmap";
 import { requireApproved } from "@/lib/api-guard";
+import { readFrom } from "@/lib/api-params";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,8 @@ export async function GET(req: Request) {
   if (!coin || !/^[A-Za-z0-9]{1,20}$/.test(coin)) return NextResponse.json({ error: "Invalid coin" }, { status: 400 });
   const now = Date.now();
   // Round `from` to the hour so open tabs share one cache entry.
-  const fromReq = Number(u.searchParams.get("from")) || now - 24 * 60 * 60_000;
+  const fromReq = readFrom(u.searchParams.get("from"), now - 24 * 60 * 60_000, now);
+  if (fromReq === null) return NextResponse.json({ error: "Invalid from" }, { status: 400 });
   const from = Math.floor(Math.max(fromReq, now - MAX_SPAN) / 3_600_000) * 3_600_000;
   const key = `${coin}:${from}`;
   const hit = cache.get(key);

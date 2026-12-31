@@ -23,6 +23,6 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: true, rows: res.rows, log });
   } catch (e) {
     console.error("[track/options]", (e as Error).message, log.join(" | "));
-    return NextResponse.json({ ok: false, error: (e as Error).message, log }, { status: 500 });
+    return NextResponse.json({ ok: false, error: "Options tick failed" }, { status: 500 });
   }
 }

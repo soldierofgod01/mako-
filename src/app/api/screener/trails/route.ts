@@ -28,8 +28,11 @@ export async function GET(req: Request) {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "Sign in required" }, { status: 401 });
   if (!(await hasProAccess(userId))) return NextResponse.json({ error: "Mako Pro required", locked: true }, { status: 402 });
-  const w = (new URL(req.url).searchParams.get("w") ?? "4h") as Win;
-  const cfg = WINDOWS[w] ?? WINDOWS["4h"];
+  // Only the three windows: any other value would add a cache entry and a database read of its own.
+  const raw = new URL(req.url).searchParams.get("w") ?? "4h";
+  if (!Object.hasOwn(WINDOWS, raw)) return NextResponse.json({ error: "Invalid window" }, { status: 400 });
+  const w = raw as Win;
+  const cfg = WINDOWS[w];
   const hit = memo.get(w);
   if (hit && Date.now() - hit.at < 60_000) return NextResponse.json(hit.body, { headers: { "Cache-Control": "private, no-store" } });
   try {
