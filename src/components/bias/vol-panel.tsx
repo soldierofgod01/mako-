@@ -8,7 +8,7 @@ import { Panel, TimeChart, type SeriesSpec } from "@/components/analytics/charts
 import { useState } from "react";
 import { niceScale, useSize, XYChart } from "@/components/analytics/mini-chart";
 import { Surface3D, SurfaceHeatmap, SurfaceToggle, surfaceRead } from "@/components/bias/vol-surface";
-import { ExpectedCone, coneSigma, fmtPx, type ConeNode } from "@/components/bias/vol-cone";
+import { ExpectedRangeCard, type ConeNode } from "@/components/bias/vol-cone";
 import { OptionsLevelsCard } from "@/components/bias/vol-levels";
 import { CenterBar, DistanceTrack, RangeMeter, ShareBar, SplitBar, WindowBars } from "@/components/bias/vol-tile-viz";
 
@@ -253,22 +253,11 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
     if (use.length >= 2) cone = { source: "options", nodes: use.map((r) => ({ days: r.days, expiry: r.expiry, sigma: r.iv[3]! / 100, label: fmtExp(r.expiry) })) };
     else if (vol.rv?.d30) cone = { source: "realised", nodes: [[1, "1d"], [7, "1w"], [30, "30d"], [90, "90d"]].map(([d, l]) => ({ days: d as number, expiry: now + (d as number) * 86_400_000, sigma: vol.rv!.d30! / 100, label: l as string })) };
   }
-  if (cone && spot && vol.price && vol.price.length > 10) {
-    const n30 = cone.nodes.reduce((b, n) => (Math.abs(n.days - 30) < Math.abs(b.days - 30) ? n : b), cone.nodes[0]);
-    const last = cone.nodes[cone.nodes.length - 1];
-    const rng = (n: ConeNode) => { const s2 = coneSigma(cone!.nodes, n.days); return { lo: fmtPx(spot * Math.exp(-s2)), hi: fmtPx(spot * Math.exp(s2)), pct: (s2 * 100).toFixed(1) }; };
-    const a = rng(n30), b = rng(last);
-    const read = cone.source === "options"
-      ? `Options price ${coin} between ${a.lo} and ${a.hi} by ${n30.label} (±${a.pct}%)${last !== n30 ? `, and ${b.lo}–${b.hi} by ${last.label}` : ""}. That's 1σ: about a 68% chance of finishing inside.`
-      : `At its 30-day realised pace, 1σ by 30 days is ±${a.pct}% (${a.lo}–${a.hi}). ${coin} has no options, so this is past movement, not a market price.`;
-    cards.push(
-      <Panel key="cone" className="xl:col-span-6" title={`${coin} Expected Range`} height={300} read={read}
-        legend={[{ label: "Price", color: "#E4E4E7" }, { label: cone.source === "options" ? "±1σ priced by options" : "±1σ at 30d realised vol", color: "#B26BFF" }]}
-        note={cone.source === "options" ? "Last 30 days · then each expiry's ATM IV" : "Last 30 days · then realised vol projected"}>
-        <ExpectedCone price={vol.price} spot={spot} nodes={cone.nodes} now={now} source={cone.source} />
-      </Panel>,
-    );
-  }
+  if (cone && spot && vol.price && vol.price.length > 10) cards.push(
+    <ExpectedRangeCard key={`cone-${coin}`} className="xl:col-span-6" coin={coin} spot={spot} nodes={cone.nodes}
+      // Candles are stamped at their open; plot each close at the time it closed.
+      price={vol.price.map((p) => ({ t: Math.min(p.t + 4 * 3_600_000, now), c: p.c }))} now={now} source={cone.source} />,
+  );
   // Options levels: walls, max pain, ±1σ ranges — same numbers as the Terminal chart indicator.
   if (spot && vol.coverage !== "none") cards.push(<OptionsLevelsCard key="levels" vol={vol} spot={spot} />);
   if (ivrv.length > 0) cards.push(
