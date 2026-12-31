@@ -4,6 +4,9 @@ const dev = process.env.NODE_ENV === "development";
 
 // Clerk: production runs on clerk.makoapp.xyz, previews on a *.clerk.accounts.dev instance.
 const CLERK = "https://clerk.makoapp.xyz https://*.clerk.accounts.dev";
+// Clerk's fraud checks and Cloudflare's bot check. Only the production instance loads
+// them, so a preview can't show a problem here. The fraud checks use other ports too.
+const CLERK_CHECKS = "https://challenges.cloudflare.com https://*.protect.clerk.com";
 // Coin icons and profile photos (token-icon.tsx, avatar.tsx). Also in connect-src:
 // the chart screenshot (html-to-image) fetches images and fonts to embed them.
 const IMAGES = "https://app.hyperliquid.xyz https://cdn.jsdelivr.net https://img.clerk.com";
@@ -16,13 +19,13 @@ const TOOLBAR = process.env.VERCEL_ENV === "preview" ? "https://vercel.live" : "
 // so they can't carry a per-request nonce.
 const CSP = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' ${dev ? "'unsafe-eval'" : ""} ${CLERK} https://challenges.cloudflare.com ${TOOLBAR}`,
+  `script-src 'self' 'unsafe-inline' ${dev ? "'unsafe-eval'" : ""} ${CLERK} ${CLERK_CHECKS} ${TOOLBAR}`,
   `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com ${TOOLBAR}`,
   "font-src 'self' data: https://fonts.gstatic.com",
   `img-src 'self' data: blob: ${IMAGES} ${TOOLBAR}`,
-  `connect-src 'self' data: blob: https://api.hyperliquid.xyz wss://api.hyperliquid.xyz https://www.deribit.com ${CLERK} https://clerk-telemetry.com ${IMAGES} ${FONTS} ${TOOLBAR} ${dev ? "ws:" : ""}`,
+  `connect-src 'self' data: blob: https://api.hyperliquid.xyz wss://api.hyperliquid.xyz https://www.deribit.com ${CLERK} https://*.protect.clerk.com:* https://clerk-telemetry.com https://*.clerk-telemetry.com ${IMAGES} ${FONTS} ${TOOLBAR} ${dev ? "ws:" : ""}`,
   "worker-src 'self' blob:",
-  `frame-src 'self' https://challenges.cloudflare.com ${TOOLBAR}`,
+  `frame-src 'self' ${CLERK_CHECKS} ${TOOLBAR}`,
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
