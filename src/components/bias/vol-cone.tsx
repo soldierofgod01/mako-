@@ -1,4 +1,5 @@
 "use client";
+import { CARD_TITLE } from "@/components/analytics/charts";
 import { useEffect, useId, useRef, useState } from "react";
 import { niceScale, useSize } from "@/components/analytics/mini-chart";
 import { Segmented } from "@/components/ui/segmented";
@@ -17,12 +18,12 @@ import { cn } from "@/lib/utils";
 export interface ConeNode { days: number; expiry: number; sigma: number /* annual, decimal */; label: string }
 
 const DAY = 86_400_000;
-const H4 = DAY / 6;
+export const H4 = DAY / 6;
 /** Neutral silver: price is the bright line, the range sits behind it, and neither is near the call and put colours. */
 const BAND = "#E4E4E7";
-const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+export const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 /** Same as fmtPx but keeps its decimals, so numbers don't change width while you move along the chart. */
-const steady = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(1)}k` : v >= 1 && v < 100 ? v.toFixed(2) : fmtPx(v));
+export const steady = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(1)}k` : v >= 1 && v < 100 ? v.toFixed(2) : fmtPx(v));
 
 export function fmtPx(v: number): string {
   if (v >= 10000) return `${+(v / 1000).toFixed(1)}k`;
@@ -79,7 +80,7 @@ export function coneDates(nodes: ConeNode[], keep: ConeNode[], max = 6): ConeNod
 }
 
 /** Eases a set of numbers to their new values, so switching horizon zooms instead of jumping. */
-function useTween(target: number[], ms = 420): number[] {
+export function useTween(target: number[], ms = 420): number[] {
   const [v, setV] = useState(target);
   const cur = useRef(target);
   const key = target.join("|");
@@ -127,7 +128,7 @@ export function ExpectedRangeCard({ coin, price, spot, nodes, now, source = "opt
     <section data-pop="" className={cn("relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4", className)}>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h3 className="text-[13px] leading-5 font-medium text-txt-secondary">{coin} Expected Range</h3>
+          <h3 className={CARD_TITLE}>{coin} Expected Range</h3>
           <p className="mt-1 ds-num text-[24px] leading-[1.1] font-semibold tracking-[-0.02em] text-txt-primary">{steady(spot * Math.exp(-s))} to {steady(spot * Math.exp(s))} {when}</p>
           <p className="mt-1.5 ds-num text-[13px] leading-[1.45] text-txt-secondary">
             {source === "options"

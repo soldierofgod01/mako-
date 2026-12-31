@@ -104,6 +104,8 @@ export interface VolSurface {
   grid: SurfaceRow[];
   /** Call / put walls per expiry scope + max pain for the next Friday expiry (Options levels). */
   walls: Record<WallScope, Walls>;
+  /** Gamma per strike for the same scopes as the walls, low strike to high. */
+  strikes: Record<WallScope, StrikeGamma[]>;
   weeklyPain: { expiry: number; strike: number } | null;
   /** Open interest per expiry, calls and puts, in underlying units (all live expiries). */
   expiries: { expiry: number; days: number; call: number; put: number }[];
@@ -129,6 +131,8 @@ export interface Wall {
   oiUsd: number; // open interest at this strike (that side), in USD
 }
 export interface Walls { call: Wall | null; put: Wall | null }
+/** Option gamma at one strike, $ per 1% move, calls and puts apart (no dealer direction assumed). */
+export interface StrikeGamma { strike: number; call: number; put: number }
 
 export interface ExpectedMove {
   key: "1d" | "1w" | "1m";
@@ -143,19 +147,32 @@ export interface ExpectedMove {
 const WALL_RANGE = 0.3;
 const SCOPE_MIN_DAYS = 0.5;
 
-export function wallsFor(rows: OptionRow[], spot: number, now: number, scope: WallScope): Walls {
+/** Live options inside a scope. Walls and the per-strike bars both go through here, so they always agree. */
+function inScope(rows: OptionRow[], now: number, scope: WallScope): OptionRow[] {
   const live = rows.filter((r) => (r.expiry - now) / YEAR_MS >= MIN_T && r.oi > 0);
-  let keep: (r: OptionRow) => boolean;
-  if (scope === "near") {
-    const next = live.map((r) => r.expiry).filter((e) => (e - now) / DAY_MS >= SCOPE_MIN_DAYS).sort((a, b) => a - b)[0];
-    keep = (r) => r.expiry === next;
-  } else if (scope === "30d") keep = (r) => (r.expiry - now) / DAY_MS <= 30;
-  else keep = () => true;
+  if (scope === "all") return live;
+  if (scope === "30d") return live.filter((r) => (r.expiry - now) / DAY_MS <= 30);
+  const next = live.map((r) => r.expiry).filter((e) => (e - now) / DAY_MS >= SCOPE_MIN_DAYS).sort((a, b) => a - b)[0];
+  return live.filter((r) => r.expiry === next);
+}
+
+export function strikesFor(rows: OptionRow[], spot: number, now: number, scope: WallScope): StrikeGamma[] {
+  const by = new Map<number, StrikeGamma>();
+  for (const r of inScope(rows, now, scope)) {
+    if (Math.abs(r.strike - spot) / spot > WALL_RANGE) continue;
+    const g = bsGamma(spot, r.strike, r.iv, (r.expiry - now) / YEAR_MS) * r.oi * spot * spot * 0.01;
+    const cur = by.get(r.strike) ?? { strike: r.strike, call: 0, put: 0 };
+    if (r.type === "C") cur.call += g; else cur.put += g;
+    by.set(r.strike, cur);
+  }
+  return [...by.values()].sort((a, b) => a.strike - b.strike);
+}
+
+export function wallsFor(rows: OptionRow[], spot: number, now: number, scope: WallScope): Walls {
   const calls = new Map<number, { g: number; oi: number }>();
   const puts = new Map<number, { g: number; oi: number }>();
   let callTot = 0, putTot = 0;
-  for (const r of live) {
-    if (!keep(r)) continue;
+  for (const r of inScope(rows, now, scope)) {
     if (Math.abs(r.strike - spot) / spot > WALL_RANGE) continue;
     const T = (r.expiry - now) / YEAR_MS;
     const g = bsGamma(spot, r.strike, r.iv, T) * r.oi * spot * spot * 0.01;
@@ -435,6 +452,12 @@ export function buildSurface(rows: OptionRow[], spotIn: number | null, now = Dat
     all: wallsFor(live, spot, now, "all"),
   };
 
+  const strikes = {
+    near: strikesFor(live, spot, now, "near"),
+    "30d": strikesFor(live, spot, now, "30d"),
+    all: strikesFor(live, spot, now, "all"),
+  };
+
   const expiries = exps.map((e) => {
     let call = 0, put = 0;
     for (const r of byExp.get(e)!) (r.type === "C" ? (call += r.oi) : (put += r.oi));
@@ -446,6 +469,7 @@ export function buildSurface(rows: OptionRow[], spotIn: number | null, now = Dat
     smile,
     grid,
     walls,
+    strikes,
     expiries,
     weeklyPain: weeklyMaxPain(live, now),
     term: term.map(({ rr: _rr, ...p }) => p),

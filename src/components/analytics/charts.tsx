@@ -21,7 +21,10 @@ import { Roll } from "@/components/ui/roll";
 
 const FONT = "Inter, -apple-system, BlinkMacSystemFont, sans-serif";
 
-export function Panel({ title, note, legend, children, height = 230, action, className, read, rise, flat }: {
+/** Card title on the Volatility and Options tabs, whatever the card holds. */
+export const CARD_TITLE = "text-[13px] leading-5 font-medium text-txt-secondary";
+
+export function Panel({ title, note, legend, children, height = 230, action, className, read, rise, flat, lead }: {
   title: string; note?: string; legend?: { label: string; color: string }[]; children: React.ReactNode;
   /** One plain-English line on what the chart says right now. */
   read?: string | null;
@@ -34,15 +37,22 @@ export function Panel({ title, note, legend, children, height = 230, action, cla
   className?: string;
   /** Doesn't pop up on hover, for charts you drag. */
   flat?: boolean;
+  /** Title and read line on top, left-aligned: the Volatility and Options cards' style. */
+  lead?: boolean;
 }) {
   return (
     <section {...(flat ? { "data-pop-rest": "" } : { "data-pop": "" })} className={`relative rounded-lg border border-border bg-tile flex flex-col min-w-0 ${rise != null ? "mako-rise" : ""} ${className ?? ""}`}
       style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
-      <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{title}</h3>
-      {action && <div className="absolute right-2.5 top-2">{action}</div>}
+      {lead ? (
+        <div className="px-4 pt-4">
+          <h3 className={CARD_TITLE}>{title}</h3>
+          {read && <p className="mt-1 text-[13px] leading-[1.45] text-txt-primary md:min-h-[38px]">{read}</p>}
+        </div>
+      ) : <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{title}</h3>}
+      {action && <div className={lead ? "absolute right-4 top-3.5" : "absolute right-2.5 top-2"}>{action}</div>}
       <div className="px-2 pt-2" style={{ height }}>{children}</div>
-      {read && <p className="px-5 pt-2.5 text-center text-[13px] leading-[1.45] text-txt-secondary">{read}</p>}
-      <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+      {!lead && read && <p className="px-5 pt-2.5 text-center text-[13px] leading-[1.45] text-txt-secondary">{read}</p>}
+      <div className={`min-h-[34px] pb-2.5 pt-1 flex flex-wrap items-center gap-x-4 gap-y-1 ${lead ? "px-4" : "px-3 justify-center"}`}>
         {legend?.map((l) => (
           <span key={l.label} className="flex items-center gap-1.5 text-[12px] text-txt-secondary">
             <span className="w-3 h-[2px] rounded" style={{ background: l.color }} />

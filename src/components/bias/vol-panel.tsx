@@ -4,12 +4,12 @@ import type { VolState } from "@/lib/vol/use-vol";
 import { cn } from "@/lib/utils";
 import { ArrowCounterClockwise } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
-import { Panel, TimeChart, type SeriesSpec } from "@/components/analytics/charts";
+import { CARD_TITLE, Panel, TimeChart, type SeriesSpec } from "@/components/analytics/charts";
 import { useState } from "react";
-import { niceScale, useSize, XYChart } from "@/components/analytics/mini-chart";
+import { XYChart } from "@/components/analytics/mini-chart";
 import { Surface3D, SurfaceHeatmap, SurfaceToggle, surfaceRead } from "@/components/bias/vol-surface";
 import { ExpectedRangeCard, type ConeNode } from "@/components/bias/vol-cone";
-import { OptionsLevelsCard } from "@/components/bias/vol-levels";
+import { OiExpiryCard, OptionsLevelsCard } from "@/components/bias/vol-levels";
 import { CenterBar, DistanceTrack, RangeMeter, ShareBar, SplitBar, WindowBars } from "@/components/bias/vol-tile-viz";
 
 // ════════════════════════════════════════════════════════════════
@@ -29,7 +29,7 @@ const fmtExp = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "
 /** Value colour only where it has a side: skew (orange = puts bid, cyan = calls bid). */
 type Tone = "puts" | "calls" | undefined;
 /** "+1.2% from price", or "at price" when it would round to ±0.0%. */
-const fromPrice = (d: number) => (Math.abs(d) < 0.05 ? "at price" : `${d > 0 ? "+" : ""}${d.toFixed(1)}% from price`);
+const fromPrice = (d: number) => (Math.abs(d) < 0.05 ? "at price" : `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}% from price`);
 
 export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; view: "vol" | "pos" }) {
   const s = vol.surface;
@@ -133,7 +133,7 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
           value: fmtStrike(top.strike),
           sub: `${usd(top.abs)} per 1% · ${fromPrice(dist)}`,
           viz: <DistanceTrack pct={dist} color="#2BD4D9" />,
-          read: "Strike with the most option gamma near price — where hedging flows are heaviest.",
+          read: "Strike with the most option gamma near price — where hedging flows are heaviest. Counts every expiry.",
           pos: true,
         });
       }
@@ -165,7 +165,7 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
       <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         {tiles.filter((t) => (view === "pos") === !!t.pos).map((t, i) => (
           <div key={t.label} data-pop="" className="rounded-lg border border-border bg-tile px-4 py-3 flex flex-col mako-rise" style={{ animationDelay: `${i * 50}ms` }}>
-            <div className="text-[12px] text-txt-muted truncate">{t.label}</div>
+            <h3 className={cn(CARD_TITLE, "truncate")}>{t.label}</h3>
             <div className="mt-0.5 flex items-baseline gap-2 min-w-0">
               <span className={cn("ds-num text-[15px] font-semibold whitespace-nowrap", t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>
                 {t.value}
@@ -260,14 +260,14 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
   // Options levels: walls, max pain, ±1σ ranges — same numbers as the Terminal chart indicator.
   if (spot && vol.coverage !== "none") cards.push(<OptionsLevelsCard key="levels" vol={vol} spot={spot} />);
   if (ivrv.length > 0) cards.push(
-    <Panel key="ivrv" className={term.length >= 3 || skewPts.length >= 3 ? "xl:col-span-2" : "xl:col-span-6"} title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
+    <Panel lead key="ivrv" className={term.length >= 3 || skewPts.length >= 3 ? "xl:col-span-2" : "xl:col-span-6"} title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
       legend={[...(ivSeries ? [{ label: `${vol.dvolNow != null ? "DVOL (implied)" : "Implied"}${ivLast != null ? ` ${ivLast.toFixed(1)}` : ""}`, color: IV_C }] : []), { label: `Realised 30d${rvLast != null ? ` ${rvLast.toFixed(1)}` : ""}`, color: RV_C }]}
       note="Last 30 days · annualised %" read={ivrvRead}>
       <TimeChart series={ivrv} format={(v) => v.toFixed(0)} />
     </Panel>,
   );
   if (term.length >= 3) cards.push(
-    <Panel key="term" className="xl:col-span-2" title={`${coin} Term Structure`} legend={[{ label: "ATM implied vol", color: IV_C }]} note="By expiry · expiries ≥2d" read={termRead(term)}>
+    <Panel lead key="term" className="xl:col-span-2" title={`${coin} Term Structure`} legend={[{ label: "ATM implied vol", color: IV_C }]} note="By expiry · expiries ≥2d" read={termRead(term)}>
       <XYChart
         series={[{ label: "ATM IV", color: IV_C, area: true, pts: term.map((p) => ({ x: p.days, y: p.atmIv })) }]}
         xFormat={(d) => expAt(term, d)} yFormat={(v) => v.toFixed(0)} xLabel="Expiry"
@@ -276,7 +276,7 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
     </Panel>,
   );
   if (skewPts.length >= 3) cards.push(
-    <Panel key="skew" className="xl:col-span-2" title={`${coin} Skew by Expiry`} legend={[{ label: "25Δ call IV − put IV", color: skewMean < 0 ? PUT_C : CALL_C }]} note="Below 0 = puts bid · above 0 = calls bid" read={skewRead(skewRows)}>
+    <Panel lead key="skew" className="xl:col-span-2" title={`${coin} Skew by Expiry`} legend={[{ label: "25Δ call IV − put IV", color: skewMean < 0 ? PUT_C : CALL_C }]} note="Below 0 = puts bid · above 0 = calls bid" read={skewRead(skewRows)}>
       <XYChart
         series={[{ label: "Skew", color: skewMean < 0 ? PUT_C : CALL_C, area: true, pts: skewPts }]}
         xFormat={(d) => expAt(skewRows, d)} yFormat={(v) => (v === 0 ? "0" : `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(0)}`)} xLabel="Expiry"
@@ -286,13 +286,8 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
       />
     </Panel>,
   );
-  if (s && spot) cards.push(
-    <Panel key="gex" className="xl:col-span-3" title={`${coin} Gamma by Strike`} legend={[{ label: "Calls", color: CALL_C }, { label: "Puts", color: PUT_C }]} note="±10% of price · $ per 1% move · from open interest" read={gexRead(s.gex, spot)}>
-      <GexBars vol={vol} spot={spot} />
-    </Panel>,
-  );
   if (grid.length >= 3) cards.push(
-    <Panel key="surface" flat title={`${coin} Volatility Surface`} height={440} className="xl:col-span-6"
+    <Panel lead key="surface" flat title={`${coin} Volatility Surface`} height={440} className="xl:col-span-6"
       action={<SurfaceToggle mode={mode} setMode={setMode} />}
       note={`IV % by expiry × delta · ${surfaceRead(grid) ?? ""} · hover to preview its smile, click to pin`}>
       <div className="flex h-full gap-4">
@@ -304,7 +299,7 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
         {sel && sel.smile.length >= 4 && (
           <div className="hidden lg:flex w-[30%] min-w-[260px] flex-col border-l border-border pl-3">
             <div className="flex items-center gap-2 px-1 pt-0.5 min-h-[24px]">
-              <span className="text-[13px] font-semibold text-txt-primary whitespace-nowrap">Smile · {fmtExp(sel.expiry)}{peek != null && peek !== pinned?.expiry && <span className="ml-1.5 font-normal text-txt-muted">preview</span>}</span>
+              <span className={cn(CARD_TITLE, "whitespace-nowrap")}>Smile · {fmtExp(sel.expiry)}{peek != null && peek !== pinned?.expiry && <span className="ml-1.5 font-normal text-txt-muted">preview</span>}</span>
               {isCustom && defaultRow && (
                 <Button square size="xs" variant="soft" onClick={() => setPick(null)} tip={`Back to ${fmtExp(defaultRow.expiry)} (nearest 30 days)`}><ArrowCounterClockwise size={13} /></Button>
               )}
@@ -329,13 +324,8 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
     </Panel>,
   );
   if (!cards.length) return null;
-  if (s && spot && s.expiries.length >= 3) cards.push(
-    <Panel key="oiexp" className="xl:col-span-3" title={`${coin} Open Interest by Expiry`} legend={[{ label: "Calls", color: CALL_C }, { label: "Puts", color: PUT_C }]}
-      note="USD at today's price · next Friday highlighted" read={oiExpRead(s.expiries, s.weeklyPain?.expiry ?? null, spot)}>
-      <OiExpiryBars rows={s.expiries} spot={spot} hl={s.weeklyPain?.expiry ?? null} />
-    </Panel>,
-  );
-  const POS = new Set(["levels", "gex", "oiexp"]);
+  if (s && spot && s.expiries.length >= 3) cards.push(<OiExpiryCard key="oiexp" className="xl:col-span-6" coin={coin} rows={s.expiries} spot={spot} />);
+  const POS = new Set(["levels", "oiexp"]);
   const shown = cards.filter((c) => POS.has(String((c as React.ReactElement).key)) === (view === "pos"));
   if (!shown.length) return null;
   return <div className="mt-3 grid gap-3 grid-cols-1 xl:grid-cols-6">{shown}</div>;
@@ -386,165 +376,10 @@ function skewRead(rows: { expiry: number; iv: (number | null)[] }[]): string | n
   return `${neg > pos ? "Puts" : "Calls"} bid at most expiries; strongest at ${fmtExp(most.e)} (${pts(most.v)}).`;
 }
 
-function gexRead(gex: { strike: number; abs: number }[], spot: number): string | null {
-  const near = gex.filter((g) => Math.abs(g.strike - spot) / spot <= 0.1 && g.abs > 0).sort((a, b) => b.abs - a.abs);
-  if (!near.length) return null;
-  const at = (k: number) => { const d = ((k - spot) / spot) * 100; return Math.abs(d) < 0.05 ? "at price" : `${pts(d)}%`; };
-  const a = near[0], b = near[1];
-  return `Most gamma at ${fmtStrike(a.strike)} (${at(a.strike)})${b ? `, then ${fmtStrike(b.strike)} (${at(b.strike)})` : ""}: hedging flows are heaviest there.`;
-}
-
 function CoverageLine({ vol }: { vol: VolState }) {
   const txt = vol.error ? "Couldn't reach Deribit from this network"
     : vol.coverage === "full" ? `${vol.coin} options · full chain`
       : vol.coverage === "thin" ? `${vol.coin} options · thin market, IV and gamma are noisier`
         : `${vol.coin} has no listed options — realised vol only`;
   return <div className="px-1 text-[12px] text-txt-muted">{txt}</div>;
-}
-
-/**
- * Option gamma by strike near price as stacked bars — puts (orange) under calls (cyan),
- * same axis style as Smile / Term structure. Split comes straight from open interest
- * (abs = calls + puts, gex = calls − puts); no dealer direction is assumed.
- */
-/** Bar with rounded top corners only (square at the base). */
-function topRounded(x: number, y: number, w: number, h: number, r: number): string {
-  if (h <= 0 || w <= 0) return "";
-  const k = Math.max(0, Math.min(r, w / 2, h));
-  return `M${x},${y + h}V${y + k}Q${x},${y} ${x + k},${y}H${x + w - k}Q${x + w},${y} ${x + w},${y + k}V${y + h}Z`;
-}
-
-function GexBars({ vol, spot }: { vol: VolState; spot: number }) {
-  const s = vol.surface!;
-  const [ref, w, h] = useSize<HTMLDivElement>();
-  const [hi, setHi] = useState<number | null>(null);
-  const rows = s.gex
-    .filter((g) => Math.abs(g.strike - spot) / spot <= 0.1 && g.abs > 0)
-    .map((g) => ({ strike: g.strike, calls: Math.max(0, (g.abs + g.gex) / 2), puts: Math.max(0, (g.abs - g.gex) / 2), total: g.abs }))
-    .sort((a, b) => a.strike - b.strike);
-  if (!rows.length) return <div className="h-full flex items-center justify-center text-[12px] text-txt-muted">No meaningful gamma near price.</div>;
-
-  const L = 8, R = 52, T = 10, B = 22;
-  const pw = Math.max(1, w - L - R), ph = Math.max(1, h - T - B);
-  const ns = niceScale(0, Math.max(...rows.map((r) => r.total)));
-  const max = ns.hi;
-  const band = pw / rows.length, bw = Math.max(2, band * 0.68);
-  const X = (i: number) => L + band * i + (band - bw) / 2;
-  const Y = (v: number) => T + ph - (v / max) * ph;
-  // Price line between the strikes around spot.
-  const k = rows.findIndex((r) => r.strike >= spot);
-  const pxX = k <= 0 ? L + (k === 0 ? 0 : pw)
-    : L + band * (k - 1) + band / 2 + ((spot - rows[k - 1].strike) / (rows[k].strike - rows[k - 1].strike)) * band;
-  const yTicks = ns.ticks.filter((v) => v >= 0);
-  const every = Math.max(1, Math.ceil(rows.length / 7));
-  const fmtK = shortK;
-  const hov = hi != null ? rows[hi] : null;
-
-  return (
-    <div ref={ref} className="relative h-full" onMouseLeave={() => setHi(null)}
-      onMouseMove={(e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        const i = Math.floor((e.clientX - r.left - L) / band);
-        setHi(i >= 0 && i < rows.length ? i : null);
-      }}>
-      {w > 0 && h > 0 && (
-        <svg width={w} height={h} className="block absolute inset-0">
-          {yTicks.map((v) => (
-            <g key={v}>
-              <line x1={L} x2={L + pw} y1={Y(v)} y2={Y(v)} stroke="rgba(255,255,255,0.05)" />
-              <text x={L + pw + 6} y={Y(v) + 4} className="fill-[#8A8A91]" fontSize={11} fontFamily="var(--font-mono, ui-monospace)">{usd(v)}</text>
-            </g>
-          ))}
-          {rows.map((r, i) => (
-            <g key={r.strike} opacity={hi == null || hi === i ? 1 : 0.55}>
-              <g className="mako-grow" style={{ transformOrigin: `0 ${T + ph}px`, transformBox: "view-box", animationDelay: `${i * 22}ms` }}>
-                <path d={topRounded(X(i), Y(r.puts), bw, Math.max(0, T + ph - Y(r.puts)), r.calls > 0 ? 0 : 3)} fill={PUT_C} fillOpacity={0.82} />
-                <path d={topRounded(X(i), Y(r.puts + r.calls), bw, Math.max(0, Y(r.puts) - Y(r.puts + r.calls) - (r.calls > 0 && r.puts > 0 ? 1.5 : 0)), 3)} fill={CALL_C} fillOpacity={0.82} />
-              </g>
-              {i % every === 0 && (
-                <text x={X(i) + bw / 2} y={h - 6} textAnchor="middle" className="fill-[#8A8A91]" fontSize={11} fontFamily="var(--font-mono, ui-monospace)">{fmtK(r.strike)}</text>
-              )}
-            </g>
-          ))}
-          <line x1={pxX} x2={pxX} y1={T} y2={T + ph} stroke="rgba(255,255,255,0.35)" strokeDasharray="3 3" />
-          <text x={pxX + 4} y={T + 10} className="fill-[#D4D4D8]" fontSize={11}>price</text>
-        </svg>
-      )}
-      {hov && (
-        <div className="pointer-events-none absolute top-1 left-3 ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
-          <div className="text-txt-secondary">Strike {fmtStrike(hov.strike)}</div>
-          <div style={{ color: CALL_C }}>Calls {usd(hov.calls)}</div>
-          <div style={{ color: PUT_C }}>Puts {usd(hov.puts)}</div>
-          <div className="text-txt-primary">Total {usd(hov.total)}</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** Open interest per expiry as stacked bars (puts under calls), one bar per listed expiry. */
-function OiExpiryBars({ rows: all, spot, hl }: { rows: { expiry: number; days: number; call: number; put: number }[]; spot: number; hl: number | null }) {
-  const [ref, w, h] = useSize<HTMLDivElement>();
-  const [hi, setHi] = useState<number | null>(null);
-  const rows = all.filter((r) => r.days <= 400 && r.call + r.put > 0).map((r) => ({ ...r, c: r.call * spot, p: r.put * spot }));
-  if (!rows.length) return null;
-  const L = 8, R = 52, T = 10, B = 22;
-  const pw = Math.max(1, w - L - R), ph = Math.max(1, h - T - B);
-  const ns = niceScale(0, Math.max(...rows.map((r) => r.c + r.p)));
-  const band = pw / rows.length, bw = Math.max(2, Math.min(band * 0.68, 44));
-  const X = (i: number) => L + band * i + (band - bw) / 2;
-  const Y = (v: number) => T + ph - (v / ns.hi) * ph;
-  const every = Math.max(1, Math.ceil(rows.length / 8));
-  const hov = hi != null ? rows[hi] : null;
-  return (
-    <div ref={ref} className="relative h-full" onMouseLeave={() => setHi(null)}
-      onMouseMove={(e) => {
-        const r = e.currentTarget.getBoundingClientRect();
-        const i = Math.floor((e.clientX - r.left - L) / band);
-        setHi(i >= 0 && i < rows.length ? i : null);
-      }}>
-      {w > 0 && h > 0 && (
-        <svg width={w} height={h} className="block absolute inset-0">
-          {ns.ticks.filter((v) => v >= 0).map((v) => (
-            <g key={v}>
-              <line x1={L} x2={L + pw} y1={Y(v)} y2={Y(v)} stroke="rgba(255,255,255,0.05)" />
-              <text x={L + pw + 6} y={Y(v) + 4} className="fill-[#8A8A91]" fontSize={11} fontFamily="var(--font-mono, ui-monospace)">{usd(v)}</text>
-            </g>
-          ))}
-          {rows.map((r, i) => {
-            const on = hl === r.expiry;
-            return (
-              <g key={r.expiry} opacity={hi == null ? (hl == null || on ? 1 : 0.7) : hi === i ? 1 : 0.5}>
-                <g className="mako-grow" style={{ transformOrigin: `0 ${T + ph}px`, transformBox: "view-box", animationDelay: `${i * 22}ms` }}>
-                  <path d={topRounded(X(i), Y(r.p), bw, Math.max(0, T + ph - Y(r.p)), r.c > 0 ? 0 : 3)} fill={PUT_C} fillOpacity={0.82} />
-                  <path d={topRounded(X(i), Y(r.p + r.c), bw, Math.max(0, Y(r.p) - Y(r.p + r.c) - (r.c > 0 && r.p > 0 ? 1.5 : 0)), 3)} fill={CALL_C} fillOpacity={0.82} />
-                </g>
-                {(i % every === 0 || on) && (
-                  <text x={X(i) + bw / 2} y={h - 6} textAnchor="middle" fontSize={11} fontFamily="var(--font-mono, ui-monospace)" className={on ? "fill-[#EDEDEF]" : "fill-[#8A8A91]"}>{fmtExp(r.expiry)}</text>
-                )}
-              </g>
-            );
-          })}
-        </svg>
-      )}
-      {hov && (
-        <div className="pointer-events-none absolute top-1 left-3 ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">
-          <div className="text-txt-secondary">{fmtExp(hov.expiry)} · {hov.days < 1 ? `${Math.round(hov.days * 24)}h` : `${Math.round(hov.days)}d`}</div>
-          <div style={{ color: CALL_C }}>Calls {usd(hov.c)}</div>
-          <div style={{ color: PUT_C }}>Puts {usd(hov.p)}</div>
-          <div className="text-txt-primary">Total {usd(hov.c + hov.p)}</div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function oiExpRead(rows: { expiry: number; days: number; call: number; put: number }[], hl: number | null, spot: number): string | null {
-  const tot = rows.reduce((a, r) => a + r.call + r.put, 0);
-  if (!(tot > 0)) return null;
-  const big = rows.reduce((b, r) => (r.call + r.put > b.call + b.put ? r : b), rows[0]);
-  const near = hl != null ? rows.find((r) => r.expiry === hl) : null;
-  const share = (r: { call: number; put: number }) => Math.round(((r.call + r.put) / tot) * 100);
-  const nearTxt = near && near.expiry !== big.expiry ? ` ${fmtExp(near.expiry)} holds ${share(near)}%.` : "";
-  return `Biggest expiry: ${fmtExp(big.expiry)} with ${usd((big.call + big.put) * spot)} (${share(big)}% of all open interest).${nearTxt}`;
 }
