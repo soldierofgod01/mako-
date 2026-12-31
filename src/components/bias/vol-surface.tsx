@@ -17,12 +17,12 @@ const fmtExp = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "
 const fmtDays = (d: number) => (d < 1 ? `${Math.round(d * 24)}h` : `${Math.round(d)}d`);
 const MONO = "var(--font-mono, ui-monospace)";
 
-/** Neutral silver ramp (sequential): dark = low IV, bright = high IV. */
+/** Single-hue violet ramp (sequential): dark = low IV, bright = high IV. */
 const STOPS: [number, [number, number, number]][] = [
-  [0, [0x18, 0x18, 0x1b]],
-  [0.45, [0x4a, 0x4a, 0x50]],
-  [0.8, [0x9a, 0x9a, 0xa2]],
-  [1, [0xda, 0xda, 0xde]],
+  [0, [0x1d, 0x17, 0x2a]],
+  [0.45, [0x5b, 0x37, 0x9c]],
+  [0.8, [0xb2, 0x6b, 0xff]],
+  [1, [0xe8, 0xda, 0xff]],
 ];
 export function ivColor(t: number): string {
   const x = Math.max(0, Math.min(1, t));
@@ -34,7 +34,7 @@ export function ivColor(t: number): string {
       return `rgb(${c0.map((v, k) => Math.round(v + (c1[k] - v) * w)).join(",")})`;
     }
   }
-  return "rgb(218,218,222)";
+  return "rgb(232,218,255)";
 }
 const RAMP_CSS = `linear-gradient(90deg, ${STOPS.map(([t]) => `${ivColor(t)} ${t * 100}%`).join(", ")})`;
 
@@ -107,7 +107,7 @@ export function SurfaceHeatmap({ grid, selected, onSelect, onPeek }: { grid: Sur
                         fill={v == null ? "rgba(255,255,255,0.03)" : ivColor(t)} opacity={dim ? 0.7 : 1} />
                       {v != null && rh >= 13 && cw >= 34 && (
                         <text x={LW + cw * ci + cw / 2} y={y + rh / 2 + fs * 0.36} textAnchor="middle" fontSize={fs} fontFamily={MONO}
-                          fill={t > 0.64 ? "#0D0D10" : "#F4F4F5"} pointerEvents="none">{v.toFixed(1)}</text>
+                          fill={t > 0.62 ? "#121016" : "#E4E4E7"} pointerEvents="none">{v.toFixed(1)}</text>
                       )}
                     </g>
                   );
@@ -367,7 +367,7 @@ export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceR
     quads.sort((a, b) => b.d - a.d);
     const rgb = (t: number) => ivColor(t).match(/\d+/g)!.map(Number);
     for (const q of quads) {
-      const [r0, g0, b0] = rgb(0.3 + 0.58 * Math.max(0, Math.min(1, (q.v - clo) / (chi - clo))));
+      const [r0, g0, b0] = rgb(0.32 + 0.68 * Math.max(0, Math.min(1, (q.v - clo) / (chi - clo))));
       const k = (x: number) => Math.min(255, Math.round(x * q.shade));
       const col = `rgb(${k(r0)},${k(g0)},${k(b0)})`;
       g.beginPath();
@@ -376,7 +376,7 @@ export function Surface3D({ grid, selected, onSelect, onPeek }: { grid: SurfaceR
       g.fillStyle = col; g.strokeStyle = col; g.lineWidth = 0.6;
       g.fill(); g.stroke(); // stroke in fill colour hides seams
       // Real grid lines (expiries / deltas) drawn with their quad so they hide correctly
-      g.strokeStyle = "rgba(10,10,12,0.35)"; g.lineWidth = 1;
+      g.strokeStyle = "rgba(12,10,20,0.35)"; g.lineWidth = 1;
       if (q.i % SUB === 0) line(q.p[0], q.p[1]);
       if (q.j % SUB === 0) line(q.p[0], q.p[3]);
       if (q.i === fr - 2) line(q.p[3], q.p[2]);
