@@ -1,5 +1,6 @@
 // ════════════════════════════════════════════════════════════════
-// Billing emails (server-only).
+// Mako's emails (server-only).
+//   queueHelloEmail(user)  "Welcome to Mako", the first time someone gets in
 //   sendPaymentEmail(tx)   after a payment is credited: "Welcome to Pro" on
 //                          the user's first paid payment, a receipt after that.
 //                          Card payments: welcome only, Dodo emails the receipts
@@ -11,11 +12,12 @@
 // Email failures are logged and never block crediting a payment.
 // ════════════════════════════════════════════════════════════════
 import { clerkClient } from "@clerk/nextjs/server";
-import { db } from "./server";
-import { sendEmail, emailConfigured } from "@/lib/email/send";
-import { welcomeEmail, receiptEmail, reminderEmail, expiredEmail, type PaymentInfo, type Who } from "@/lib/email/templates";
+import { billingConfigured, db } from "./server";
+import { after } from "next/server";
+import { sendEmail, emailConfigured, HELLO_FROM } from "@/lib/email/send";
+import { helloEmail, welcomeEmail, receiptEmail, reminderEmail, expiredEmail, type PaymentInfo, type Who } from "@/lib/email/templates";
 
-type Kind = "welcome" | "receipt" | "remind5" | "remind1" | "expired";
+type Kind = "hello" | "welcome" | "receipt" | "remind5" | "remind1" | "expired";
 
 async function emailOf(userId: string): Promise<string | null> {
   const u = await (await clerkClient()).users.getUser(userId);
@@ -23,7 +25,7 @@ async function emailOf(userId: string): Promise<string | null> {
   return primary?.emailAddress ?? null;
 }
 
-async function sendOnce(userId: string, kind: Kind, ref: string, mail: { subject: string; html: string; text: string }) {
+async function sendOnce(userId: string, kind: Kind, ref: string, mail: { subject: string; html: string; text: string; from?: string }) {
   const claimed = await db<boolean>("billing_email_claim", { p_user: userId, p_kind: kind, p_ref: ref });
   if (!claimed) return "already sent";
   try {
@@ -34,12 +36,32 @@ async function sendOnce(userId: string, kind: Kind, ref: string, mail: { subject
       await db("billing_email_release", { p_kind: kind, p_ref: ref }).catch(() => {});
       return "sending off";
     }
-    console.log("billing email sent", { kind, user: userId });
+    console.log("email sent", { kind, user: userId });
     return "sent";
   } catch (e) {
     await db("billing_email_release", { p_kind: kind, p_ref: ref }).catch(() => {});
     throw e;
   }
+}
+
+const greeted = new Set<string>();
+
+/**
+ * Call when an approved user opens the app. Sends "Welcome to Mako" once per
+ * account, after the page has gone out. People who were in before this existed
+ * are already marked as greeted by the migration.
+ */
+export function queueHelloEmail(userId: string) {
+  if (!emailConfigured() || !billingConfigured() || greeted.has(userId)) return;
+  after(async () => {
+    try {
+      await sendOnce(userId, "hello", userId, { ...helloEmail(), from: HELLO_FROM });
+      greeted.add(userId); // sent now or earlier: skip the database check on this instance
+      if (greeted.size > 5000) greeted.clear();
+    } catch (e) {
+      console.error("welcome email failed:", String(e).slice(0, 200));
+    }
+  });
 }
 
 type PaymentRow = PaymentInfo & { user_id: string; nth_paid: number };
@@ -110,7 +132,8 @@ export async function sendSamples(to: string) {
   const now = Date.now();
   const iso = (days: number) => new Date(now + days * DAY).toISOString();
   const pay: PaymentInfo = { plan: "founder", period: "month", amount: 19, source: "np", tx: "np:sample", starts: iso(0), ends: iso(30), created_at: iso(0) };
-  const mails = [
+  const mails: ({ subject: string; html: string; text: string; from?: string })[] = [
+    { ...helloEmail(), from: HELLO_FROM },
     welcomeEmail(pay),
     welcomeEmail({ ...pay, source: "dodo", tx: "dodo:sample" }),
     receiptEmail(pay),

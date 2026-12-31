@@ -3,10 +3,10 @@
 -- (webhook retries, two checks crediting the same payment, the daily
 -- reminder job running twice).
 --
---   kind  'welcome' | 'receipt' | 'remind5' | 'remind1' | 'expired'
+--   kind  'hello' (Welcome to Mako) | 'welcome' (to Pro) | 'receipt' | 'remind5' | 'remind1' | 'expired'
 --   ref   what the email is about: the payment tx for welcome/receipt, the
 --         paid_until date for reminders (a renewal moves paid_until, so the
---         next period gets its own reminders)
+--         next period gets its own reminders), the user id for hello
 --
 -- Same pattern as the other billing tables: RLS on, no policies, every
 -- function checks the MAKO_PREFS_TOKEN secret.
@@ -15,13 +15,20 @@
 create table if not exists public.billing_emails (
   id bigserial primary key,
   user_id text not null,
-  kind text not null check (kind in ('welcome', 'receipt', 'remind5', 'remind1', 'expired')),
+  kind text not null check (kind in ('hello', 'welcome', 'receipt', 'remind5', 'remind1', 'expired')),
   ref text not null,
   sent_at timestamptz not null default now(),
   unique (kind, ref)
 );
 alter table public.billing_emails enable row level security;
 create index if not exists billing_emails_user on public.billing_emails (user_id, sent_at desc);
+
+-- Everyone already using Mako counts as greeted, so they don't get a late welcome.
+insert into public.billing_emails (user_id, kind, ref)
+select user_id, 'hello', user_id from public.user_prefs
+union
+select user_id, 'hello', user_id from public.billing_accounts
+on conflict (kind, ref) do nothing;
 
 -- Reserve an email before sending it. true = go ahead, false = already sent.
 create or replace function public.billing_email_claim(p_token text, p_user text, p_kind text, p_ref text)

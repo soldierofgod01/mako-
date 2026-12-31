@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════
-// Billing email templates. Plain and light: dark text on white, the star,
+// Email templates. Plain and light: dark text on white, the star,
 // one button at most. Table layout + inline styles because email clients
 // ignore most CSS. Every email has a plain-text version too.
 // ════════════════════════════════════════════════════════════════
@@ -24,7 +24,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 type Row = [string, string];
 
-function layout(opts: { title: string; paras: string[]; rows?: Row[]; list?: string[]; button?: { label: string; href: string } }) {
+function layout(opts: { title: string; paras: string[]; rows?: Row[]; list?: string[]; button?: { label: string; href: string }; footer?: string }) {
   const p = (t: string) => `<p style="margin:0 0 14px;font-size:15px;line-height:1.55;color:#3a3a40">${t}</p>`;
   const rows = opts.rows?.length
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:6px 0 20px;border-top:1px solid #ececef">${opts.rows
@@ -47,11 +47,11 @@ function layout(opts: { title: string; paras: string[]; rows?: Row[]; list?: str
 <h1 style="margin:0 0 16px;font-size:21px;line-height:1.3;font-weight:600;color:#111114">${esc(opts.title)}</h1>
 ${opts.paras.map(p).join("")}${list}${rows}${button}
 </td></tr>
-<tr><td style="padding:0 32px 28px;font-family:Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#9a9aa2">Questions about your plan or a payment? Reply to this email or write to <a href="mailto:${REPLY_TO}" style="color:#77777f">${REPLY_TO}</a>.</td></tr>
+<tr><td style="padding:0 32px 28px;font-family:Inter,-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#9a9aa2">${opts.footer ? esc(opts.footer) : `Questions about your plan or a payment? Reply to this email or write to <a href="mailto:${REPLY_TO}" style="color:#77777f">${REPLY_TO}</a>.`}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
-function text(opts: { title: string; paras: string[]; rows?: Row[]; list?: string[]; button?: { label: string; href: string } }) {
+function text(opts: { title: string; paras: string[]; rows?: Row[]; list?: string[]; button?: { label: string; href: string }; footer?: string }) {
   const strip = (s: string) => s.replace(/<[^>]+>/g, "");
   return [
     opts.title,
@@ -60,7 +60,7 @@ function text(opts: { title: string; paras: string[]; rows?: Row[]; list?: strin
     ...(opts.list?.length ? [...opts.list.map((l) => `- ${l}`), ""] : []),
     ...(opts.rows?.length ? [...opts.rows.map(([k, v]) => `${k}: ${v}`), ""] : []),
     ...(opts.button ? [`${opts.button.label}: ${opts.button.href}`, ""] : []),
-    `Questions? Reply to this email or write to ${REPLY_TO}.`,
+    opts.footer ?? `Questions? Reply to this email or write to ${REPLY_TO}.`,
   ].join("\n");
 }
 
@@ -99,6 +99,21 @@ function receiptRows(p: PaymentInfo): Row[] {
     ["Pro until", fmtDate(p.ends)],
     ...(ref ? ([["Reference", ref.length > 22 ? `${ref.slice(0, 10)}…${ref.slice(-8)}` : ref]] as Row[]) : []),
   ];
+}
+
+/** First time someone gets into the app. Drop "one of the first people in" when sign-ups open. */
+export function helloEmail() {
+  return build("You're in. Welcome to Mako", {
+    title: "Welcome to Mako",
+    paras: [
+      "Glad you're here. You're one of the first people in.",
+      "You can get delta, open interest and funding anywhere. Knowing what they mean for the coin in front of you is the hard part. That's why we built Mako.",
+      "Start with BTC in the Terminal. You'll see how far price could move in the next 4 hours, and whether buyers or sellers are in control right now.",
+      "Something confusing or missing? Reply and tell us. We read every one, and it shapes what we build next.",
+    ],
+    button: { label: "Open BTC in the Terminal", href: `${APP}/?chart=BTC` },
+    footer: "Mako works best on a laptop.",
+  });
 }
 
 export function welcomeEmail(p: PaymentInfo) {
