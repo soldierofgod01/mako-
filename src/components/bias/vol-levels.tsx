@@ -49,7 +49,7 @@ export function OptionsLevelsCard({ vol, spot }: { vol: VolState; spot: number |
     ...(m30 ? [{ name: "30 days", lo: m30.lo, hi: m30.hi }] : []),
   ];
   return (
-    <section data-pop-rest="" className="xl:col-span-6 relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4">
+    <section data-pop="" className="xl:col-span-6 relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h3 className={CARD_TITLE}>{vol.coin} Options Levels</h3>
@@ -276,7 +276,7 @@ export function OiExpiryCard({ coin, rows: all, spot, thin, className }: { coin:
   if (!rows.length) return null;
   const { head, sub } = oiExpiryRead(rows, spot);
   return (
-    <section data-pop-rest="" className={cn("relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4", className)}>
+    <section data-pop="" className={cn("relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4", className)}>
       <h3 className={CARD_TITLE}>{coin} Open Interest by Expiry</h3>
       <p className={CARD_HEAD}>{head}</p>
       <p className="mt-1.5 ds-num text-[13px] leading-[1.45] text-txt-secondary">{sub}</p>
