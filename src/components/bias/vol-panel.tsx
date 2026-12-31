@@ -10,7 +10,7 @@ import { XYChart } from "@/components/analytics/mini-chart";
 import { Surface3D, SurfaceHeatmap, SurfaceToggle, surfaceRead } from "@/components/bias/vol-surface";
 import { ExpectedRangeCard, type ConeNode } from "@/components/bias/vol-cone";
 import { OiExpiryCard, OptionsLevelsCard } from "@/components/bias/vol-levels";
-import { CenterBar, DistanceTrack, RangeMeter, ShareBar, SplitBar, WindowBars } from "@/components/bias/vol-tile-viz";
+import { CenterBar, RangeMeter, ShareBar, SplitBar, WindowBars } from "@/components/bias/vol-tile-viz";
 
 // ════════════════════════════════════════════════════════════════
 // Volatility tab — implied vs realised vol, skew, term structure and what
@@ -28,8 +28,6 @@ const fmtExp = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "
 
 /** Value colour only where it has a side: skew (orange = puts bid, cyan = calls bid). */
 type Tone = "puts" | "calls" | undefined;
-/** "+1.2% from price", or "at price" when it would round to ±0.0%. */
-const fromPrice = (d: number) => (Math.abs(d) < 0.05 ? "at price" : `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)}% from price`);
 
 export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; view: "vol" | "pos" }) {
   const s = vol.surface;
@@ -79,7 +77,7 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
       label: "IV − RV",
       value: pts(sp),
       sub: `${ivLabel} vs 30d realised`,
-      viz: <CenterBar v={sp} span={30} neg="#4C8DFF" pos="#B26BFF" negLabel="realised" posLabel="implied" />,
+      viz: <CenterBar v={sp} span={30} neg="#4C8DFF" pos="#E4E4E7" negLabel="realised" posLabel="implied" />,
       read: sp > 5 ? "Options are pricing in more movement than price is delivering." : sp < -5 ? "Price is moving more than options are pricing in." : "Options are pricing roughly what price is delivering.",
     });
   }
@@ -120,37 +118,8 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
       }
     }
     // Dealer long/short gamma is NOT shown: tested Nov 2026, the usual "customers buy puts,
-    // sell calls" assumption was ~50/50 on Deribit and backwards on near-dated flow. Only the
-    // unsigned concentration (straight from open interest) is shown until tape-based
-    // positioning exists.
-    if (spot) {
-      const near = s.gex.filter((g) => Math.abs(g.strike - spot) / spot <= 0.1).sort((a, b) => b.abs - a.abs);
-      const top = near[0];
-      if (top) {
-        const dist = ((top.strike - spot) / spot) * 100;
-        tiles.push({
-          label: "Gamma concentration",
-          value: fmtStrike(top.strike),
-          sub: `${usd(top.abs)} per 1% · ${fromPrice(dist)}`,
-          viz: <DistanceTrack pct={dist} color="#2BD4D9" />,
-          read: "Strike with the most option gamma near price — where hedging flows are heaviest. Counts every expiry.",
-          pos: true,
-        });
-      }
-    }
-    // Next Friday (weekly) expiry, same as the Options levels card and chart; the nearest daily's max pain was noise.
-    const pain = s.weeklyPain ?? s.maxPain;
-    if (pain && spot) {
-      const dist = ((pain.strike - spot) / spot) * 100;
-      tiles.push({
-        label: `Max pain · ${fmtExp(pain.expiry)}`,
-        value: fmtStrike(pain.strike),
-        sub: fromPrice(dist),
-        viz: <DistanceTrack pct={dist} />,
-        read: "Strike where most options expire worthless. Pull matters most in the final day.",
-        pos: true,
-      });
-    }
+    // sell calls" assumption was ~50/50 on Deribit and backwards on near-dated flow. Walls and
+    // max pain are on the charts below (vol-levels.tsx), so they have no tile of their own.
   }
 
   return (
@@ -162,7 +131,7 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
         </div>
       )}
       {/* Compact stat strip — value + one read line, no stretched boxes. */}
-      <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <div className={cn("mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3", view === "vol" && "xl:grid-cols-4")}>
         {tiles.filter((t) => (view === "pos") === !!t.pos).map((t, i) => (
           <div key={t.label} data-pop="" className="rounded-lg border border-border bg-tile px-4 py-3 flex flex-col mako-rise" style={{ animationDelay: `${i * 50}ms` }}>
             <h3 className={cn(CARD_TITLE, "truncate")}>{t.label}</h3>
@@ -205,7 +174,7 @@ function realisedRead(d1: number | null | undefined, d7: number | null | undefin
 
 // ─── Charts (Analytics) ─────────────────────────────────────────
 
-const IV_C = "#B26BFF", RV_C = "#4C8DFF", CALL_C = "#2BD4D9", PUT_C = "#F0643C";
+const IV_C = "#E4E4E7", RV_C = "#4C8DFF", CALL_C = "#2BD4D9", PUT_C = "#F0643C";
 
 function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; view: "vol" | "pos" }) {
   const s = vol.surface;

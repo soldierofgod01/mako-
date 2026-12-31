@@ -1,10 +1,10 @@
 "use client";
 // Small visuals for the Volatility stat tiles: one per tile, ~24px tall, same muted
-// labels everywhere. Colours follow the page: violet = implied vol, blue = realised,
+// labels everywhere. Colours follow the page: silver = implied vol, blue = realised,
 // orange = puts, cyan = calls.
 
 const MONO = "ds-num text-[11px] text-txt-muted";
-const IV_C = "#B26BFF", RV_C = "#4C8DFF", PUT_C = "#F0643C", CALL_C = "#2BD4D9";
+const IV_C = "#E4E4E7", RV_C = "#4C8DFF", PUT_C = "#F0643C", CALL_C = "#2BD4D9";
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x));
 
 /** Where a value sits between a low and a high (DVOL's past year). */
@@ -14,7 +14,7 @@ export function RangeMeter({ at, lo, hi }: { at: number; lo: string; hi: string 
       <span>{lo}</span>
       <span className="relative flex-1 h-[4px] rounded-full bg-white/[0.08]">
         <span className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${at}%`, background: `linear-gradient(90deg, ${IV_C}40, ${IV_C}cc)` }} />
-        <span className="absolute top-1/2 h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#E8DAFF] shadow-[0_0_8px_rgba(178,107,255,0.8)]" style={{ left: `${at}%` }} />
+        <span className="absolute top-1/2 h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#F4F4F5] shadow-[0_0_8px_rgba(228,228,231,0.5)]" style={{ left: `${at}%` }} />
       </span>
       <span>{hi}</span>
     </div>
@@ -87,22 +87,6 @@ export function TermSpark({ pts }: { pts: { days: number; iv: number }[] }) {
       <circle cx={X(a.days)} cy={Y(a.iv)} r={2.6} fill={IV_C} />
       <circle cx={X(b.days)} cy={Y(b.iv)} r={2.6} fill={IV_C} />
     </svg>
-  );
-}
-
-/** A strike's distance from price on a ±range track (gamma, max pain). */
-export function DistanceTrack({ pct, range = 10, color = "#E4E4E7" }: { pct: number; range?: number; color?: string }) {
-  const f = clamp01((pct + range) / (2 * range)) * 100;
-  return (
-    <div className={`flex items-center gap-2 ${MONO}`}>
-      <span>−{range}%</span>
-      <span className="relative flex-1 h-[4px] rounded-full bg-white/[0.08]">
-        <span className="absolute top-[-4px] left-1/2 -translate-x-1/2 h-[12px] w-[2px] rounded-full bg-white/45" />
-        <span className="absolute inset-y-0 rounded-full bg-white/20" style={{ left: `${Math.min(50, f)}%`, width: `${Math.abs(f - 50)}%` }} />
-        <span className="absolute top-1/2 h-[10px] w-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full" style={{ left: `${f}%`, background: color, boxShadow: `0 0 8px ${color}99` }} />
-      </span>
-      <span>+{range}%</span>
-    </div>
   );
 }
 

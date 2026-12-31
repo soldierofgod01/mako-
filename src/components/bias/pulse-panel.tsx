@@ -56,7 +56,7 @@ const OV = { blue: "#4C8DFF", violet: "#B26BFF", amber: "#F5B83D", cyan: "#2BD4D
 const METRIC_C: Record<string, string> = {
   momentum: OV.blue, volume: OV.blue, rv7: OV.blue, // Overview price/volume, Volatility RV
   oi: OV.violet, funding: OV.amber,                  // Overview OI / funding
-  ivrv: OV.violet,                                   // Volatility IV
+  ivrv: "#E4E4E7",                                   // Volatility IV
 };
 /** Oscillators read best as lines; levels as areas; per-day totals as bars. */
 const KIND: Record<string, SeriesSpec["kind"]> = { oi: "area", volume: "histogram", cvd: "histogram", funding: "baseline", ivrv: "baseline" };
