@@ -27,9 +27,10 @@ const FONT = "Inter, -apple-system, BlinkMacSystemFont, sans-serif";
 //   CARD_HEAD   the one-line answer on a tab's main card
 //   CARD_VALUE  the number on a stat tile or reading
 //   CARD_READ   the plain-English line under any of them
-export const CARD_TITLE = "text-[15px] leading-5 font-semibold tracking-[-0.01em] text-txt-primary";
-export const CARD_HEAD = "mt-1 ds-num text-[24px] leading-[1.1] font-semibold tracking-[-0.02em] text-txt-primary";
-export const CARD_VALUE = "ds-num text-[20px] leading-7 font-semibold tracking-[-0.01em] whitespace-nowrap";
+// Weights step 500 / 700 / 400, so the title never competes with the answer under it.
+export const CARD_TITLE = "text-[15px] leading-5 font-medium tracking-[-0.01em] text-txt-primary";
+export const CARD_HEAD = "mt-1 ds-num text-[24px] leading-[1.1] font-bold tracking-[-0.02em] text-txt-primary";
+export const CARD_VALUE = "ds-num text-[20px] leading-7 font-bold tracking-[-0.01em] whitespace-nowrap";
 export const CARD_READ = "text-[13px] leading-[1.45] text-txt-secondary";
 
 export function Panel({ title, note, legend, children, height = 230, action, className, read, rise, flat }: {
