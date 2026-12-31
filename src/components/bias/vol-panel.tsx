@@ -255,8 +255,7 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
   }
   if (cone && spot && vol.price && vol.price.length > 10) cards.push(
     <ExpectedRangeCard key={`cone-${coin}`} className="xl:col-span-6" coin={coin} spot={spot} nodes={cone.nodes}
-      // Candles are stamped at their open; plot each close at the time it closed.
-      price={vol.price.map((p) => ({ t: Math.min(p.t + 4 * 3_600_000, now), c: p.c }))} now={now} source={cone.source} />,
+      price={vol.price} now={now} source={cone.source} />,
   );
   // Options levels: walls, max pain, ±1σ ranges — same numbers as the Terminal chart indicator.
   if (spot && vol.coverage !== "none") cards.push(<OptionsLevelsCard key="levels" vol={vol} spot={spot} />);

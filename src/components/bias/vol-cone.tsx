@@ -17,7 +17,24 @@ import { cn } from "@/lib/utils";
 export interface ConeNode { days: number; expiry: number; sigma: number /* annual, decimal */; label: string }
 
 const DAY = 86_400_000;
-const BAND = "#B26BFF";
+const H4 = DAY / 6;
+/** Neutral silver: the candles carry the colour, and it stays clear of the call and put colours. */
+const BAND = "#E4E4E7";
+const UP = "#1FB880", DOWN = "#EF4444";
+/** 4h candle, stamped at its open. */
+export interface Candle { t: number; o: number; h: number; l: number; c: number }
+
+/** Merges 4h candles into `n` × 4h ones on UTC boundaries, so they stay wide enough to read. */
+export function mergeCandles(rows: Candle[], n: number): Candle[] {
+  if (n <= 1) return rows;
+  const out: Candle[] = [];
+  for (const k of rows) {
+    const t = Math.floor(k.t / (n * H4)) * n * H4, last = out[out.length - 1];
+    if (last?.t === t) { last.h = Math.max(last.h, k.h); last.l = Math.min(last.l, k.l); last.c = k.c; }
+    else out.push({ ...k, t });
+  }
+  return out;
+}
 const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 
 export function fmtPx(v: number): string {
@@ -101,7 +118,7 @@ function useTween(target: number[], ms = 420): number[] {
 const signed = (m: number) => `${m >= 0 ? "+" : "−"}${Math.abs((Math.exp(m) - 1) * 100).toFixed(1)}%`;
 
 export function ExpectedRangeCard({ coin, price, spot, nodes, now, source = "options", className }: {
-  coin: string; price: { t: number; c: number }[]; spot: number; nodes: ConeNode[]; now: number; source?: "options" | "realised"; className?: string;
+  coin: string; price: Candle[]; spot: number; nodes: ConeNode[]; now: number; source?: "options" | "realised"; className?: string;
 }) {
   const horizons = coneHorizons(nodes);
   const [pick, setPick] = useState<Horizon>("30D");
@@ -132,8 +149,8 @@ export function ExpectedRangeCard({ coin, price, spot, nodes, now, source = "opt
         <Cone price={price} spot={spot} nodes={nodes} now={now} end={hz.node} past={hz.past} hot={shown.some((n) => n.expiry === hot) ? hot : null} setHot={setHot} />
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-txt-secondary">
-        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: BAND, opacity: 0.65 }} />1σ, about 68%</span>
-        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: BAND, opacity: 0.25 }} />2σ, about 95%</span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: BAND, opacity: 0.5 }} />1σ, about 68%</span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: BAND, opacity: 0.18 }} />2σ, about 95%</span>
         <span className="text-txt-muted">{source === "options" ? "From each expiry's at-the-money implied vol" : "From 30-day realised vol"}</span>
       </div>
       <div className="mt-3 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-[repeat(var(--n),minmax(0,1fr))] gap-2" style={{ "--n": dates.length } as React.CSSProperties}>
@@ -157,19 +174,19 @@ export function ExpectedRangeCard({ coin, price, spot, nodes, now, source = "opt
 }
 
 function Cone({ price, spot, nodes, now, end, past, hot, setHot }: {
-  price: { t: number; c: number }[]; spot: number; nodes: ConeNode[]; now: number; end: ConeNode; past: number; hot: number | null; setHot: (e: number | null) => void;
+  price: Candle[]; spot: number; nodes: ConeNode[]; now: number; end: ConeNode; past: number; hot: number | null; setHot: (e: number | null) => void;
 }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
   const [hx, setHx] = useState<number | null>(null); // cursor over the past side
   const gid = useId().replace(/:/g, "");
   const back = Math.min(past, (now - price[0].t) / DAY);
-  const inView = (from: number) => price.filter((p) => p.t <= now && p.t >= now - from * DAY).map((p) => p.c);
+  const inView = (from: number) => price.filter((p) => p.t < now && p.t + H4 >= now - from * DAY).flatMap((p) => [p.h, p.l]);
   const endS = coneSigma(nodes, end.days);
   const seen = [...inView(back), spot];
   const ys = niceScale(Math.min(...seen, spot * Math.exp(-2 * endS)), Math.max(...seen, spot * Math.exp(2 * endS)));
   const [vBack, vFwd, yLo, yHi] = useTween([back, end.days, ys.lo, ys.hi]);
 
-  const L = 46, R = 112, T = 8, B = 24;
+  const L = 46, R = 124, T = 8, B = 24;
   const pw = Math.max(1, w - L - R), ph = Math.max(1, h - T - B);
   const perDay = pw / (vBack + vFwd); // one scale for past and future
   const nowX = L + vBack * perDay;
@@ -183,8 +200,14 @@ function Cone({ price, spot, nodes, now, end, past, hot, setHot }: {
     return `${X(d).toFixed(1)},${Y(spot * Math.exp(k * coneSigma(nodes, d))).toFixed(1)}`;
   });
   const band = (k: number) => `M${edge(k).join("L")}L${edge(-k).reverse().join("L")}Z`;
-  const hist = price.filter((p) => p.t <= now && dayOf(p.t) >= -vBack);
-  const line = `M${[...hist.map((p) => `${X(dayOf(p.t)).toFixed(1)},${Y(p.c).toFixed(1)}`), `${nowX.toFixed(1)},${Y(spot).toFixed(1)}`].join("L")}`;
+  // Candles: sized for the horizon being shown (not mid-zoom), the forming one closes at the live price.
+  const slot = (pw / (back + end.days)) / 6;
+  const group = [1, 2, 3, 6].find((n) => slot * n >= 4.5) ?? 6;
+  const past4h = price.filter((p) => p.t < now);
+  const live = past4h.map((p, i) => (i === past4h.length - 1 && p.t + H4 >= now ? { ...p, c: spot, h: Math.max(p.h, spot), l: Math.min(p.l, spot) } : p));
+  const hist = mergeCandles(live, group).filter((p) => dayOf(p.t) >= -vBack);
+  const midX = (p: Candle) => X((dayOf(p.t) + Math.min(0, dayOf(p.t + group * H4))) / 2);
+  const cw = Math.max(1.5, (perDay * group / 6) * 0.68);
   const shown = nodes.filter((n) => n.days <= vFwd + 0.01);
 
   // Dates: now first, then expiries from the far end in, then the past; none may touch.
@@ -195,14 +218,16 @@ function Cone({ price, spot, nodes, now, end, past, hot, setHot }: {
   const midnight = Math.floor(now / DAY) * DAY;
   for (let t = midnight - (every - 1) * DAY; dayOf(t) >= -vBack; t -= every * DAY) push(dayOf(t), fmtDate(t));
 
-  // Values at the right edge, kept at least 15px apart on quiet coins.
+  // Values at the right edge, kept at least 20px apart (a tag's height) on quiet coins.
   const ends = [2, 1, 0, -1, -2].map((k) => ({ k, v: spot * Math.exp(k * endS), y: Y(spot * Math.exp(k * endS)) }));
-  for (let i = 1; i >= 0; i--) ends[i].y = Math.min(ends[i].y, ends[i + 1].y - 15);
-  for (let i = 3; i < 5; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 15);
+  for (let i = 1; i >= 0; i--) ends[i].y = Math.min(ends[i].y, ends[i + 1].y - 20);
+  for (let i = 3; i < 5; i++) ends[i].y = Math.max(ends[i].y, ends[i - 1].y + 20);
+
+  const tagW = 12 + 7 * Math.max(...ends.map((e) => fmtPx(e.v).length));
 
   const at = shown.find((n) => n.expiry === hot) ?? null;
   const atS = at ? coneSigma(nodes, at.days) : 0;
-  const px = hx != null && hist.length ? hist.reduce((b, p) => (Math.abs(X(dayOf(p.t)) - hx) < Math.abs(X(dayOf(b.t)) - hx) ? p : b), hist[0]) : null;
+  const px = hx != null && hist.length ? hist.reduce((b, p) => (Math.abs(midX(p) - hx) < Math.abs(midX(b) - hx) ? p : b), hist[0]) : null;
   const num = "var(--font-mono, ui-monospace)";
   const leave = () => { setHx(null); setHot(null); };
 
@@ -217,7 +242,7 @@ function Cone({ price, spot, nodes, now, end, past, hot, setHot }: {
       {w > 0 && h > 0 && (
         <svg width={w} height={h} className="block absolute inset-0" style={{ fontVariantNumeric: "tabular-nums" }}>
           <defs>
-            {[["b1", 0.42, 0.2], ["b2", 0.17, 0.07]].map(([id, a, b]) => (
+            {[["b1", 0.2, 0.1], ["b2", 0.08, 0.035]].map(([id, a, b]) => (
               <linearGradient key={id} id={`${gid}-${id}`} x1="0" x2="1" y1="0" y2="0">
                 <stop offset="0%" stopColor={BAND} stopOpacity={a} /><stop offset="100%" stopColor={BAND} stopOpacity={b} />
               </linearGradient>
@@ -240,16 +265,27 @@ function Cone({ price, spot, nodes, now, end, past, hot, setHot }: {
               <path d={`M${edge(1).join("L")}M${edge(-1).join("L")}`} fill="none" stroke={BAND} strokeWidth={1.5} />
               <line x1={nowX} x2={L + pw} y1={Y(spot)} y2={Y(spot)} stroke="rgba(255,255,255,0.22)" strokeDasharray="3 4" />
             </g>
-            <path className="mako-reveal" d={line} fill="none" stroke="#E4E4E7" strokeWidth={2} strokeLinejoin="round" />
+            <g className="mako-reveal">
+              {hist.map((p) => {
+                const x = midX(p), top = Y(Math.max(p.o, p.c)), c = p.c >= p.o ? UP : DOWN;
+                return (
+                  <g key={p.t} opacity={px && px.t !== p.t ? 0.55 : 1}>
+                    <line x1={x} x2={x} y1={Y(p.h)} y2={Y(p.l)} stroke={c} />
+                    <rect x={x - cw / 2} y={top} width={cw} height={Math.max(1, Y(Math.min(p.o, p.c)) - top)} fill={c} />
+                  </g>
+                );
+              })}
+            </g>
           </g>
           <circle cx={nowX} cy={Y(spot)} r={9} fill="#E4E4E7" opacity={0.16} />
           <circle cx={nowX} cy={Y(spot)} r={4} fill="#EDEDEF" stroke="#0D0D10" strokeWidth={2} />
           <g className="mako-fade" style={{ animationDelay: "700ms" }}>
             {ends.map((e) => (
-              <text key={e.k} x={L + pw + 12} y={e.y + 4} fontSize={12} fontFamily={num} opacity={at && at !== end ? 0.45 : 1}>
-                <tspan className={Math.abs(e.k) === 1 ? "fill-txt-primary" : "fill-txt-secondary"} fontWeight={Math.abs(e.k) === 1 ? 600 : 400}>{fmtPx(e.v)}</tspan>
-                <tspan dx={6} className="fill-txt-muted">{e.k ? signed(e.k * endS) : "now"}</tspan>
-              </text>
+              <g key={e.k} opacity={at && at !== end ? 0.45 : 1} fontSize={12} fontFamily={num}>
+                {Math.abs(e.k) === 1 && <rect x={L + pw + 9} y={e.y - 10} width={tagW} height={20} rx={6} fill={BAND} />}
+                <text x={L + pw + 9 + tagW / 2} y={e.y + 4} textAnchor="middle" fill={Math.abs(e.k) === 1 ? "#0D0D10" : "#B4B4BA"} fontWeight={Math.abs(e.k) === 1 ? 600 : 400}>{fmtPx(e.v)}</text>
+                <text x={L + pw + 15 + tagW} y={e.y + 4} className="fill-txt-muted">{e.k ? signed(e.k * endS) : "now"}</text>
+              </g>
             ))}
           </g>
           {xl.map((t) => (
@@ -264,22 +300,17 @@ function Cone({ price, spot, nodes, now, end, past, hot, setHot }: {
             return (
               <g key={k}>
                 <circle cx={x} cy={y} r={4.5} fill={BAND} stroke="#0D0D10" strokeWidth={2} />
-                {at && at !== end && <text x={left ? x - 9 : x + 9} y={k > 0 ? y - 9 : y + 18} textAnchor={left ? "end" : "start"} fontSize={12} fontWeight={600} fontFamily={num} className="fill-txt-primary" stroke="#0D0D10" strokeWidth={3} paintOrder="stroke">{fmtPx(spot * Math.exp(k * s))}</text>}
+                {at && at !== end && <text x={left ? x - 9 : x + 9} y={k > 0 ? y - 10 : y + 19} textAnchor={left ? "end" : "start"} fontSize={12} fontWeight={600} fontFamily={num} className="fill-txt-primary" stroke="#0D0D10" strokeWidth={3} paintOrder="stroke">{fmtPx(spot * Math.exp(k * s))}</text>}
               </g>
             );
           })}
-          {px && (
-            <g>
-              <line x1={X(dayOf(px.t))} x2={X(dayOf(px.t))} y1={T} y2={T + ph} stroke="rgba(255,255,255,0.2)" />
-              <circle cx={X(dayOf(px.t))} cy={Y(px.c)} r={4} fill="#E4E4E7" stroke="#0D0D10" strokeWidth={2} />
-            </g>
-          )}
         </svg>
       )}
       {px && (
-        <div className="pointer-events-none absolute top-1 ds-num text-[12px] bg-elevated-2 rounded-md px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap" style={{ left: Math.max(4, Math.min((hx ?? 0) + 14, w - 190)) }}>
-          <div className="text-txt-secondary">{new Date(px.t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })}</div>
-          <div className="text-txt-primary">{fmtPx(px.c)}</div>
+        <div className="pointer-events-none absolute top-1 ds-num text-[12px] bg-elevated-2 rounded-md px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap" style={{ left: Math.max(4, Math.min((hx ?? 0) + 14, w - 200)) }}>
+          <div className="text-txt-secondary">{new Date(px.t).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })} · {group * 4 === 24 ? "1d" : `${group * 4}h`}</div>
+          <div className="text-txt-primary">Open {fmtPx(px.o)} · Close {fmtPx(px.c)}</div>
+          <div className="text-txt-muted">High {fmtPx(px.h)} · Low {fmtPx(px.l)}</div>
         </div>
       )}
     </div>
