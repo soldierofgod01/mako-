@@ -49,7 +49,7 @@ export function OptionsLevelsCard({ vol, spot }: { vol: VolState; spot: number |
     ...(m30 ? [{ name: "30 days", lo: m30.lo, hi: m30.hi }] : []),
   ];
   return (
-    <section data-pop="" className="xl:col-span-6 relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4">
+    <section data-pop-rest="" className="xl:col-span-6 relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h3 className={CARD_TITLE}>{vol.coin} Options Levels</h3>
@@ -97,12 +97,28 @@ export function levelsRead(v: LevelsView, coin: string): { head: string; sub: st
   return { head: range ? `${coin} ${range}` : `${coin} at ${steady(v.spot)}`, sub: parts.join(" ") };
 }
 
+/** Cursor position for a chart that lights up around it. `x` is where the cursor is right now, never eased,
+ *  so nothing trails behind; only arriving and leaving fade (`on` runs 0 to 1). */
+function useCursorLight() {
+  const [x, setX] = useState<number | null>(null);
+  const [last, setLast] = useState(0);
+  const [on] = useTween([x == null ? 0 : 1], 180);
+  return {
+    x: x ?? last, on,
+    move: (e: React.PointerEvent<HTMLDivElement>) => { const v = e.clientX - e.currentTarget.getBoundingClientRect().left; setX(v); setLast(v); },
+    leave: () => setX(null),
+  };
+}
+/** 1 under the cursor, easing to 0 at `reach` px away: neighbours hand over gradually instead of switching. */
+const glow = (d: number, reach: number) => { const t = Math.min(1, Math.max(0, (1 - Math.abs(d) / reach) * 1.35)); return t * t * (3 - 2 * t); };
+const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
 interface PricedRange { name: string; lo: number; hi: number }
 
 /** Calls up, puts down at each strike; price is one line; priced ranges sit under the strikes on the same scale. */
 function Skyline({ v, strikes, ranges }: { v: LevelsView; strikes: StrikeGamma[]; ranges: PricedRange[] }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
-  const [cur, setCur] = useState<number | null>(null);
+  const { x: cx, on, move, leave } = useCursorLight();
   const gid = useId().replace(/:/g, "");
 
   // Window: every range, plus levels that aren't too far away to be worth the space.
@@ -121,12 +137,15 @@ function Skyline({ v, strikes, ranges }: { v: LevelsView; strikes: StrikeGamma[]
   const base = top + maxC * k;
   const gap = rows.reduce((m, r, i) => (i ? Math.min(m, X(r.strike) - X(rows[i - 1].strike)) : m), 60);
   const barW = Math.max(2, Math.min(26, gap * 0.62));
-  const hot = cur != null ? rows.find((r) => r.strike === cur) ?? null : null;
+  const hot = on > 0 && rows.length ? rows.reduce((m, r) => (Math.abs(X(r.strike) - cx) < Math.abs(X(m.strike) - cx) ? r : m), rows[0]) : null;
+  const near01 = (p: number) => glow(X(p) - cx, Math.max(44, gap * 1.6));
+  const lit = (p: number, rest: number) => mix(rest, mix(0.32, 1, near01(p)), on);
+  const curX = Math.min(Math.max(cx, 24), w - 24), curP = lo + ((curX - L) / Math.max(1, w - L - R)) * (hi - lo);
 
-  // Strike labels: the levels and the hovered strike first, then round prices.
+  // Strike labels: the levels first, then round prices.
   const labels: { p: number; strong: boolean }[] = [];
   const put = (p: number, strong: boolean, room: number) => { if (inside(p) && !labels.some((q) => Math.abs(X(q.p) - X(p)) < room)) labels.push({ p, strong }); };
-  for (const p of [hot?.strike, v.call?.strike, v.put?.strike, v.pain?.strike]) if (p != null) put(p, true, 34);
+  for (const p of [v.call?.strike, v.put?.strike, v.pain?.strike]) if (p != null) put(p, true, 34);
   if (w > 0) for (const p of niceScale(lo, hi, Math.max(2, Math.floor((w - L - R) / 70))).ticks) put(p, false, 46);
 
   const spotX = X(v.spot);
@@ -149,8 +168,8 @@ function Skyline({ v, strikes, ranges }: { v: LevelsView; strikes: StrikeGamma[]
     const fits = up ? x + len < w : x - len > 0;
     const y = up ? base - (r?.call ?? 0) * k - 10 : base + (r?.put ?? 0) * k + 20;
     return (
-      <text key={side} textAnchor={up === fits ? "start" : "end"} fontSize={13} fontFamily={NUM} opacity={hot && hot.strike !== wall.strike ? 0.5 : 1} stroke="#0D0D10" strokeWidth={5} strokeLinejoin="round" paintOrder="stroke"
-        style={{ transform: `translate(${fits ? x : up ? w - 2 : 2}px,${y}px)`, transition: `transform 320ms ${EASE}, opacity 140ms` }}>
+      <text key={side} textAnchor={up === fits ? "start" : "end"} fontSize={13} fontFamily={NUM} opacity={mix(1, mix(0.55, 1, near01(wall.strike)), on)} stroke="#0D0D10" strokeWidth={5} strokeLinejoin="round" paintOrder="stroke"
+        style={{ transform: `translate(${fits ? x : up ? w - 2 : 2}px,${y}px)`, transition: `transform 320ms ${EASE}` }}>
         <tspan fontWeight={600} className="fill-txt-primary">{name} {fmtPx(wall.strike)}</tspan>
         <tspan dx={8} className="fill-txt-secondary">{note}</tspan>
       </text>
@@ -158,12 +177,7 @@ function Skyline({ v, strikes, ranges }: { v: LevelsView; strikes: StrikeGamma[]
   };
 
   return (
-    <div ref={ref} className="relative h-full select-none cursor-crosshair" onPointerLeave={() => setCur(null)}
-      onPointerMove={(e) => {
-        if (!rows.length) return;
-        const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
-        setCur(rows.reduce((m, q) => (Math.abs(X(q.strike) - x) < Math.abs(X(m.strike) - x) ? q : m), rows[0]).strike);
-      }}>
+    <div ref={ref} className="relative h-full select-none cursor-crosshair" onPointerLeave={leave} onPointerMove={move}>
       {w > 0 && h > 0 && (
         <svg width={w} height={h} className="block absolute inset-0" style={{ fontVariantNumeric: "tabular-nums" }}>
           <defs>
@@ -171,13 +185,11 @@ function Skyline({ v, strikes, ranges }: { v: LevelsView; strikes: StrikeGamma[]
             <linearGradient id={`${gid}-p`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={PUT_C} stopOpacity={0.25} /><stop offset="1" stopColor={PUT_C} /></linearGradient>
           </defs>
 
-          <rect x={-(barW + 12) / 2} y={top - 6} width={barW + 12} height={AXIS_Y - top + 12} rx={6} fill="#fff" opacity={hot ? 0.05 : 0} pointerEvents="none"
-            style={{ transform: `translateX(${X(hot?.strike ?? v.spot)}px)`, transition: `transform 140ms ease-out, opacity 140ms` }} />
           {!rows.length && <text x={w / 2} y={(top + bottom) / 2} textAnchor="middle" fontSize={12} className="fill-txt-muted">No gamma at these strikes for this choice.</text>}
           {rows.map((r, i) => {
             const x = X(r.strike) - barW / 2, cH = r.call * k, pH = r.put * k;
-            const o = (side: "call" | "put") => (hot ? (hot.strike === r.strike ? 1 : 0.35) : v[side]?.strike === r.strike ? 1 : 0.6);
-            const t = `opacity 140ms ease-out, y 320ms ${EASE}, height 320ms ${EASE}`;
+            const o = (side: "call" | "put") => lit(r.strike, v[side]?.strike === r.strike ? 1 : 0.6);
+            const t = `y 320ms ${EASE}, height 320ms ${EASE}`;
             return (
               <g key={r.strike}>
                 <g className="mako-grow" style={{ animationDelay: `${i * 14}ms` }}>
@@ -209,10 +221,17 @@ function Skyline({ v, strikes, ranges }: { v: LevelsView; strikes: StrikeGamma[]
 
           <line x1={spotX} x2={spotX} y1={22} y2={h - 6} stroke="#F4F4F5" strokeWidth={1.5} />
           {labels.map(({ p, strong }) => (
-            <text key={p} x={clear(p, fmtPx(p).length * 3.6)} y={AXIS_Y + 4} textAnchor="middle" fontSize={12} fontFamily={NUM} fontWeight={strong ? 600 : 400} stroke="#0D0D10" strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className={strong ? "fill-txt-primary" : "fill-txt-muted"}>{fmtPx(p)}</text>
+            <text key={p} opacity={1 - on * Math.min(1, 3 * glow(X(p) - curX, 64))} x={clear(p, fmtPx(p).length * 3.6)} y={AXIS_Y + 4} textAnchor="middle" fontSize={12} fontFamily={NUM} fontWeight={strong ? 600 : 400} stroke="#0D0D10" strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className={strong ? "fill-txt-primary" : "fill-txt-muted"}>{fmtPx(p)}</text>
           ))}
           {v.pain && !painMerged && inside(v.pain.strike) && (
             <text x={clear(v.pain.strike, 41)} y={AXIS_Y + 19} textAnchor="middle" fontSize={11} fontFamily={NUM} stroke="#0D0D10" strokeWidth={5} strokeLinejoin="round" paintOrder="stroke" className="fill-txt-secondary">Max pain, {fmtExpiry(v.pain.expiry)}</text>
+          )}
+          {on > 0 && (
+            <g opacity={on} pointerEvents="none">
+              <line x1={curX} x2={curX} y1={top - 8} y2={h - 6} stroke="rgba(255,255,255,0.35)" />
+              <rect x={curX - 25} y={AXIS_Y - 10} width={50} height={20} rx={6} fill="#2A2A30" />
+              <text x={curX} y={AXIS_Y + 4} textAnchor="middle" fontSize={12} fontWeight={600} fontFamily={NUM} className="fill-txt-primary">{steady(curP)}</text>
+            </g>
           )}
           {wallTag("call")}
           {wallTag("put")}
@@ -261,7 +280,7 @@ export function OiExpiryCard({ coin, rows: all, spot, thin, className }: { coin:
   const small = all.filter((r) => r.call + r.put > 0).length - rows.length;
   const { head, sub } = oiExpiryRead(rows, spot);
   return (
-    <section data-pop="" className={cn("relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4", className)}>
+    <section data-pop-rest="" className={cn("relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4", className)}>
       <h3 className={CARD_TITLE}>{coin} Open Interest by Expiry</h3>
       <p className="mt-1 ds-num text-[24px] leading-[1.1] font-semibold tracking-[-0.02em] text-txt-primary">{head}</p>
       <p className="mt-1.5 ds-num text-[13px] leading-[1.45] text-txt-secondary">{sub}</p>
@@ -278,49 +297,45 @@ export function OiExpiryCard({ coin, rows: all, spot, thin, className }: { coin:
 /** The strike chart's twin: one column per expiry, calls up and puts down, facts lined up underneath. */
 function ExpirySkyline({ rows, tot, spot, pain }: { rows: ExpiryOi[]; tot: number; spot: number; pain: boolean }) {
   const [ref, w, h] = useSize<HTMLDivElement>();
-  const [cur, setCur] = useState<number | null>(null);
+  const { x: cx, on, move, leave } = useCursorLight();
   const gid = useId().replace(/:/g, "");
   const L = 88, step = Math.max(1, (w - L) / rows.length), X = (i: number) => L + step * (i + 0.5);
   const lines = pain ? 3 : 2, FACT = h - lines * 26 + 14, DATE = FACT - 26, top = 38, bottom = DATE - 46;
   const maxC = Math.max(...rows.map((r) => r.call)), maxP = Math.max(...rows.map((r) => r.put));
   const k = (bottom - top) / (maxC + maxP || 1), base = top + maxC * k;
   const barW = Math.min(44, step * 0.5);
-  const hot = cur != null && cur < rows.length ? cur : null;
   const tight = step < 88;
-  const text = (i: number, y: number, s: string, cls: string, weight = 400, size = 12) => (
-    <text key={`${i}-${y}`} x={X(i)} y={y} textAnchor="middle" fontSize={size} fontWeight={weight} fontFamily={NUM} className={cls}>{s}</text>
+  const text = (i: number, y: number, s: string, o: number, weight = 400, size = 12) => (
+    <text key={`${i}-${y}`} x={X(i)} y={y} textAnchor="middle" fontSize={size} fontWeight={weight} fontFamily={NUM} opacity={o} className="fill-txt-primary">{s}</text>
   );
   return (
-    <div ref={ref} className="relative h-full select-none cursor-crosshair" onPointerLeave={() => setCur(null)}
-      onPointerMove={(e) => {
-        const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
-        setCur(Math.min(rows.length - 1, Math.max(0, Math.floor((x - L) / step))));
-      }}>
+    <div ref={ref} className="relative h-full select-none cursor-crosshair" onPointerLeave={leave} onPointerMove={move}>
       {w > 0 && h > 0 && (
         <svg width={w} height={h} className="block absolute inset-0" style={{ fontVariantNumeric: "tabular-nums" }}>
           <defs>
             <linearGradient id={`${gid}-c`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={CALL_C} /><stop offset="1" stopColor={CALL_C} stopOpacity={0.25} /></linearGradient>
             <linearGradient id={`${gid}-p`} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={PUT_C} stopOpacity={0.25} /><stop offset="1" stopColor={PUT_C} /></linearGradient>
+            <linearGradient id={`${gid}-l`} x1="0" x2="1" y1="0" y2="0"><stop offset="0" stopColor="#fff" stopOpacity={0} /><stop offset="0.5" stopColor="#fff" stopOpacity={0.07} /><stop offset="1" stopColor="#fff" stopOpacity={0} /></linearGradient>
           </defs>
-          <rect x={-(step - 8) / 2} y={18} width={Math.max(0, step - 8)} height={h - 18} rx={6} fill="#fff" opacity={hot != null ? 0.05 : 0} pointerEvents="none"
-            style={{ transform: `translateX(${X(hot ?? 0)}px)`, transition: "transform 140ms ease-out, opacity 140ms" }} />
+          {on > 0 && <rect x={Math.max(L, cx) - step * 0.75} y={0} width={step * 1.5} height={h} fill={`url(#${gid}-l)`} opacity={on} pointerEvents="none" />}
           {rows.map((r, i) => {
-            const t = r.call + r.put, share = (t / tot) * 100, big = share >= 20, on = hot === i;
-            const o = hot != null ? (on ? 1 : 0.35) : big ? 1 : 0.6, x = X(i) - barW / 2;
-            const strong = on || (big && hot == null) ? "fill-txt-primary" : "fill-txt-secondary";
-            const tip = on || share >= 8;
+            const t = r.call + r.put, share = (t / tot) * 100, big = share >= 20, g = glow(X(i) - Math.max(cx, X(0)), step), x = X(i) - barW / 2;
+            const o = mix(big ? 1 : 0.6, mix(0.32, 1, g), on);
+            // Text brightness follows the same light; small columns only show their amounts near the cursor.
+            const t1 = mix(big ? 1 : 0.68, mix(0.6, 1, g), on), t2 = mix(0.68, mix(0.6, 1, g), on);
+            const tip = share >= 8 ? t1 : g * on, wt = big ? 600 : 400;
             return (
               <g key={r.expiry}>
-                <g opacity={o} style={{ transition: "opacity 140ms ease-out" }}>
+                <g opacity={o}>
                   <g className="mako-grow" style={{ animationDelay: `${i * 30}ms` }}><rect x={x} y={base - 1 - r.call * k} width={barW} height={r.call * k} rx={4} fill={`url(#${gid}-c)`} /></g>
                   <g className="mako-grow" style={{ transformOrigin: "50% 0", animationDelay: `${i * 30}ms` }}><rect x={x} y={base + 1} width={barW} height={r.put * k} rx={4} fill={`url(#${gid}-p)`} /></g>
                 </g>
-                {tip && text(i, base - r.call * k - 9, usdShort(r.call * spot), strong, big || on ? 600 : 400)}
-                {tip && text(i, base + r.put * k + 18, usdShort(r.put * spot), strong, big || on ? 600 : 400)}
-                {text(i, DATE, fmtExpiry(r.expiry), strong, 600, 13)}
-                {text(i, FACT, daysLeft(r.days), "fill-txt-secondary")}
-                {text(i, FACT + 26, tight ? usdShort(t * spot) : `${usdShort(t * spot)} · ${share.toFixed(0)}%`, strong, big || on ? 600 : 400)}
-                {pain && text(i, FACT + 52, r.pain == null ? "–" : tight ? fmtPx(r.pain) : `${fmtPx(r.pain)} (${fmtPct(pctFrom(r.pain, spot))})`, strong)}
+                {tip > 0 && text(i, base - r.call * k - 9, usdShort(r.call * spot), tip, wt)}
+                {tip > 0 && text(i, base + r.put * k + 18, usdShort(r.put * spot), tip, wt)}
+                {text(i, DATE, fmtExpiry(r.expiry), t1, 600, 13)}
+                {text(i, FACT, daysLeft(r.days), t2)}
+                {text(i, FACT + 26, tight ? usdShort(t * spot) : `${usdShort(t * spot)} · ${share.toFixed(0)}%`, t1, wt)}
+                {pain && text(i, FACT + 52, r.pain == null ? "–" : tight ? fmtPx(r.pain) : `${fmtPx(r.pain)} (${fmtPct(pctFrom(r.pain, spot))})`, t1)}
               </g>
             );
           })}
