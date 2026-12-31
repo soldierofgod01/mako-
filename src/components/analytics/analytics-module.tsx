@@ -213,7 +213,7 @@ export function AnalyticsModule() {
             <Panel rise={0} title={`${biasCoin} Price`} read={reads?.price}>
               <TimeChart series={S.price} format={(v) => fmtPrice(v)} />
             </Panel>
-            <Panel rise={1} read={reads?.oi} title={`${biasCoin} Open Interest`} note={oiSpan < RANGES[range] * 24 ? `Mako has tracked OI for ${oiSpan < 1 ? `${Math.round(oiSpan * 60)} min` : `${oiSpan.toFixed(1)} h`} (builds to 7 days)` : undefined}>
+            <Panel rise={1} read={reads?.oi} title={`${biasCoin} Open Interest`} note={oiSpan < RANGES[range] * 24 - 1 ? `Mako has tracked OI for ${oiSpan < 1 ? `${Math.round(oiSpan * 60)} min` : `${oiSpan.toFixed(1)} h`} (builds to 7 days)` : undefined}>
               <TimeChart series={S.oi} format={usd} empty="OI history is building — Hyperliquid has no OI history, so Mako records its own every 5 minutes." />
             </Panel>
             <Panel rise={2} title={`${biasCoin} Funding Rate (APR)`} read={reads?.funding} legend={[{ label: "Longs pay", color: C.pos }, { label: "Shorts pay", color: C.neg }]}>

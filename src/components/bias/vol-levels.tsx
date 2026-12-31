@@ -358,9 +358,11 @@ function Runoff({ rows, spot, pain }: { rows: ExpiryOi[]; spot: number; pain: bo
           <g className="mako-reveal">
             {on > 0 ? <><g clipPath={`url(#${gid}-l)`} opacity={mix(1, 0.28, on)}>{shape}</g><g clipPath={`url(#${gid}-r)`}>{shape}</g></> : shape}
           </g>
-          {steps.filter((s) => s.share >= 20 && s.x1 + 118 < w).map((s) => {
+          {steps.filter((s) => s.share >= 20).map((s) => {
+            // The last expiry has no room to its right: its label sits on top of the shape instead.
+            const flush = s.x1 + 118 > w;
             const was = base - s.call * k, is = base - (s.call - s.r.call) * k;
-            return <g key={s.r.expiry} opacity={1 - on * Math.min(1, 3 * glow(s.x1 + 56 - x, 120))}><text x={s.x1 + 12} y={Math.min(was + 14, is - 8)} fontSize={13} fontWeight={600} fontFamily={NUM} className="mako-fade fill-txt-primary" style={{ animationDelay: "500ms" }}>{usdShort((s.r.call + s.r.put) * spot)} expires</text></g>;
+            return <g key={s.r.expiry} opacity={1 - on * Math.min(1, 3 * glow(s.x1 + (flush ? -50 : 56) - x, 120))}><text x={flush ? s.x1 : s.x1 + 12} textAnchor={flush ? "end" : "start"} y={flush ? was - 10 : Math.min(was + 14, is - 8)} fontSize={13} fontWeight={600} fontFamily={NUM} className="mako-fade fill-txt-primary" style={{ animationDelay: "500ms" }}>{usdShort((s.r.call + s.r.put) * spot)} expires</text></g>;
           })}
           {["Expiry", "Size", ...(pain ? ["Max pain"] : [])].map((n, i) => <text key={n} x={0} y={FACT + i * 21} fontSize={12} fontWeight={500} className="fill-txt-secondary">{n}</text>)}
           {named.map((s) => {

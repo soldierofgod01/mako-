@@ -6,7 +6,6 @@ import type { VolState } from "@/lib/vol/use-vol";
 import type { CohortsResponse } from "@/lib/hooks/use-orderflow";
 import { fmtPrice } from "@/components/bias/bias-module";
 import { CARD_HEAD, CARD_READ, CARD_TITLE, CARD_VALUE, TimeChart, type SeriesSpec } from "./charts";
-import { fmtPx } from "@/components/bias/vol-cone";
 import { cn } from "@/lib/utils";
 
 // ════════════════════════════════════════════════════════════════
@@ -42,6 +41,8 @@ export function use1hCandles(coin: string) {
   });
 }
 
+/** 49.8k in a sentence; small prices exactly as the tiles show them (0.0480, not 0.048). */
+const fmtPx = (v: number) => (v >= 10000 ? `${+(v / 1000).toFixed(1)}k` : fmtPrice(v));
 const pct = (d: number) => `${d > 0 ? "+" : ""}${d.toFixed(2)}%`;
 
 export function KeyLevelsPanel({ coin, px, vol, cohorts }: {

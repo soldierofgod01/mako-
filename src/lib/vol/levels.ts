@@ -6,7 +6,7 @@
 //   • Expected move: ATM IV from the term structure where options exist,
 //     otherwise 30-day realised vol (labelled as realised).
 // ════════════════════════════════════════════════════════════════
-import { expectedMoves, ivAtDays, type ExpectedMove, type Wall, type WallScope } from "./options";
+import { expectedMoves, ivAtDays, type ExpectedMove, type StrikeGamma, type Wall, type WallScope } from "./options";
 import type { VolState } from "./use-vol";
 
 /** A ±1σ range anchored where its expiry cycle started (Deribit expiries are 08:00 UTC):
@@ -51,6 +51,20 @@ export function anchoredRanges(price: { t: number; c: number }[] | null, ivAt: (
   return out;
 }
 
+type LiveWall = Pick<Wall, "strike" | "gamma" | "share">;
+
+/** The wall for where price is NOW. The chain refreshes once a minute; when price crosses a wall in between,
+ *  the next one takes over at once instead of the level disappearing. Same pick as wallsFor at the chain's own price. */
+export function wallAt(strikes: StrikeGamma[], px: number, side: "call" | "put"): LiveWall | null {
+  let best: StrikeGamma | null = null, tot = 0;
+  for (const s of strikes) {
+    tot += s[side];
+    if (!(s[side] > 0) || (side === "call" ? s.strike <= px : s.strike >= px)) continue;
+    if (!best || s[side] > best[side]) best = s;
+  }
+  return best ? { strike: best.strike, gamma: best[side], share: (best[side] / tot) * 100 } : null;
+}
+
 export interface LevelsView {
   spot: number;
   /** Where the expected move comes from. */
@@ -58,8 +72,8 @@ export interface LevelsView {
   moves: ExpectedMove[];
   /** Today / this week, anchored at the expiry cycle start (falls back to nothing if no price history). */
   ranges: AnchoredRange[];
-  call: Wall | null;
-  put: Wall | null;
+  call: LiveWall | null;
+  put: LiveWall | null;
   /** Why walls aren't shown (null when they are). */
   wallsWhy: string | null;
   pain: { expiry: number; strike: number } | null;
@@ -76,15 +90,13 @@ export function levelsView(vol: VolState | undefined, livePx: number | null | un
   const moves = s || rv30 != null ? expectedMoves(px, ivAt) : [];
   const ranges = s || rv30 != null ? anchoredRanges(vol.price, ivAt) : [];
   const full = vol.coverage === "full" && !!s;
-  const w = full ? s!.walls[scope] : null;
   return {
     spot: px,
     source: s ? "iv" : "rv",
     moves,
     ranges,
-    // A wall the live price has already crossed since the last chain refresh isn't "above" / "below" any more.
-    call: w?.call && w.call.strike > px ? w.call : null,
-    put: w?.put && w.put.strike < px ? w.put : null,
+    call: full ? wallAt(s!.strikes[scope], px, "call") : null,
+    put: full ? wallAt(s!.strikes[scope], px, "put") : null,
     wallsWhy: full ? null : vol.coverage === "thin" ? `${vol.coin}'s option chain is too thin for reliable walls` : `no listed ${vol.coin} options`,
     pain: full ? s!.weeklyPain : null,
   };
