@@ -146,7 +146,7 @@ export function buildPulse(x: PulseInputs): PulseMetric[] {
     const prev = r[r.length - 8] ?? null;
     const pct = percentile(now, r.slice(-181, -1));
     push({
-      id: "momentum", group: "price", label: "Price momentum", value: now, display: now.toFixed(1),
+      id: "momentum", group: "price", label: "Price Momentum", value: now, display: now.toFixed(1),
       change: prev != null ? signed(now - prev, 1) : null, changeSign: sgn(prev != null ? now - prev : null),
       pct, window: "RSI 14d vs 180d",
       series: r.slice(-90).map((v, i, a) => ({ t: x.daily[x.daily.length - a.length + i].t, v })),
@@ -179,7 +179,7 @@ export function buildPulse(x: PulseInputs): PulseMetric[] {
     const prev = rv7[rv7.length - 8] ?? null;
     const pct = percentile(now, rv7.slice(-91, -1));
     push({
-      id: "rv7", group: "price", label: "Realised vol (7d)", value: now, display: `${now.toFixed(1)}%`,
+      id: "rv7", group: "price", label: "Realised Vol (7d)", value: now, display: `${now.toFixed(1)}%`,
       change: prev != null ? signed(now - prev, 1, " pts") : null, changeSign: sgn(prev != null ? now - prev : null),
       pct, window: "vs 90d",
       series: rv7.slice(-90).map((v, i, a) => ({ t: x.daily[x.daily.length - a.length + i].t, v })),
@@ -204,7 +204,7 @@ export function buildPulse(x: PulseInputs): PulseMetric[] {
     const pct = percentile(now, hourly);
     const spanDays = Math.round((Date.now() - first.t) / 86_400_000);
     push({
-      id: "oi", group: "perps", label: "Open interest", value: nowUsd, display: usdShort(nowUsd),
+      id: "oi", group: "perps", label: "Open Interest", value: nowUsd, display: usdShort(nowUsd),
       change: `${signed(((now - ref.oi) / ref.oi) * 100, 1, "%")}${days < 7 ? ` (${days}d)` : ""}`, changeSign: sgn(now - ref.oi),
       pct, window: `vs ${spanDays}d${spanDays < 7 ? " (history building)" : ""}`,
       series: x.oi.filter((_, i) => i % 12 === 0).map((q) => ({ t: q.t, v: q.oi })),
@@ -271,7 +271,7 @@ export function buildPulse(x: PulseInputs): PulseMetric[] {
       const prev = spreads[spreads.length - 8] ?? null;
       const pct = percentile(now, spreads.slice(-91, -1));
       push({
-        id: "ivrv", group: "options", label: "Volatility spread (DVOL − RV30)", value: now, display: signed(now, 1, " pts"),
+        id: "ivrv", group: "options", label: "Volatility Spread (DVOL − RV30)", value: now, display: signed(now, 1, " pts"),
         change: prev != null ? signed(now - prev, 1, " pts") : null, changeSign: sgn(prev != null ? now - prev : null),
         pct, window: "vs 90d",
         series: spreadPts.slice(-90), range: rangeOf(spreads.slice(-91, -1)),
@@ -280,7 +280,7 @@ export function buildPulse(x: PulseInputs): PulseMetric[] {
     } else if (x.atmIv30 != null) {
       const now = x.atmIv30 - rvNow;
       push({
-        id: "ivrv", group: "options", label: "Volatility spread (ATM IV − RV30)", value: now, display: signed(now, 1, " pts"),
+        id: "ivrv", group: "options", label: "Volatility Spread (ATM IV − RV30)", value: now, display: signed(now, 1, " pts"),
         change: null, changeSign: 0, pct: null, window: "current only",
         read: now > 5 ? "Options rich vs realised." : now < -5 ? "Options cheap vs realised." : "Implied roughly in line with realised.",
       });
@@ -288,7 +288,7 @@ export function buildPulse(x: PulseInputs): PulseMetric[] {
   }
   if (x.skew25 != null) {
     push({
-      id: "skew", group: "options", label: "25Δ skew (30d)", value: x.skew25, display: signed(x.skew25, 1, " pts"),
+      id: "skew", group: "options", label: "25Δ Skew (30d)", value: x.skew25, display: signed(x.skew25, 1, " pts"),
       change: null, changeSign: 0, pct: null, window: "fixed thresholds",
       read: x.skew25 < -3 ? "Puts bid over calls — downside hedging demand." : x.skew25 > 3 ? "Calls bid over puts — upside demand." : "Balanced — no strong hedging lean.",
     });
@@ -298,7 +298,7 @@ export function buildPulse(x: PulseInputs): PulseMetric[] {
   if (x.depth1pct != null) {
     const ratio = x.oiNow ? (x.depth1pct / x.oiNow) * 100 : null;
     push({
-      id: "depth", group: "liquidity", label: "Book depth ±1%", value: x.depth1pct, display: usdShort(x.depth1pct),
+      id: "depth", group: "liquidity", label: "Book Depth ±1%", value: x.depth1pct, display: usdShort(x.depth1pct),
       change: null, changeSign: 0, pct: null, window: "live",
       read: ratio == null ? "Resting bids + asks within 1% of price." : `${ratio.toFixed(2)}% of open interest could be absorbed within 1% — ${ratio < 1 ? "thin vs positioning; forced flows move price easily." : ratio < 3 ? "moderate cushion." : "deep cushion vs positioning."}`,
     });

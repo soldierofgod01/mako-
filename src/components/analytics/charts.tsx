@@ -21,10 +21,18 @@ import { Roll } from "@/components/ui/roll";
 
 const FONT = "Inter, -apple-system, BlinkMacSystemFont, sans-serif";
 
-/** Card title on the Volatility and Options tabs, whatever the card holds. */
+// ─── Card anatomy, the same on every Analytics tab ──────────────
+// Title, then what it says right now, then the chart, then the legend. All left-aligned.
+//   CARD_TITLE  the card's name, whatever the card holds
+//   CARD_HEAD   the one-line answer on a tab's main card
+//   CARD_VALUE  the number on a stat tile or reading
+//   CARD_READ   the plain-English line under any of them
 export const CARD_TITLE = "text-[15px] leading-5 font-semibold tracking-[-0.01em] text-txt-primary";
+export const CARD_HEAD = "mt-1 ds-num text-[24px] leading-[1.1] font-semibold tracking-[-0.02em] text-txt-primary";
+export const CARD_VALUE = "ds-num text-[20px] leading-7 font-semibold tracking-[-0.01em] whitespace-nowrap";
+export const CARD_READ = "text-[13px] leading-[1.45] text-txt-secondary";
 
-export function Panel({ title, note, legend, children, height = 230, action, className, read, rise, flat, lead }: {
+export function Panel({ title, note, legend, children, height = 230, action, className, read, rise, flat }: {
   title: string; note?: string; legend?: { label: string; color: string }[]; children: React.ReactNode;
   /** One plain-English line on what the chart says right now. */
   read?: string | null;
@@ -37,22 +45,18 @@ export function Panel({ title, note, legend, children, height = 230, action, cla
   className?: string;
   /** Doesn't pop up on hover, for charts you drag. */
   flat?: boolean;
-  /** Title and read line on top, left-aligned: the Volatility and Options cards' style. */
-  lead?: boolean;
 }) {
   return (
     <section {...(flat ? { "data-pop-rest": "" } : { "data-pop": "" })} className={`relative rounded-lg border border-border bg-tile flex flex-col min-w-0 ${rise != null ? "mako-rise" : ""} ${className ?? ""}`}
       style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
-      {lead ? (
-        <div className="px-4 pt-4">
-          <h3 className={CARD_TITLE}>{title}</h3>
-          {read && <p className="mt-1 text-[13px] leading-[1.45] text-txt-secondary md:min-h-[38px]">{read}</p>}
-        </div>
-      ) : <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{title}</h3>}
-      {action && <div className={lead ? "absolute right-4 top-3.5" : "absolute right-2.5 top-2"}>{action}</div>}
+      {/* Takes the slack, so charts in a row line up when their reads wrap differently. */}
+      <div className="px-4 pt-4 flex-1">
+        <h3 className={CARD_TITLE}>{title}</h3>
+        {read && <p className={`mt-1 ${CARD_READ}`}>{read}</p>}
+      </div>
+      {action && <div className="absolute right-4 top-3.5">{action}</div>}
       <div className="px-2 pt-2" style={{ height }}>{children}</div>
-      {!lead && read && <p className="px-5 pt-2.5 text-center text-[13px] leading-[1.45] text-txt-secondary">{read}</p>}
-      <div className={`min-h-[34px] pb-2.5 pt-1 flex flex-wrap items-center gap-x-4 gap-y-1 ${lead ? "px-4" : "px-3 justify-center"}`}>
+      <div className="min-h-[34px] px-4 pb-2.5 pt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
         {legend?.map((l) => (
           <span key={l.label} className="flex items-center gap-1.5 text-[12px] text-txt-secondary">
             <span className="w-3 h-[2px] rounded" style={{ background: l.color }} />
@@ -90,23 +94,24 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
     if (!el.current || !hasData) return;
     const c = createChart(el.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#8A8A91", fontFamily: FONT, fontSize: 10.5, attributionLogo: false },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#8E8E96", fontFamily: FONT, fontSize: 11, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       rightPriceScale: { borderVisible: false },
       timeScale: {
         borderVisible: false, timeVisible: true, // needed for hour ticks; dates still on day ticks
         // Dates on day ticks only; intraday ticks blank (avoids "Nov 23 · Nov 23").
         tickMarkFormatter: (t: number, type: TickMarkType) => type <= TickMarkType.DayOfMonth
-          ? new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short" })
+          ? new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
           : "",
       },
       localization: {
         priceFormatter: format,
-        timeFormatter: (t: number) => new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }),
+        timeFormatter: (t: number) => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }),
       },
       crosshair: {
-        vertLine: { color: "rgba(237,237,239,0.3)", style: LineStyle.Dashed, labelBackgroundColor: "#26262B" },
-        horzLine: { color: "rgba(237,237,239,0.3)", style: LineStyle.Dashed, labelBackgroundColor: "#26262B" },
+        // Same cursor as Expected Range: a solid line with the date, a faint one out to the value.
+        vertLine: { color: "rgba(255,255,255,0.35)", style: LineStyle.Solid, labelBackgroundColor: "#2A2A30" },
+        horzLine: { color: "rgba(255,255,255,0.16)", style: LineStyle.Dotted, labelBackgroundColor: "#2A2A30" },
       },
       handleScroll: false,
       handleScale: false,
@@ -159,7 +164,7 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
 
 /**
  * Signed bar chart in real pixels (the old viewBox + preserveAspectRatio="none" stretched the text):
- * green above zero, orange below, round axis numbers, rounded bar ends, bars grow from zero once
+ * green above zero, red below, round axis numbers, rounded bar ends, bars grow from zero once
  * on mount, hover readout.
  */
 export function BarChart({ data, format, highlight, xEvery = 1 }: { data: { label: string; value: number }[]; format: (v: number) => string; highlight?: number; xEvery?: number }) {
@@ -200,7 +205,7 @@ export function BarChart({ data, format, highlight, xEvery = 1 }: { data: { labe
               : `M${x},${zeroY}V${zeroY + hgt - r}Q${x},${zeroY + hgt} ${x + r},${zeroY + hgt}H${x + bw - r}Q${x + bw},${zeroY + hgt} ${x + bw},${zeroY + hgt - r}V${zeroY}Z`;
             return (
               <g key={d.label} className="mako-grow" style={{ transformOrigin: `0 ${zeroY}px`, transformBox: "view-box", animationDelay: `${i * 18}ms` }}>
-                <path d={path} fill={pos ? "#1FB880" : "#F0643C"} opacity={hi == null || hi === i ? 0.92 : 0.5} />
+                <path d={path} fill={pos ? "#1FB880" : "#EF4444"} opacity={hi == null || hi === i ? 0.92 : 0.5} />
               </g>
             );
           })}
@@ -213,7 +218,7 @@ export function BarChart({ data, format, highlight, xEvery = 1 }: { data: { labe
         <div className="pointer-events-none absolute top-1 ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5] shadow-lg whitespace-nowrap"
           style={{ left: Math.max(4, Math.min(L + (hi! + 1) * band + 6, w - 120)) }}>
           <div className="text-txt-secondary">{hov.label}</div>
-          <div style={{ color: hov.value >= 0 ? "#1FB880" : "#F0643C" }}>{format(hov.value)}</div>
+          <div style={{ color: hov.value >= 0 ? "#1FB880" : "#EF4444" }}>{format(hov.value)}</div>
         </div>
       )}
     </div>

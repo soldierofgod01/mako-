@@ -4,7 +4,7 @@ import type { VolState } from "@/lib/vol/use-vol";
 import { cn } from "@/lib/utils";
 import { ArrowCounterClockwise } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
-import { CARD_TITLE, Panel, TimeChart, type SeriesSpec } from "@/components/analytics/charts";
+import { CARD_TITLE, CARD_VALUE, Panel, TimeChart, type SeriesSpec } from "@/components/analytics/charts";
 import { useState } from "react";
 import { XYChart } from "@/components/analytics/mini-chart";
 import { Surface3D, SurfaceHeatmap, SurfaceToggle, surfaceRead } from "@/components/bias/vol-surface";
@@ -62,7 +62,7 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
   // Realised
   if (vol.rv) {
     tiles.push({
-      label: "Realised vol",
+      label: "Realised Vol",
       value: rv30 != null ? rv30.toFixed(1) : "—",
       sub: "30d, annualised",
       viz: <WindowBars items={[{ label: "24h", v: vol.rv.d1 ?? null }, { label: "7d", v: vol.rv.d7 ?? null }, { label: "30d", v: rv30 }]} mark={iv != null ? { label: ivLabel, v: iv } : null} />,
@@ -84,7 +84,7 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
   if (s) {
     if (s.skew25 != null) {
       tiles.push({
-        label: "25Δ skew · 30d",
+        label: "25Δ Skew · 30d",
         value: pts(s.skew25),
         sub: "Call IV − put IV, vol points",
         viz: <CenterBar v={s.skew25} span={20} neg="#F0643C" pos="#2BD4D9" negLabel="puts bid" posLabel="calls bid" />,
@@ -94,7 +94,7 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
     }
     if (s.putCallOi != null) {
       tiles.push({
-        label: "Put / call OI",
+        label: "Put / Call OI",
         value: s.putCallOi.toFixed(2),
         sub: `${usd(s.totalOi * (spot ?? s.spot))} open interest`,
         viz: <SplitBar puts={s.putCallOi} calls={1} />,
@@ -136,7 +136,7 @@ export function VolPanel({ vol, px, view }: { vol: VolState; px: number | null; 
           <div key={t.label} data-pop="" className="rounded-lg border border-border bg-tile px-4 py-3 flex flex-col mako-rise" style={{ animationDelay: `${i * 50}ms` }}>
             <h3 className={cn(CARD_TITLE, "truncate")}>{t.label}</h3>
             <div className="mt-0.5 flex items-baseline gap-2 min-w-0">
-              <span className={cn("ds-num text-[20px] leading-7 font-semibold tracking-[-0.01em] whitespace-nowrap", t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>
+              <span className={cn(CARD_VALUE, t.tone === "puts" ? "text-[#F0643C]" : t.tone === "calls" ? "text-[#2BD4D9]" : "text-txt-primary")}>
                 {t.value}
               </span>
               {t.sub && <span className="ds-num text-[12px] text-txt-muted truncate">{t.sub}</span>}
@@ -229,14 +229,14 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
   // Options levels: walls, max pain, ±1σ ranges — same numbers as the Terminal chart indicator.
   if (spot && vol.coverage !== "none") cards.push(<OptionsLevelsCard key="levels" vol={vol} spot={spot} />);
   if (ivrv.length > 0) cards.push(
-    <Panel lead key="ivrv" className={term.length >= 3 || skewPts.length >= 3 ? "xl:col-span-2" : "xl:col-span-6"} title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
+    <Panel key="ivrv" className={term.length >= 3 || skewPts.length >= 3 ? "xl:col-span-2" : "xl:col-span-6"} title={ivSeries ? `${coin} Implied vs Realised Vol` : `${coin} Realised Vol`}
       legend={[...(ivSeries ? [{ label: `${vol.dvolNow != null ? "DVOL (implied)" : "Implied"}${ivLast != null ? ` ${ivLast.toFixed(1)}` : ""}`, color: IV_C }] : []), { label: `Realised 30d${rvLast != null ? ` ${rvLast.toFixed(1)}` : ""}`, color: RV_C }]}
       note="Last 30 days · annualised %" read={ivrvRead}>
       <TimeChart series={ivrv} format={(v) => v.toFixed(0)} />
     </Panel>,
   );
   if (term.length >= 3) cards.push(
-    <Panel lead key="term" className="xl:col-span-2" title={`${coin} Term Structure`} legend={[{ label: "ATM implied vol", color: IV_C }]} note="By expiry · expiries ≥2d" read={termRead(term)}>
+    <Panel key="term" className="xl:col-span-2" title={`${coin} Term Structure`} legend={[{ label: "ATM implied vol", color: IV_C }]} note="By expiry · expiries ≥2d" read={termRead(term)}>
       <XYChart
         series={[{ label: "ATM IV", color: IV_C, area: true, pts: term.map((p) => ({ x: p.days, y: p.atmIv })) }]}
         xFormat={(d) => expAt(term, d)} yFormat={(v) => v.toFixed(0)} xLabel="Expiry"
@@ -245,7 +245,7 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
     </Panel>,
   );
   if (skewPts.length >= 3) cards.push(
-    <Panel lead key="skew" className="xl:col-span-2" title={`${coin} Skew by Expiry`} legend={[{ label: "25Δ call IV − put IV", color: skewMean < 0 ? PUT_C : CALL_C }]} note="Below 0 = puts bid · above 0 = calls bid" read={skewRead(skewRows)}>
+    <Panel key="skew" className="xl:col-span-2" title={`${coin} Skew by Expiry`} legend={[{ label: "25Δ call IV − put IV", color: skewMean < 0 ? PUT_C : CALL_C }]} note="Below 0 = puts bid · above 0 = calls bid" read={skewRead(skewRows)}>
       <XYChart
         series={[{ label: "Skew", color: skewMean < 0 ? PUT_C : CALL_C, area: true, pts: skewPts }]}
         xFormat={(d) => expAt(skewRows, d)} yFormat={(v) => (v === 0 ? "0" : `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(0)}`)} xLabel="Expiry"
@@ -256,7 +256,7 @@ function VolCharts({ vol, spot, view }: { vol: VolState; spot: number | null; vi
     </Panel>,
   );
   if (grid.length >= 3) cards.push(
-    <Panel lead key="surface" flat title={`${coin} Volatility Surface`} height={440} className="xl:col-span-6"
+    <Panel key="surface" flat title={`${coin} Volatility Surface`} height={440} className="xl:col-span-6"
       action={<SurfaceToggle mode={mode} setMode={setMode} />}
       note={`IV % by expiry × delta · ${surfaceRead(grid) ?? ""} · hover to preview its smile, click to pin`}>
       <div className="flex h-full gap-4">

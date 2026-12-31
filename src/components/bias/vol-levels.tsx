@@ -1,5 +1,5 @@
 "use client";
-import { CARD_TITLE } from "@/components/analytics/charts";
+import { CARD_HEAD, CARD_TITLE } from "@/components/analytics/charts";
 import { useId, useState } from "react";
 import { niceScale, useSize } from "@/components/analytics/mini-chart";
 import { fmtPx, steady, useTween } from "@/components/bias/vol-cone";
@@ -53,7 +53,7 @@ export function OptionsLevelsCard({ vol, spot }: { vol: VolState; spot: number |
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h3 className={CARD_TITLE}>{vol.coin} Options Levels</h3>
-          <p className="mt-1 ds-num text-[24px] leading-[1.1] font-semibold tracking-[-0.02em] text-txt-primary">{head}</p>
+          <p className={CARD_HEAD}>{head}</p>
           <p className="mt-1.5 ds-num text-[13px] leading-[1.45] text-txt-secondary">{sub}</p>
         </div>
         <Segmented size="sm" label="Which expiries" value={scope} onChange={setScope}
@@ -278,7 +278,7 @@ export function OiExpiryCard({ coin, rows: all, spot, thin, className }: { coin:
   return (
     <section data-pop-rest="" className={cn("relative rounded-lg border border-border bg-tile flex flex-col min-w-0 p-4", className)}>
       <h3 className={CARD_TITLE}>{coin} Open Interest by Expiry</h3>
-      <p className="mt-1 ds-num text-[24px] leading-[1.1] font-semibold tracking-[-0.02em] text-txt-primary">{head}</p>
+      <p className={CARD_HEAD}>{head}</p>
       <p className="mt-1.5 ds-num text-[13px] leading-[1.45] text-txt-secondary">{sub}</p>
       <div className="mt-4" style={{ height: thin ? 390 : 412 }}><Runoff rows={rows} spot={spot} pain={!thin} /></div>
       <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-[12px] text-txt-secondary">

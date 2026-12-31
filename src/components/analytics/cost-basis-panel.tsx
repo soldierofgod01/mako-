@@ -5,6 +5,7 @@ import type { CohortsResponse } from "@/lib/hooks/use-orderflow";
 import { fmtPrice } from "@/components/bias/bias-module";
 import { usdShort } from "@/lib/pulse/pulse";
 import { use1hCandles } from "./key-levels-panel";
+import { CARD_HEAD, CARD_READ, CARD_TITLE, CARD_VALUE } from "./charts";
 import { cn } from "@/lib/utils";
 
 // Trader cost basis — where tracked Hyperliquid wallets entered, shown as an entry
@@ -14,7 +15,7 @@ import { cn } from "@/lib/utils";
 // because scattered entries make the average land in empty space.
 
 const CARD = "mako-card border bg-tile";
-const PRICE_C = "#7C9CD6";
+const PRICE_C = "#E4E4E7"; // price is silver on every Analytics chart
 const LONG_C = "#1FB880";
 const SHORT_C = "#EF4444";
 const FONT = "Inter, -apple-system, BlinkMacSystemFont, sans-serif";
@@ -112,6 +113,15 @@ function readFor(s: Side, long: boolean, px: number): string {
   return t;
 }
 
+/** The main card's answer: which side is under more pressure. */
+function headFor(l: Side, s: Side): string {
+  const a = l.underShare != null ? Math.round(l.underShare * 100) : null, b = s.underShare != null ? Math.round(s.underShare * 100) : null;
+  if (a == null && b == null) return "No tracked positions right now";
+  if (b == null) return `${a}% of tracked longs are underwater`;
+  if (a == null) return `${b}% of tracked shorts are underwater`;
+  return a >= b ? `${a}% of longs are underwater, ${b}% of shorts` : `${b}% of shorts are underwater, ${a}% of longs`;
+}
+
 export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number | null; cohorts: CohortsResponse | null | undefined }) {
   const entries = cohorts?.entries ?? cohorts?.data?.entries ?? null;
   const tracked = cohorts ? cohorts.tracked.sharps + cohorts.tracked.donors : 0;
@@ -130,19 +140,23 @@ export function CostBasisPanel({ coin, px, cohorts }: { coin: string; px: number
   return (
     <div className="p-3 flex flex-col gap-3 h-full">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 shrink-0">
-        <SideCard label="Tracked longs" s={view.longs} long px={px} rise={0} />
-        <SideCard label="Tracked shorts" s={view.shorts} long={false} px={px} rise={1} />
+        <SideCard label="Tracked Longs" s={view.longs} long px={px} rise={0} />
+        <SideCard label="Tracked Shorts" s={view.shorts} long={false} px={px} rise={1} />
       </div>
       <section className={cn(CARD, "flex-1 min-h-[360px] flex flex-col min-w-0 mako-rise")} style={{ animationDelay: "120ms" }}>
-        <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} Price &amp; Entry Profile</h3>
+        <div className="px-4 pt-4">
+          <h3 className={CARD_TITLE}>{coin} Price and Entries</h3>
+          <p className={CARD_HEAD}>{headFor(view.longs, view.shorts)}</p>
+          <p className={cn("mt-1.5", CARD_READ)}>By size, counting only positions more than 1% in loss. Bars show how much was entered at each price.</p>
+        </div>
         <div className="flex-1 min-h-0 px-2 pt-2">
           <ProfileChart candles={week} view={view} />
         </div>
-        <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+        <div className="min-h-[34px] px-4 pb-2.5 pt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
           <span className="flex items-center gap-1.5 text-[12px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: LONG_C }} />Long entries</span>
           <span className="flex items-center gap-1.5 text-[12px] text-txt-secondary"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: SHORT_C }} />Short entries</span>
           <span className="text-[11px] text-txt-muted">
-            Last 7 days, 1h · {from10k ? `${from10k.positions.toLocaleString("en-US")} positions from Mako's ~10k tracked wallets` : `${tracked} tracked wallets`} · bars = $ entered per price zone · hover for wallets
+            Last 7 days, 1h · {from10k ? `${from10k.positions.toLocaleString("en-US")} positions from Mako's ~10k tracked wallets` : `${tracked} tracked wallets`} · hover for wallets
           </span>
           {(edgeText(view.beyond.above) || edgeText(view.beyond.below)) && (
             <span className="text-[11px] text-txt-secondary">
@@ -164,7 +178,7 @@ function SideCard({ label, s, long, px, rise }: { label: string; s: Side; long: 
   return (
     <div className={cn(CARD, "px-4 py-3", rise != null && "mako-rise")} style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
       <div className="flex items-baseline justify-between">
-        <span className={cn("text-[13px] font-medium", long ? "text-positive" : "text-negative")}>{label}</span>
+        <h3 className={cn(CARD_TITLE, "flex items-center gap-2")}><span className="w-2.5 h-2.5 rounded-[3px]" style={{ background: long ? LONG_C : SHORT_C }} />{label}</h3>
         <span className="ds-num text-[12px] text-txt-secondary">{s.n} wallets · {usdShort(s.usd)}</span>
       </div>
       <div className="mt-2 grid grid-cols-3 gap-3">
@@ -174,7 +188,7 @@ function SideCard({ label, s, long, px, rise }: { label: string; s: Side; long: 
           sub={`of ${long ? "long" : "short"} notional${s.anyLossShare != null ? ` · ${Math.round(s.anyLossShare * 100)}% at any loss` : ""}`} />
         <Stat label="Largest wallet" value={s.topShare != null ? `${Math.round(s.topShare * 100)}%` : "—"} sub={`of ${long ? "long" : "short"} notional`} />
       </div>
-      <p className="text-[13px] text-txt-secondary leading-[1.45] mt-2">{readFor(s, long, px)}</p>
+      <p className={cn("mt-2", CARD_READ)}>{readFor(s, long, px)}</p>
     </div>
   );
 }
@@ -182,7 +196,7 @@ function SideCard({ label, s, long, px, rise }: { label: string; s: Side; long: 
 const Stat = ({ label, value, sub }: { label: string; value: string; sub: string }) => (
   <div className="min-w-0">
     <div className="text-[12px] text-txt-muted">{label}</div>
-    <div className="ds-num text-[15px] font-semibold text-txt-primary mt-0.5 truncate">{value}</div>
+    <div className={cn(CARD_VALUE, "text-txt-primary truncate")}>{value}</div>
     <div className="ds-num text-[12px] text-txt-muted leading-snug">{sub.split(" · ").map((x, i, a) => <span key={i}><span className="whitespace-nowrap">{x}{i < a.length - 1 ? " ·" : ""}</span>{i < a.length - 1 ? " " : ""}</span>)}</div>
   </div>
 );
@@ -191,7 +205,7 @@ type Candle = { t: number; h: number; l: number; c: number };
 
 /** Dates on day ticks only; intraday ticks stay blank (no repeated dates, no odd local hours). Needs timeVisible. */
 const tickFmt = (t: number, type: TickMarkType) =>
-  type <= TickMarkType.DayOfMonth ? new Date(t * 1000).toLocaleDateString([], { day: "numeric", month: "short" }) : "";
+  type <= TickMarkType.DayOfMonth ? new Date(t * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "";
 
 const edgeText = (b: { long: number; short: number }) =>
   [b.long > 0 && `${usdShort(b.long)} longs`, b.short > 0 && `${usdShort(b.short)} shorts`].filter(Boolean).join(" · ");
@@ -210,23 +224,23 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
     if (data.length < 2) return;
     const chart: IChartApi = createChart(el.current, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#8A8A91", fontFamily: FONT, fontSize: 10.5, attributionLogo: false },
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#8E8E96", fontFamily: FONT, fontSize: 11, attributionLogo: false },
       grid: { vertLines: { visible: false }, horzLines: { visible: false } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.05, bottom: 0.06 } },
       timeScale: { borderVisible: false, timeVisible: true, tickMarkFormatter: tickFmt },
       localization: {
         priceFormatter: (v: number) => fmtPrice(v),
-        timeFormatter: (t: number) => new Date(t * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }),
+        timeFormatter: (t: number) => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }),
       },
       crosshair: {
-        vertLine: { color: "rgba(237,237,239,0.3)", style: LineStyle.Dashed, labelBackgroundColor: "#26262B" },
-        horzLine: { color: "rgba(237,237,239,0.3)", style: LineStyle.Dashed, labelBackgroundColor: "#26262B" },
+        vertLine: { color: "rgba(255,255,255,0.35)", style: LineStyle.Solid, labelBackgroundColor: "#2A2A30" },
+        horzLine: { color: "rgba(255,255,255,0.16)", style: LineStyle.Dotted, labelBackgroundColor: "#2A2A30" },
       },
       handleScroll: false,
       handleScale: false,
     });
     const series: ISeriesApi<"Area"> = chart.addSeries(AreaSeries, {
-      lineColor: PRICE_C, lineWidth: 2, topColor: PRICE_C + "33", bottomColor: PRICE_C + "00",
+      lineColor: PRICE_C, lineWidth: 2, topColor: PRICE_C + "12", bottomColor: PRICE_C + "00",
       priceLineVisible: false, lastValueVisible: true,
       autoscaleInfoProvider: () => ({ priceRange: { minValue: view.lo, maxValue: view.hi } }),
     });

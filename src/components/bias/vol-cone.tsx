@@ -1,5 +1,5 @@
 "use client";
-import { CARD_TITLE } from "@/components/analytics/charts";
+import { CARD_HEAD, CARD_TITLE } from "@/components/analytics/charts";
 import { useEffect, useId, useRef, useState } from "react";
 import { niceScale, useSize } from "@/components/analytics/mini-chart";
 import { Segmented } from "@/components/ui/segmented";
@@ -129,7 +129,7 @@ export function ExpectedRangeCard({ coin, price, spot, nodes, now, source = "opt
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h3 className={CARD_TITLE}>{coin} Expected Range</h3>
-          <p className="mt-1 ds-num text-[24px] leading-[1.1] font-semibold tracking-[-0.02em] text-txt-primary">{steady(spot * Math.exp(-s))} to {steady(spot * Math.exp(s))} {when}</p>
+          <p className={CARD_HEAD}>{steady(spot * Math.exp(-s))} to {steady(spot * Math.exp(s))} {when}</p>
           <p className="mt-1.5 ds-num text-[13px] leading-[1.45] text-txt-secondary">
             {source === "options"
               ? `Options price about a 68% chance of finishing inside: ${signed(s)} or ${signed(-s)} from ${steady(spot)}.`

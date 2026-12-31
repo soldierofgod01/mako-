@@ -4,7 +4,7 @@ import type { VolState } from "@/lib/vol/use-vol";
 import { GROUPS, usdShort, type PulseMetric } from "@/lib/pulse/pulse";
 import { usePulse } from "@/lib/pulse/use-pulse";
 import { Gauge } from "@/components/analytics/mini-chart";
-import { TimeChart, type SeriesSpec } from "@/components/analytics/charts";
+import { CARD_READ, CARD_TITLE, CARD_VALUE, TimeChart, type SeriesSpec } from "@/components/analytics/charts";
 
 // ════════════════════════════════════════════════════════════════
 // Market Pulse tab — Glassnode Market Pulse format for one HL coin.
@@ -61,9 +61,8 @@ const METRIC_C: Record<string, string> = {
 /** Oscillators read best as lines; levels as areas; per-day totals as bars. */
 const KIND: Record<string, SeriesSpec["kind"]> = { oi: "area", volume: "histogram", cvd: "histogram", funding: "baseline", ivrv: "baseline" };
 
-// Market pulse — same anatomy as Overview: centred title, a real chart with axes,
-// the coin's normal range (p20–p80) as two faint dashed lines, and one quiet line
-// underneath saying where the reading sits and what it means.
+// Market pulse: the reading, where it sits in the coin's own history, one line on what
+// it means, then a chart with the normal range (p20–p80) as two faint dashed lines.
 export function PulsePanel({ vol, coin, oiUsd }: { vol: VolState; coin: string; oiUsd: number | null }) {
   const depth = useDepth(coin);
   const p = usePulse(coin, vol, oiUsd, depth);
@@ -100,7 +99,7 @@ export function PulsePanel({ vol, coin, oiUsd }: { vol: VolState; coin: string; 
         ))}
       </div>
       <p className="px-1 pt-4 pb-6 text-[12px] text-txt-muted max-w-[900px] leading-[1.55]">
-        Dashed lines mark this coin&rsquo;s normal range (20th–80th percentile of its own history); p-numbers say where today sits in it.
+        Dashed lines mark this coin&rsquo;s normal range (20th–80th percentile of its own history); the percentile says where today sits in it.
         Open interest and perp CVD histories are still building, and their windows are labelled. Book depth uses Hyperliquid&rsquo;s
         aggregated book so it really spans ±1%, refreshed every 15s. Descriptive, not a trade call.
       </p>
@@ -116,6 +115,8 @@ const fmtFor = (id: string) => (v: number) =>
     : id === "funding" || id === "rv7" ? `${v.toFixed(1)}%`
     : id === "ivrv" || id === "skew" ? `${v > 0 ? "+" : ""}${v.toFixed(1)} pts`
     : v.toFixed(1);
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
 
 /** Charts need strictly ascending, unique times (to the second); sparkline series didn't. */
 function clean(xs: { t: number; v: number }[]) {
@@ -154,22 +155,19 @@ function PulseCard({ m, coin, rise, compact }: { m: PulseMetric; coin: string; r
   return (
     <section data-pop="" className={`rounded-lg border border-border bg-tile flex flex-col min-w-0 ${compact ? "flex-1" : ""} ${rise != null ? "mako-rise" : ""}`}
       style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
-      <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} {m.label}</h3>
-      <div className={compact ? "min-h-[96px] flex-1 px-2 pt-1" : "h-[230px] px-2 pt-2"}>
-        {hasChart ? (
-          <TimeChart series={series} format={fmtFor(m.id)} zeroLine={m.id === "funding" || m.id === "ivrv"} />
-        ) : (
-          <div className="h-full flex flex-col justify-center px-6">
-            <div className={`text-center ds-num font-semibold text-txt-primary ${compact ? "text-[24px]" : "text-[30px]"}`}>{m.display}</div>
-            {gauge}
-          </div>
-        )}
+      <div className={`px-4 pt-4 ${compact ? "" : "flex-1"}`}>
+        <h3 className={CARD_TITLE}>{coin} {m.label}</h3>
+        <div className="mt-0.5 flex items-baseline gap-2 min-w-0">
+          <span className={`${CARD_VALUE} text-txt-primary`}>{m.display}</span>
+          {(m.pct != null || m.window) && (
+            <span className="ds-num text-[12px] text-txt-muted truncate">{m.pct != null ? m.pct < 0.5 ? "lowest reading" : m.pct >= 99.5 ? "highest reading" : `${ordinal(Math.round(m.pct))} percentile` : ""}{m.pct != null && m.window ? " · " : ""}{m.window}</span>
+          )}
+        </div>
+        <p className={`mt-1 ${CARD_READ}`}>{m.read}</p>
       </div>
-      <p className="min-h-[34px] px-4 pb-3 pt-1 text-center text-[13px] text-txt-secondary leading-[1.45]">
-        {m.pct != null && <span className="ds-num text-txt-primary font-medium">p{Math.round(m.pct)} </span>}
-        {m.pct != null && m.window && <span className="text-txt-muted">{m.window} · </span>}
-        {m.read}
-      </p>
+      {hasChart
+        ? <div className="h-[230px] px-2 pt-2 pb-2"><TimeChart series={series} format={fmtFor(m.id)} zeroLine={m.id === "funding" || m.id === "ivrv"} /></div>
+        : <div className="flex-1 min-h-[64px] px-4 pb-4 flex flex-col justify-center">{gauge}</div>}
     </section>
   );
 }

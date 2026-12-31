@@ -5,7 +5,8 @@ import { buildKeyLevels, SOURCE_LABEL, type KeyLevel, type LevelSource } from "@
 import type { VolState } from "@/lib/vol/use-vol";
 import type { CohortsResponse } from "@/lib/hooks/use-orderflow";
 import { fmtPrice } from "@/components/bias/bias-module";
-import { TimeChart, type SeriesSpec } from "./charts";
+import { CARD_HEAD, CARD_READ, CARD_TITLE, CARD_VALUE, TimeChart, type SeriesSpec } from "./charts";
+import { fmtPx } from "@/components/bias/vol-cone";
 import { cn } from "@/lib/utils";
 
 // ════════════════════════════════════════════════════════════════
@@ -14,8 +15,8 @@ import { cn } from "@/lib/utils";
 // levels drawn as price lines, and level tiles in the Market pulse style.
 // ════════════════════════════════════════════════════════════════
 
-// Price is the subject (steel blue); levels are quiet grey context behind it.
-const PRICE_C = "#7C9CD6"; // steel blue — clearly price, calm next to the white levels
+// Price is the subject: silver and solid, as on every Analytics chart. Levels are quiet grey context behind it.
+const PRICE_C = "#E4E4E7";
 const LEVEL_LINE: Record<"Strong" | "Medium", string> = { Strong: "rgba(237,237,239,0.62)", Medium: "rgba(237,237,239,0.36)" };
 const CARD = "mako-card border bg-tile";
 
@@ -100,16 +101,14 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
     <div className="p-3 h-full flex flex-col gap-3">
       {/* Summary — same card style as Market pulse */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 shrink-0">
-        <SummaryCard label="Nearest resistance" level={above[0]} loading={loading} rise={0} />
-        <SummaryCard label="Nearest support" level={below[0]} loading={loading} rise={1} />
-        <SummaryCard label="Strongest level" level={strongest} loading={loading} rise={2} />
-        <div className={cn(CARD, "px-4 py-3 flex items-center justify-between gap-3 mako-rise")} style={{ animationDelay: "180ms" }}>
-          <div className="min-w-0">
-            <div className="text-[12px] text-txt-muted">Levels within 15%</div>
-            <div className="text-[15px] font-semibold text-txt-primary mt-0.5">
-              {loading ? "—" : `${counts.Strong} strong`}
-              {!loading && <span className="text-[13px] font-medium text-txt-secondary"> · {counts.Medium} medium · {counts.Weak} weak</span>}
-            </div>
+        <SummaryCard label="Nearest Resistance" level={above[0]} loading={loading} rise={0} />
+        <SummaryCard label="Nearest Support" level={below[0]} loading={loading} rise={1} />
+        <SummaryCard label="Strongest Level" level={strongest} loading={loading} rise={2} />
+        <div className={cn(CARD, "px-4 py-3 mako-rise")} style={{ animationDelay: "180ms" }}>
+          <h3 className={CARD_TITLE}>Levels Within 15%</h3>
+          <div className="mt-0.5 flex items-baseline gap-2 min-w-0">
+            <span className={cn(CARD_VALUE, "text-txt-primary")}>{loading ? "—" : `${counts.Strong} strong`}</span>
+            {!loading && <span className="text-[12px] text-txt-muted truncate">{counts.Medium} medium · {counts.Weak} weak</span>}
           </div>
         </div>
       </div>
@@ -117,11 +116,19 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
       <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-3 gap-3">
         {/* Chart — Overview style */}
         <section className={cn(CARD, "xl:col-span-2 flex flex-col min-w-0 min-h-[360px] mako-rise")} style={{ animationDelay: "240ms" }}>
-          <h3 className="pt-3.5 text-center text-[14px] font-semibold text-txt-primary tracking-[-0.01em]">{coin} Price &amp; Key Levels</h3>
+          <div className="px-4 pt-4">
+            <h3 className={CARD_TITLE}>{coin} Price and Key Levels</h3>
+            {!loading && levels.length > 0 && (
+              <>
+                <p className={CARD_HEAD}>{headFor(coin, above, below)}</p>
+                {strongest && <p className={cn("mt-1.5", CARD_READ)}>Strongest level is {fmtPx(strongest.px)}, {Math.abs(strongest.distPct).toFixed(1)}% {strongest.distPct > 0 ? "above" : "below"} price, backed by {strongest.sources.length === 1 ? "one source" : `${strongest.sources.length} sources`}.</p>}
+              </>
+            )}
+          </div>
           <div className="flex-1 min-h-0 px-2 pt-2">
             {loading ? <div className="h-full skeleton rounded" /> : <TimeChart series={series} format={fmtPrice} />}
           </div>
-          <div className="min-h-[34px] px-3 pb-2.5 pt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+          <div className="min-h-[34px] px-4 pb-2.5 pt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="flex items-center gap-1.5 text-[12px] text-txt-secondary"><span className="w-4 border-t border-[rgba(237,237,239,0.62)]" />Strong</span>
             <span className="flex items-center gap-1.5 text-[12px] text-txt-secondary"><span className="w-4 border-t border-dashed border-[rgba(237,237,239,0.36)]" />Medium</span>
             <span className="text-[11px] text-txt-muted">Last 7 days, 1h · weak levels listed only</span>
@@ -131,7 +138,7 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
         {/* Ladder of level tiles — Market pulse tile style */}
         <section className="flex flex-col min-h-0 min-w-0">
           <div className="flex items-baseline justify-between px-1 pb-2 shrink-0">
-            <span className="text-[14px] font-semibold text-txt-primary">Levels, by price</span>
+            <h3 className={CARD_TITLE}>Levels by Price</h3>
             <span className="text-[12px] text-txt-muted">nearest to price in the middle</span>
           </div>
           <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
@@ -164,6 +171,15 @@ export function KeyLevelsPanel({ coin, px, vol, cohorts }: {
   );
 }
 
+/** The drawn (Strong or Medium) levels either side of price; the full list, weak ones included, is on the right. */
+function headFor(coin: string, above: KeyLevel[], below: KeyLevel[]): string {
+  const up = above.find((l) => l.strength !== "Weak"), dn = below.find((l) => l.strength !== "Weak");
+  if (up && dn) return `${coin} sits between ${fmtPx(dn.px)} and ${fmtPx(up.px)}`;
+  if (up) return `${coin} is under ${fmtPx(up.px)}, only weak levels below`;
+  if (dn) return `${coin} is above ${fmtPx(dn.px)}, only weak levels above`;
+  return `Only weak levels near ${coin}`;
+}
+
 type Strength = KeyLevel["strength"];
 
 /** Mako pill (same as the view switcher / Screener presets) with a tone dot. */
@@ -185,15 +201,13 @@ function StrengthTag({ s }: { s: Strength }) {
 
 function SummaryCard({ label, level, loading, rise }: { label: string; level: KeyLevel | null | undefined; loading: boolean; rise?: number }) {
   return (
-    <div className={cn(CARD, "px-4 py-3 flex items-center justify-between gap-3", rise != null && "mako-rise")} style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
-      <div className="min-w-0">
-        <div className="text-[12px] text-txt-muted">{label}</div>
-        <div className="text-[15px] font-semibold text-txt-primary mt-0.5 ds-num">
-          {loading || !level ? "—" : fmtPrice(level.px)}
-          {!loading && level && <span className="text-[13px] font-normal text-txt-muted"> {pct(level.distPct)}</span>}
-        </div>
+    <div className={cn(CARD, "px-4 py-3", rise != null && "mako-rise")} style={rise != null ? { animationDelay: `${rise * 60}ms` } : undefined}>
+      <h3 className={CARD_TITLE}>{label}</h3>
+      <div className="mt-0.5 flex items-center gap-2 min-w-0">
+        <span className={cn(CARD_VALUE, "text-txt-primary")}>{loading || !level ? "—" : fmtPrice(level.px)}</span>
+        {!loading && level && <span className="ds-num text-[12px] text-txt-muted">{pct(level.distPct)}</span>}
+        {!loading && level && <span className="ml-auto"><StrengthTag s={level.strength} /></span>}
       </div>
-      {!loading && level && <StrengthTag s={level.strength} />}
     </div>
   );
 }
@@ -204,7 +218,7 @@ function LevelTile({ l, rise }: { l: KeyLevel; rise?: number }) {
   const weak = l.strength === "Weak";
   return (
     <div className={cn(CARD, "px-3.5 py-2.5 shrink-0 flex items-start gap-2.5", rise != null && "mako-rise")} style={rise != null ? { animationDelay: `${300 + Math.min(rise, 10) * 55}ms` } : undefined}>
-      <div className="w-[112px] shrink-0">
+      <div className="w-[128px] shrink-0">
         <div className={cn("ds-num text-[15px] font-semibold leading-[1.35]", weak ? "text-txt-secondary" : "text-txt-primary")}>{fmtPrice(l.px)}</div>
         <div className="text-[12px] text-txt-muted mt-0.5">{side} <span className="ds-num">{pct(l.distPct)}</span></div>
       </div>
