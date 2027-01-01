@@ -425,7 +425,13 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     candleRef.current = c.addSeries(CandlestickSeries, {
       ...candleStyle(typeRef.current, false, lookRef.current),
       // Line / area charts scale to their own series (closes), not the hidden wicks.
-      autoscaleInfoProvider: (orig: () => AutoscaleInfo | null) => (typeRef.current === "line" || typeRef.current === "area" ? null : orig()),
+      autoscaleInfoProvider: (orig: () => AutoscaleInfo | null) => {
+        if (typeRef.current === "line" || typeRef.current === "area") return null;
+        const r = orig();
+        if (!r?.priceRange || !liqHeatRef.current) return r;
+        const f = liqHeatRef.current.fitRange(r.priceRange.minValue, r.priceRange.maxValue);
+        return { ...r, priceRange: { minValue: f.lo, maxValue: f.hi } };
+      },
     });
     countdownRef.current = new CountdownLayer();
     candleRef.current.attachPrimitive(countdownRef.current);
@@ -553,6 +559,10 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         fitHeaders(c, legendRef.current?.offsetHeight ?? 0);
         const lmq = liqMapRef.current, lh = (legendRef.current?.offsetHeight ?? 0) + 8;
         if (lmq && lmq.quietTop !== lh) { lmq.quietTop = lh; lmq.refresh(); }
+        const lw = legendRef.current?.offsetWidth ?? 0;
+        for (const l of [heatRef.current, liqHeatRef.current]) {
+          if (l && (l.legendBox.w !== lw || l.legendBox.h !== lh)) { l.legendBox = { w: lw, h: lh }; if (l.enabled) l.refresh(); }
+        }
         setPaneTops((p) => (Object.keys(p).length === Object.keys(next).length && Object.keys(next).every((k) => p[k] === next[k]) ? p : next));
       } catch { /* ignore */ }
     }, 500);

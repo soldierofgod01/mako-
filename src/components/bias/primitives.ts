@@ -65,6 +65,8 @@ abstract class Layer implements ISeriesPrimitive<Time> {
   times: number[] = [];
   iv = 60_000;
   enabled = true;
+  /** Legend size (media px, top left): heatmaps fade out behind it so the text stays readable. */
+  legendBox = { w: 0, h: 0 };
 
   attached(p: SeriesAttachedParameter<Time>) {
     this.chart = p.chart;
@@ -83,6 +85,21 @@ abstract class Layer implements ISeriesPrimitive<Time> {
     return this.chart && this.times.length ? new TimeMap(this.chart, this.times, this.iv) : null;
   }
   abstract paneViews(): readonly IPrimitivePaneView[];
+}
+
+/** Fade a heatmap image behind the legend: most of it goes, with a soft right edge. */
+function fadeBehindLegend(img: CanvasRenderingContext2D, iw: number, ih: number, box: { w: number; h: number }, mediaW: number, mediaH: number) {
+  if (!box.w || !box.h) return;
+  const w = ((box.w + 40) / mediaW) * iw, h = (box.h / mediaH) * ih;
+  const g = img.createLinearGradient(0, 0, w, 0);
+  g.addColorStop(0, "rgba(0,0,0,0.85)");
+  g.addColorStop(Math.max(0, 1 - 40 / (box.w + 40)), "rgba(0,0,0,0.85)");
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  img.save();
+  img.globalCompositeOperation = "destination-out";
+  img.fillStyle = g;
+  img.fillRect(0, 0, w, h);
+  img.restore();
 }
 
 class View implements IPrimitivePaneView {
@@ -450,6 +467,7 @@ export class HeatmapLayer extends Layer {
         }
       }
       ictx.putImageData(data, 0, 0);
+      fadeBehindLegend(ictx, iw, nRows, this.legendBox, W / hr, mediaH);
       // Rows map to price linearly; place the image between the visible top and bottom prices.
       const yTop = s.priceToCoordinate(hiP), yBot = s.priceToCoordinate(loP);
       if (yTop == null || yBot == null) return;
@@ -769,6 +787,32 @@ export class LiqHeatLayer extends Layer {
     }
     return { key: `l:${idx}:${k0}`, times: cols.map((c) => c?.f.t ?? null), rows };
   }
+  /**
+   * Price range that also shows the nearest big cluster within reach on each side. Clusters near
+   * price get traded through, so at candle-only zoom the heatmap is often empty. Reach is 80%
+   * of the candles' own range per side, so they keep at least ~40% of the height.
+   */
+  fitRange(lo: number, hi: number): { lo: number; hi: number } {
+    const f = this.frames[this.frames.length - 1];
+    const span = hi - lo;
+    if (!this.enabled || !f || !(span > 0)) return { lo, hi };
+    const reach = span * 0.8, half = f.step / 2;
+    let up = 0, dn = 0, top = 0;
+    const above: [number, number][] = [], below: [number, number][] = [];
+    for (const [p, l, sh] of f.rows) {
+      const u = l + sh;
+      if (p < lo - 2 * reach || p > hi + 2 * reach) continue;
+      top = Math.max(top, u);
+      if (p > hi - half && p + half <= hi + reach) { above.push([p + half, u]); up = Math.max(up, u); }
+      if (p < lo + half && p - half >= lo - reach) { below.push([p - half, u]); dn = Math.max(dn, u); }
+    }
+    // The nearest row at least half as big as the side's biggest. A side with nothing that
+    // matters next to what sits further out isn't worth squeezing the candles for.
+    let nHi = hi, nLo = lo;
+    if (up >= top * 0.15) nHi = Math.max(hi, Math.min(...above.filter(([, u]) => u >= up / 2).map(([p]) => p)));
+    if (dn >= top * 0.15) nLo = Math.min(lo, Math.max(...below.filter(([, u]) => u >= dn / 2).map(([p]) => p)));
+    return isFinite(nHi) && isFinite(nLo) ? { lo: nLo, hi: nHi } : { lo, hi };
+  }
   private view = new View("bottom", (target) => this.drawHeat(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
@@ -855,6 +899,7 @@ export class LiqHeatLayer extends Layer {
         }
       }
       ictx.putImageData(data, 0, 0);
+      fadeBehindLegend(ictx, iw, nRows, this.legendBox, W / hr, mediaH);
       const yTop = s.priceToCoordinate(hiP), yBot = s.priceToCoordinate(loP);
       if (yTop == null || yBot == null) return;
       ctx.save();

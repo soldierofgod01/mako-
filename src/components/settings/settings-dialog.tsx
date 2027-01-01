@@ -10,6 +10,7 @@
 //   Appearance accent colour for selected states
 // Everything applies instantly and saves to the account.
 // ════════════════════════════════════════════════════════════════
+import { isLight } from "@/components/bias/draw-core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useUser } from "@clerk/nextjs";
@@ -487,7 +488,7 @@ function ChartPreview({ look }: { look: ChartLook }) {
         {(look.lastPrice === "label" || look.lastPrice === "both") && (
           <g>
             <rect x={W - 48} y={y(last.c) - 9} width={46} height={18} rx={3} fill={last.c >= last.o ? look.up : look.down} />
-            <text x={W - 44} y={y(last.c) + 4} fill={look.up === "#EDEDEF" && last.c >= last.o ? "#000" : "#fff"} fontSize={look.textSize} fontFamily="Inter, sans-serif">{last.c.toFixed(1)}</text>
+            <text x={W - 44} y={y(last.c) + 4} fill={isLight(last.c >= last.o ? look.up : look.down) ? "#0B0B0D" : "#fff"} fontSize={look.textSize} fontFamily="Inter, sans-serif">{last.c.toFixed(1)}</text>
           </g>
         )}
       </svg>
