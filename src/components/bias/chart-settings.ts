@@ -56,13 +56,13 @@ export interface ChartSettings {
   showOn: Record<string, number[] | undefined>;
 }
 
-export const SETTINGS_REV = 4;
+export const SETTINGS_REV = 5;
 export const DEFAULT_SETTINGS: ChartSettings = {
   rev: SETTINGS_REV,
   volume: { height: 18, up: "#1FB88047", down: "#EF444447" },
   vwap: { anchor: "day", src: "hlc3", band1: true, mult1: 1, band2: false, mult2: 2, fill: true, color: "#8CC4F5", width: 2 },
-  vpvr: { rows: 80, va: 70, display: "total", width: 22, side: "right", lines: true, up: "auto", down: "auto" },
-  profile: { rows: 48, va: 70, display: "total", width: 22, side: "right", lines: true, up: "auto", down: "auto" },
+  vpvr: { rows: 80, va: 70, display: "split", width: 22, side: "right", lines: true, up: "auto", down: "auto" },
+  profile: { rows: 48, va: 70, display: "split", width: 22, side: "right", lines: true, up: "auto", down: "auto" },
   delta: { shade: true, up: "auto", down: "auto" },
   cvd: { reset: "never", window: 200, plot: "line", shade: true, color: "#EDEDEF", width: 2 },
   oi: { plot: "candles", up: "auto", down: "auto", color: "#EDEDEF" },
@@ -318,11 +318,11 @@ export function loadSettings(raw: string | null, rawV1?: string | null): ChartSe
       if (Object.entries(was).every(([k, v]) => out[id][k] === v)) for (const k of Object.keys(was)) out[id][k] = D[id][k];
     };
     move("vwap", { color: "#E0B341", width: 1 });
-    move("vpvr", { display: "split" });
-    move("profile", { display: "split" });
     move("heatmap", { upper: 99, lower: 55, tone: "bookmap" });
     move("liqheat", { upper: 98, lower: 35, dim: 10 });
   }
+  // Rev 4 (preview only) made profiles one grey shape by default; the buy/sell split is back.
+  if (saved.rev === 4) for (const id of ["vpvr", "profile"]) if (out[id].display === "total") out[id].display = "split";
   const so = saved.showOn;
   if (so && typeof so === "object") {
     for (const [k, v] of Object.entries(so as Record<string, unknown>)) {

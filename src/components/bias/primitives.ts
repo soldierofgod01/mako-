@@ -439,7 +439,7 @@ export class HeatmapLayer extends Layer {
       if (!ictx) return;
       const data = ictx.createImageData(iw, nRows);
       const px = data.data;
-      const lutMain = this.tone === "ice" ? colorLUT(ICE_STOPS, 1, 0.5, 0.45, alphaMul) : colorLUT(BOOK_STOPS, 1.7, 0.3, 0.7, alphaMul);
+      const lutMain = this.tone === "ice" ? colorLUT(ICE_STOPS, 0.55, 0.5, 0.5, alphaMul) : colorLUT(BOOK_STOPS, 1.7, 0.3, 0.7, alphaMul);
       const lutBid = this.tone === "two" ? colorLUT(BID_STOPS, 1.7, 0.3, 0.7, alphaMul) : lutMain;
       const lutAsk = this.tone === "two" ? colorLUT(ASK_STOPS, 1.7, 0.3, 0.7, alphaMul) : lutMain;
       for (const c of cols) {
@@ -556,8 +556,8 @@ export class ProfileLayer extends Layer {
           ctx.fillRect(x0, top, w, h);
         }
         if (isPoc && this.display !== "total") {
-          ctx.fillStyle = "rgba(237,237,239,0.85)";
-          ctx.fillRect(left ? x0 + w - 1.5 : x0, top, 1.5, h);
+          ctx.fillStyle = "rgb(140,196,245)";
+          ctx.fillRect(left ? x0 + w - 2 : x0, top, 2, h);
         }
       }
     });
