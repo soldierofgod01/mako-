@@ -381,6 +381,8 @@ html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
 .mako-glide { transition: transform 260ms cubic-bezier(.3, .9, .3, 1), width 260ms cubic-bezier(.3, .9, .3, 1), height 260ms cubic-bezier(.3, .9, .3, 1), opacity 120ms ease-out; }
 .mako-glides [data-glide-row]:is(:hover, :focus-visible):not(:active) { background-color: transparent; }
 @media (prefers-reduced-motion: reduce) { .mako-glide { transition: none; } }
+/* Charts with a hover line draw their own pointer (ui/chart-cursor.tsx). */
+.mako-own-cursor, .mako-own-cursor * { cursor: none !important; }
 /* Switching pages fades instead of snapping. */
 .mako-page { transition: opacity 160ms ease-out; }
 @starting-style { .mako-page { opacity: 0; } }

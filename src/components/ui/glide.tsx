@@ -4,20 +4,20 @@
 //   GlideList  behind whatever row the pointer (or Tab) is on
 // Both write styles straight to the element, so moving it never re-renders a list.
 // Tabs slide with a plain transition when you pick one. In lists the highlight sits on the
-// pointer's row at once: sliding after the mouse read as lag. Only arrow keys slide (a spring,
-// which keeps its speed from row to row).
+// pointer's row at once and the row you left fades out: sliding after the mouse read as lag,
+// a hard jump as rough. Only arrow keys slide (a spring, which keeps its speed from row to row).
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { motion, useReducedMotion, useSpring, type MotionValue } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 /** The spring behind a list highlight moved with the arrow keys, search included. */
-export const LIST_SPRING = { stiffness: 700, damping: 48 };
+const LIST_SPRING = { stiffness: 700, damping: 48 };
 
 let keyed = false;
-/** Call when an arrow key moves the pick. A real mouse move (reallyMoved) ends it. */
-export const movedByKey = () => { keyed = true; };
+/** An arrow key moved the pick. A real mouse move (reallyMoved) ends it. */
+const movedByKey = () => { keyed = true; };
 /** True while the arrow keys are moving the pick; the highlight slides only then. */
-export const slidesNow = () => keyed;
+const slidesNow = () => keyed;
 
 interface Spot { x: number; y: number; w: number; h: number }
 
@@ -28,12 +28,23 @@ function spotOf(el: HTMLElement, box: HTMLElement): Spot {
   return { x, y, w: el.offsetWidth, h: el.offsetHeight };
 }
 
+/** Leaves a copy of the highlight where it was, fading out, while the real one lights the new row. */
+function handOver(me: HTMLElement) {
+  if (me.dataset.at == null || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const old = me.cloneNode() as HTMLElement;
+  me.after(old);
+  const done = () => old.remove();
+  const a = old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, easing: "ease-out" });
+  a.onfinish = done; a.oncancel = done;
+}
+
 /** Moves `me` over `s`; the first time (or after hiding) it appears in place rather than flying in. */
-function moveTo(me: HTMLElement, s: Spot | null, slide: boolean, y?: MotionValue<number>) {
-  if (!s || !s.w) { me.style.opacity = "0"; delete me.dataset.at; return; }
+function moveTo(me: HTMLElement, s: Spot | null, slide: boolean, y?: MotionValue<number>, fade = false) {
+  if (!s || !s.w) { if (fade) handOver(me); me.style.opacity = "0"; delete me.dataset.at; return; }
   const at = `${s.x},${s.y},${s.w},${s.h}`;
   if (me.dataset.at === at) return;
   const jump = !slide || me.dataset.at == null;
+  if (jump && fade) handOver(me);
   me.dataset.at = at;
   if (y) {
     if (jump) y.jump(s.y); else y.set(s.y);
@@ -65,7 +76,7 @@ export function Glide({ on, fast, className }: { on: string | number | null | un
     const me = ref.current, box = me?.parentElement;
     if (!me || !box) return;
     const el = latest.current == null ? null : box.querySelector<HTMLElement>(`[data-glide="${CSS.escape(latest.current)}"]`);
-    moveTo(me, el && spotOf(el, box), slide && !(fast && (still || !slidesNow())), fast ? y : undefined);
+    moveTo(me, el && spotOf(el, box), slide && !(fast && (still || !slidesNow())), fast ? y : undefined, fast && slide);
   }, [fast, still, y]);
   // Every render: a filtered list can move the row without changing which one it is.
   useLayoutEffect(() => { latest.current = id; place(true); });
@@ -92,9 +103,9 @@ export function GlideList({ className, bar, children, ...rest }: React.HTMLAttri
     const me = ref.current, box = me?.parentElement;
     if (!me || !box) return;
     const row = (t as HTMLElement | null)?.closest?.<HTMLElement>("[data-glide-row]");
-    if (row && box.contains(row)) moveTo(me, spotOf(row, box), false);
+    if (row && box.contains(row)) moveTo(me, spotOf(row, box), false, undefined, true);
   };
-  const hide = () => { if (ref.current) moveTo(ref.current, null, false); };
+  const hide = () => { if (ref.current) moveTo(ref.current, null, false, undefined, true); };
   return (
     <div
       {...rest} className={cn("mako-glides relative isolate", className)}

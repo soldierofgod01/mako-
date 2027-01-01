@@ -1,6 +1,8 @@
 "use client";
 import { CARD_HEAD, CARD_TITLE } from "@/components/analytics/charts";
 import { useId, useState } from "react";
+import { flushSync } from "react-dom";
+import { ChartCursor } from "@/components/ui/chart-cursor";
 import { niceScale, useSize } from "@/components/analytics/mini-chart";
 import { fmtPx, steady, useTween } from "@/components/bias/vol-cone";
 import { Segmented } from "@/components/ui/segmented";
@@ -105,7 +107,7 @@ function useCursorLight() {
   const [on] = useTween([x == null ? 0 : 1], 180);
   return {
     x: x ?? last, on,
-    move: (e: React.PointerEvent<HTMLDivElement>) => { const v = e.clientX - e.currentTarget.getBoundingClientRect().left; setX(v); setLast(v); },
+    move: (e: React.PointerEvent<HTMLDivElement>) => { const v = e.clientX - e.currentTarget.getBoundingClientRect().left; flushSync(() => { setX(v); setLast(v); }); }, // same frame as the mouse; React would otherwise draw it one later
     leave: () => setX(null),
   };
 }
@@ -243,6 +245,7 @@ function Skyline({ v, strikes, ranges }: { v: LevelsView; strikes: StrikeGamma[]
           </text>
         </svg>
       )}
+      <ChartCursor />
     </div>
   );
 }
@@ -388,6 +391,7 @@ function Runoff({ rows, spot, pain }: { rows: ExpiryOi[]; spot: number; pain: bo
           )}
         </svg>
       )}
+      <ChartCursor />
     </div>
   );
 }

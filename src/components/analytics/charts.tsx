@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { ChartCursor } from "@/components/ui/chart-cursor";
 import { niceScale, useSize } from "./mini-chart";
 import {
   AreaSeries,
@@ -86,6 +88,9 @@ export interface SeriesSpec {
   lastValue?: boolean;
 }
 
+/** The plot itself, without the price and date axes: where the cursor line belongs. */
+export const plotOf = (c: IChartApi | null) => (c ? { w: c.timeScale().width(), h: c.paneSize().height } : null);
+
 export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesSpec[]; format: (v: number) => string; zeroLine?: boolean; empty?: string }) {
   const el = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
@@ -111,7 +116,8 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
       },
       crosshair: {
         // Same cursor as Expected Range: a solid line with the date, a faint one out to the value.
-        vertLine: { color: "rgba(255,255,255,0.35)", style: LineStyle.Solid, labelBackgroundColor: "#2A2A30" },
+        // The line is ChartCursor's: the library's own snaps to the nearest bar, so it lags and jumps.
+        vertLine: { visible: false, labelBackgroundColor: "#2A2A30" },
         horzLine: { color: "rgba(255,255,255,0.16)", style: LineStyle.Dotted, labelBackgroundColor: "#2A2A30" },
       },
       handleScroll: false,
@@ -160,7 +166,12 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
 
   if (!hasData) return <div className="h-full flex items-center justify-center text-[12px] text-txt-muted text-center px-6">{empty ?? "No data yet"}</div>;
   // Draw-in once per mount (paused while the loading screen is up; see globals.css).
-  return <div ref={el} className="w-full h-full mako-reveal" />;
+  return (
+    <div className="relative w-full h-full">
+      <div ref={el} className="w-full h-full mako-reveal" />
+      <ChartCursor plot={() => plotOf(chartRef.current)} />
+    </div>
+  );
 }
 
 /**
@@ -183,7 +194,7 @@ export function BarChart({ data, format, highlight, xEvery = 1 }: { data: { labe
   const hov = hi != null ? data[hi] : null;
   return (
     <div ref={ref} className="relative h-full" onMouseLeave={() => setHi(null)}
-      onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.floor((e.clientX - r.left - L) / band); setHi(i >= 0 && i < data.length ? i : null); }}>
+      onMouseMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); const i = Math.floor((e.clientX - r.left - L) / band); flushSync(() => setHi(i >= 0 && i < data.length ? i : null)); }}>
       {w > 0 && h > 0 && (
         <svg width={w} height={h} className="block absolute inset-0">
           {ticks.map((v) => (

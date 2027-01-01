@@ -1,11 +1,12 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ChartCursor } from "@/components/ui/chart-cursor";
 import { AreaSeries, ColorType, createChart, LineStyle, TickMarkType, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import type { CohortsResponse } from "@/lib/hooks/use-orderflow";
 import { fmtPrice } from "@/components/bias/bias-module";
 import { usdShort } from "@/lib/pulse/pulse";
 import { use1hCandles } from "./key-levels-panel";
-import { CARD_HEAD, CARD_READ, CARD_TITLE, CARD_VALUE } from "./charts";
+import { CARD_HEAD, CARD_READ, CARD_TITLE, CARD_VALUE, plotOf } from "./charts";
 import { cn } from "@/lib/utils";
 
 // Trader cost basis — where tracked Hyperliquid wallets entered, shown as an entry
@@ -217,6 +218,7 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
   const el = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState<{ rows: Row[]; plotW: number } | null>(null);
   const [hover, setHover] = useState<Row | null>(null);
+  const chartRef = useRef<IChartApi | null>(null);
 
   useEffect(() => {
     if (!el.current) return;
@@ -233,12 +235,13 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
         timeFormatter: (t: number) => new Date(t * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }),
       },
       crosshair: {
-        vertLine: { color: "rgba(255,255,255,0.35)", style: LineStyle.Solid, labelBackgroundColor: "#2A2A30" },
+        vertLine: { visible: false, labelBackgroundColor: "#2A2A30" },
         horzLine: { color: "rgba(255,255,255,0.16)", style: LineStyle.Dotted, labelBackgroundColor: "#2A2A30" },
       },
       handleScroll: false,
       handleScale: false,
     });
+    chartRef.current = chart;
     const series: ISeriesApi<"Area"> = chart.addSeries(AreaSeries, {
       lineColor: PRICE_C, lineWidth: 2, topColor: PRICE_C + "12", bottomColor: PRICE_C + "00",
       priceLineVisible: false, lastValueVisible: true,
@@ -278,6 +281,7 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
       chart.timeScale().unsubscribeSizeChange(layout);
       chart.unsubscribeCrosshairMove(onMove);
       chart.remove();
+      chartRef.current = null;
     };
   }, [candles, view]);
 
@@ -295,6 +299,7 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
         </div>
       )}
       <div ref={el} className="absolute inset-0 mako-reveal" />
+      <ChartCursor plot={() => plotOf(chartRef.current)} />
       {rows && (
         <div className="absolute inset-0 pointer-events-none">
           {hover && (

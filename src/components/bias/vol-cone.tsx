@@ -1,6 +1,8 @@
 "use client";
 import { CARD_HEAD, CARD_TITLE } from "@/components/analytics/charts";
 import { useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { ChartCursor } from "@/components/ui/chart-cursor";
 import { niceScale, useSize } from "@/components/analytics/mini-chart";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
@@ -244,8 +246,8 @@ function Cone({ price, spot, nodes, now, end, past, cur, setCur }: {
         const x = e.clientX - e.currentTarget.getBoundingClientRect().left;
         if (x < L - 6 || x > L + pw + 6 || zooming) { if (cur) setCur(null); return; }
         // A small catch around each expiry, so its exact numbers are easy to land on.
-        const near = shown.find((n) => Math.abs(X(n.days) - x) < 4);
-        setCur({ d: near ? near.days : Math.min(end.days, Math.max(-vBack, (x - nowX) / perDay)) });
+        const near = shown.find((n) => Math.abs(X(n.days) - x) < 2);
+        flushSync(() => setCur({ d: near ? near.days : Math.min(end.days, Math.max(-vBack, (x - nowX) / perDay)) }));
       }}>
       {w > 0 && h > 0 && (
         <svg width={w} height={h} className="block absolute inset-0" style={{ fontVariantNumeric: "tabular-nums" }}>
@@ -312,6 +314,7 @@ function Cone({ price, spot, nodes, now, end, past, cur, setCur }: {
           </g>
         </svg>
       )}
+      <ChartCursor />
     </div>
   );
 }

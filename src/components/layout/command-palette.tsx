@@ -8,7 +8,6 @@
 // ════════════════════════════════════════════════════════════════
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowDown, ArrowUp, BookOpen, ChartBar, ChartLine, ChartLineUp, Clock, GearSix, KeyReturn, ListDashes, MagnifyingGlass, Pulse, Question, Rows, SidebarSimple, Stack, type Icon,
 } from "@phosphor-icons/react";
@@ -19,7 +18,7 @@ import { Pct, price, usd } from "@/components/screener/format";
 import { DEFAULT_INDICATORS, INDICATORS, type Indicators } from "@/components/bias/orderflow-chart";
 import { STUDIES } from "@/components/bias/studies";
 import { VIEWS } from "@/components/analytics/analytics-module";
-import { LIST_SPRING, movedByKey, reallyMoved, slidesNow } from "@/components/ui/glide";
+import { Glide, listKeys, reallyMoved } from "@/components/ui/glide";
 import { Lit } from "@/components/ui/lit";
 import { sendCommand } from "@/lib/commands";
 import { fuzzy } from "@/lib/fuzzy";
@@ -90,7 +89,6 @@ function Palette({ onClose }: { onClose: () => void }) {
   const { biasCoin, setBiasCoin, setActiveModule } = useAppStore();
   const setups = useSetups((s) => s.list);
   const openSettings = usePrefs((s) => s.openSettings);
-  const reduce = !!useReducedMotion();
   const uid = useId();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
@@ -239,12 +237,9 @@ function Palette({ onClose }: { onClose: () => void }) {
   const run = (it?: Hit) => { if (!it) return; onClose(); it.run(); };
   const flash = (k: string) => { setPressed(k); window.setTimeout(() => setPressed(null), 140); };
   const onKey = (e: React.KeyboardEvent) => {
-    const n = Math.max(1, flat.length);
     if (e.key === "Escape") { e.preventDefault(); onClose(); }
-    else if (e.key === "ArrowDown") { e.preventDefault(); movedByKey(); setSel((at + 1) % n); flash("down"); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); movedByKey(); setSel((at - 1 + n) % n); flash("up"); }
-    else if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); run(cur); }
     else if (e.key === "Tab") e.preventDefault(); // the window has one control
+    else if (listKeys(e, at, flat.length, setSel, () => run(cur)) && e.key !== "Enter") flash(e.key === "ArrowDown" ? "down" : "up");
   };
 
   let i = -1;
@@ -267,7 +262,8 @@ function Palette({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="grid sm:grid-cols-[1fr_304px] h-[min(420px,58vh)]">
-          <div ref={listRef} id={`${uid}l`} role="listbox" aria-label="Results" className="relative overflow-y-auto p-2 min-h-0">
+          <div ref={listRef} id={`${uid}l`} role="listbox" aria-label="Results" className="relative isolate overflow-y-auto p-2 min-h-0">
+            <Glide fast on={cur ? at : null} className="rounded-lg bg-white/[0.08]" />
             {!flat.length && (
               <div className="h-full grid place-items-center px-6 text-center text-[13px] text-txt-muted">
                 {isError ? "Couldn’t load markets. Try again in a moment." : !markets ? "Loading markets…" : <span>Nothing matches “{q.trim()}”.<br />Try a coin, a timeframe or an indicator.</span>}
@@ -281,11 +277,10 @@ function Palette({ onClose }: { onClose: () => void }) {
                   const n = i, on = n === at;
                   return (
                     <div
-                      key={it.id} id={`${uid}${n}`} data-i={n} role="option" aria-selected={on}
+                      key={it.id} id={`${uid}${n}`} data-i={n} data-glide={n} role="option" aria-selected={on}
                       onMouseMove={(e) => { if (!on && reallyMoved(e)) setSel(n); }} onClick={() => run(it)}
                       className="relative flex items-center gap-3 h-10 px-3 rounded-lg cursor-pointer select-none active:scale-[0.99] transition-transform motion-reduce:transform-none"
                     >
-                      {on && <motion.span layoutId={`${uid}pill`} transition={reduce || !slidesNow() ? { duration: 0 } : { type: "spring", ...LIST_SPRING }} className="absolute inset-0 rounded-lg bg-white/[0.08]" />}
                       <span className="relative w-[22px] grid place-items-center text-txt-muted">
                         {it.coin ? <TokenIcon symbol={it.coin} size={22} /> : it.icon ? <it.icon size={18} className={on ? "text-txt-primary" : undefined} /> : <BookOpen size={18} />}
                       </span>
