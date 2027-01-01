@@ -21,7 +21,7 @@ import type {
 import type { Trade } from "@/lib/bias/engine";
 import { imbalanceAt, type FootprintBar, type HeatFrame } from "@/lib/bias/footprint";
 import { bandLevels, type LiqBand, type LiqHeatFrame, type LiqRow } from "@/lib/liqmap/liqmap";
-import { rowAlpha, snapRow, splitGap } from "./profile-paint";
+import { mergeRows, rowAlpha, snapRow, splitGap } from "./profile-paint";
 
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -498,15 +498,22 @@ export class ProfileLayer extends Layer {
   // Under the candles, so price stays readable through the profile.
   private view = new View("bottom", (target) => this.drawProfile(target));
   paneViews() { return this.enabled ? [this.view] : []; }
+  /** Rows as drawn at the current zoom. */
+  private rows() {
+    const s = this.series, b0 = this.bins[0];
+    const a = b0 && s?.priceToCoordinate(b0.hi), b = b0 && s?.priceToCoordinate(b0.lo);
+    return a == null || b == null ? this.bins : mergeRows(this.bins, Math.abs(b - a));
+  }
   /** Is (x, y) — pane pixels — on a drawn row? Rows thinner than 12px count as 12px wide. */
   hit(x: number, y: number, paneWidth: number): boolean {
     const s = this.series;
     if (!this.enabled || !s || !this.bins.length) return false;
     const delta = this.display === "delta";
+    const bins = this.rows();
     let maxV = 1;
-    for (const b of this.bins) { const m = delta ? Math.abs(b.buy - b.sell) : b.vol; if (m > maxV) maxV = m; }
+    for (const b of bins) { const m = delta ? Math.abs(b.buy - b.sell) : b.vol; if (m > maxV) maxV = m; }
     const maxW = paneWidth * this.widthFrac;
-    for (const b of this.bins) {
+    for (const b of bins) {
       const ya = s.priceToCoordinate(b.hi), yb = s.priceToCoordinate(b.lo);
       if (ya == null || yb == null || y < Math.min(ya, yb) - 1 || y > Math.max(ya, yb) + 1) continue;
       const w = Math.max(12, (((delta ? Math.abs(b.buy - b.sell) : b.vol) / maxV) * maxW));
@@ -521,12 +528,13 @@ export class ProfileLayer extends Layer {
     const s = this.series;
     if (!s || !this.bins.length) return;
     const delta = this.display === "delta";
+    const bins = this.rows();
     let maxV = 1;
-    for (const b of this.bins) { const m = delta ? Math.abs(b.buy - b.sell) : b.vol; if (m > maxV) maxV = m; }
+    for (const b of bins) { const m = delta ? Math.abs(b.buy - b.sell) : b.vol; if (m > maxV) maxV = m; }
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const maxW = mediaSize.width * this.widthFrac;
       const left = this.side === "left";
-      for (const b of this.bins) {
+      for (const b of bins) {
         const ya = s.priceToCoordinate(b.hi);
         const yb = s.priceToCoordinate(b.lo);
         if (ya == null || yb == null) continue;
