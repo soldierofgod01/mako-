@@ -789,14 +789,14 @@ export class LiqHeatLayer extends Layer {
   }
   /**
    * Price range that also shows the nearest big cluster within reach on each side. Clusters near
-   * price get traded through, so at candle-only zoom the heatmap is often empty. Reach is 80%
-   * of the candles' own range per side, so they keep at least ~40% of the height.
+   * price get traded through, so at candle-only zoom the heatmap is often empty. Reach is 110%
+   * of the candles' own range per side, so they keep about a third of the height at worst, usually half or more.
    */
   fitRange(lo: number, hi: number): { lo: number; hi: number } {
     const f = this.frames[this.frames.length - 1];
     const span = hi - lo;
     if (!this.enabled || !f || !(span > 0)) return { lo, hi };
-    const reach = span * 0.8, half = f.step / 2;
+    const reach = span * 1.1, half = f.step / 2;
     let up = 0, dn = 0, top = 0;
     const above: [number, number][] = [], below: [number, number][] = [];
     for (const [p, l, sh] of f.rows) {
