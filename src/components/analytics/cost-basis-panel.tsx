@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChartCursor } from "@/components/ui/chart-cursor";
+import { ChartLine } from "@/components/ui/chart-line";
 import { AreaSeries, ColorType, createChart, LineStyle, TickMarkType, type IChartApi, type ISeriesApi, type UTCTimestamp } from "lightweight-charts";
 import type { CohortsResponse } from "@/lib/hooks/use-orderflow";
 import { fmtPrice } from "@/components/bias/bias-module";
@@ -299,7 +299,7 @@ function ProfileChart({ candles, view }: { candles: Candle[]; view: ReturnType<t
         </div>
       )}
       <div ref={el} className="absolute inset-0 mako-reveal" />
-      <ChartCursor plot={() => plotOf(chartRef.current)} />
+      <ChartLine plot={() => plotOf(chartRef.current)} />
       {rows && (
         <div className="absolute inset-0 pointer-events-none">
           {hover && (

@@ -2,7 +2,6 @@
 import { CARD_HEAD, CARD_TITLE } from "@/components/analytics/charts";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ChartCursor } from "@/components/ui/chart-cursor";
 import { niceScale, useSize } from "@/components/analytics/mini-chart";
 import { Segmented } from "@/components/ui/segmented";
 import { cn } from "@/lib/utils";
@@ -314,7 +313,6 @@ function Cone({ price, spot, nodes, now, end, past, cur, setCur }: {
           </g>
         </svg>
       )}
-      <ChartCursor />
     </div>
   );
 }

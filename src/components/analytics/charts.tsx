@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { ChartCursor } from "@/components/ui/chart-cursor";
+import { ChartLine } from "@/components/ui/chart-line";
 import { niceScale, useSize } from "./mini-chart";
 import {
   AreaSeries,
@@ -116,7 +116,7 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
       },
       crosshair: {
         // Same cursor as Expected Range: a solid line with the date, a faint one out to the value.
-        // The line is ChartCursor's: the library's own snaps to the nearest bar, so it lags and jumps.
+        // The line is ChartLine's: the library's own snaps to the nearest bar, so it lags and jumps.
         vertLine: { visible: false, labelBackgroundColor: "#2A2A30" },
         horzLine: { color: "rgba(255,255,255,0.16)", style: LineStyle.Dotted, labelBackgroundColor: "#2A2A30" },
       },
@@ -169,7 +169,7 @@ export function TimeChart({ series, format, zeroLine, empty }: { series: SeriesS
   return (
     <div className="relative w-full h-full">
       <div ref={el} className="w-full h-full mako-reveal" />
-      <ChartCursor plot={() => plotOf(chartRef.current)} />
+      <ChartLine plot={() => plotOf(chartRef.current)} />
     </div>
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 import { useCallback, useEffect, useId, useState } from "react";
 import { flushSync } from "react-dom";
-import { ChartCursor } from "@/components/ui/chart-cursor";
 import { cn } from "@/lib/utils";
 
 // ════════════════════════════════════════════════════════════════
@@ -278,7 +277,6 @@ export function XYChart({
             )}
           </svg>
         )}
-        <ChartCursor />
       </div>
       {hx != null && (
         <div className="pointer-events-none absolute top-1 left-3 ds-num text-[12px] bg-elevated-2 rounded px-2 py-1 leading-[1.5]">

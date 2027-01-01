@@ -2,7 +2,6 @@
 import { CARD_HEAD, CARD_TITLE } from "@/components/analytics/charts";
 import { useId, useState } from "react";
 import { flushSync } from "react-dom";
-import { ChartCursor } from "@/components/ui/chart-cursor";
 import { niceScale, useSize } from "@/components/analytics/mini-chart";
 import { fmtPx, steady, useTween } from "@/components/bias/vol-cone";
 import { Segmented } from "@/components/ui/segmented";
@@ -245,7 +244,6 @@ function Skyline({ v, strikes, ranges }: { v: LevelsView; strikes: StrikeGamma[]
           </text>
         </svg>
       )}
-      <ChartCursor />
     </div>
   );
 }
@@ -391,7 +389,6 @@ function Runoff({ rows, spot, pain }: { rows: ExpiryOi[]; spot: number; pain: bo
           )}
         </svg>
       )}
-      <ChartCursor />
     </div>
   );
 }
