@@ -1394,7 +1394,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         deltaRef.current?.setData(
           on(indicators.delta)
             ? deltas.map((d) => {
-                const a = ds.shade ? 0.3 + 0.6 * Math.min(1, Math.abs(d.net) / p90) : 0.75;
+                const a = ds.shade ? 0.55 + 0.45 * Math.min(1, Math.abs(d.net) / p90) : 0.75;
                 return { time: ts(d.t), value: d.net, color: withAlpha(d.net >= 0 ? dUp : dDn, +a.toFixed(2)) };
               })
             : []

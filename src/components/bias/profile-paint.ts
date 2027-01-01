@@ -11,4 +11,6 @@ export function snapRow(ctx: CanvasRenderingContext2D, ya: number, yb: number): 
 }
 
 /** Row opacity: point of control, inside the value area, outside it. */
-export const rowAlpha = (isPoc: boolean, inVa: boolean) => (isPoc ? 0.56 : inVa ? 0.34 : 0.15);
+export const rowAlpha = (isPoc: boolean, inVa: boolean) => (isPoc ? 0.9 : inVa ? 0.62 : 0.28);
+/** For profiles that sit right on the candles (drawn FRVP, left-side indicator): fainter. */
+export const drawnRowAlpha = (isPoc: boolean, inVa: boolean) => (isPoc ? 0.56 : inVa ? 0.34 : 0.15);

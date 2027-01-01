@@ -4,7 +4,7 @@
 
 import { volumeProfile, type VolumeProfile } from "@/lib/bias/chart-math";
 import type { Candle } from "@/lib/bias/engine";
-import { rowAlpha, snapRow } from "./profile-paint";
+import { drawnRowAlpha, snapRow } from "./profile-paint";
 import {
   arrowHead, dashArray, distToPoly, distToSeg, dot, extendSeg, far, fillPoly, fmtSpan, GREEN, HIT, inBox, inPoly, line, pill, poly, RED,
   rgba, signedPct, solid, tag, tagFit, text, textBlock, FONT,
@@ -1184,7 +1184,7 @@ function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean, layer: "un
     const rh = Math.abs(yb - ya), { top, h } = snapRow(ctx, ya, yb);
     const midP = (b.lo + b.hi) / 2;
     const inVa = midP >= prof.val && midP <= prof.vah;
-    const a = rowAlpha(bi === pocBin, inVa);
+    const a = drawnRowAlpha(bi === pocBin, inVa);
     // Custom outside-VA colours replace the faded default.
     const bc = !inVa && o.buyOut ? rgba(o.buyOut, 1) : rgba(buyC, a), sc = !inVa && o.sellOut ? rgba(o.sellOut, 1) : rgba(sellC, a);
     const delta = b.buy - b.sell;
