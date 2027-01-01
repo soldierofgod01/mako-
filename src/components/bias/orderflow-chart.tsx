@@ -551,6 +551,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         };
         for (const [uid, e] of studyRefs.current) if (e.own) next[uid] = topOf(e.first());
         fitHeaders(c, legendRef.current?.offsetHeight ?? 0);
+        const lmq = liqMapRef.current, lh = (legendRef.current?.offsetHeight ?? 0) + 8;
+        if (lmq && lmq.quietTop !== lh) { lmq.quietTop = lh; lmq.refresh(); }
         setPaneTops((p) => (Object.keys(p).length === Object.keys(next).length && Object.keys(next).every((k) => p[k] === next[k]) ? p : next));
       } catch { /* ignore */ }
     }, 500);

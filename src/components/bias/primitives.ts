@@ -551,6 +551,8 @@ export class ProfileLayer extends Layer {
 const barLen = (usd: number, max: number) => Math.pow(usd / max, 0.7);
 
 export class LiqMapLayer extends Layer {
+  /** Height (px) of the legend at the top left. */
+  quietTop = 0;
   levels: LiqRow[] = [];
   side: "right" | "left" = "right";
   widthFrac = 0.18;
@@ -662,7 +664,10 @@ export class LiqMapLayer extends Layer {
         const w = barLen(tot, max) * maxW;
         if (w < 0.5) continue;
         const v = tot / max;
-        const a = (hoverBand === b ? 0.95 : 0.22 + 0.6 * Math.sqrt(v));
+        // On the left edge the top rows share the legend's strip: faint there, and unlabelled,
+        // so the legend stays readable. Hovering still shows the row in full.
+        const quiet = left && top < this.quietTop;
+        const a = hoverBand === b ? 0.95 : (0.22 + 0.6 * Math.sqrt(v)) * (quiet ? 0.28 : 1);
         const x0 = left ? 2 : Wd - 2 - w;
         const wl = w * (b.longUsd / tot);
         // Long part on the candle side, short part on the edge side.
@@ -671,7 +676,7 @@ export class LiqMapLayer extends Layer {
         ctx.fillStyle = `rgba(${this.shortRgb},${a})`;
         ctx.fillRect(left ? x0 : x0 + wl, top, w - wl, h);
         const cl = labelOf.get(b);
-        if (cl && hoverBand !== b) labels.push({ y: top + h / 2, x0, w, cl, pinned: pinnedBand.has(b) });
+        if (cl && !quiet && hoverBand !== b) labels.push({ y: top + h / 2, x0, w, cl, pinned: pinnedBand.has(b) });
       }
       // Labels after the bars: nearest clusters first, then by size; skip any that would overlap one already drawn.
       ctx.font = "600 10px Inter, system-ui, sans-serif";
