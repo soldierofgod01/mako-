@@ -3,14 +3,21 @@
 //   Glide      behind the picked tab or the selected row of a list
 //   GlideList  behind whatever row the pointer (or Tab) is on
 // Both write styles straight to the element, so moving it never re-renders a list.
-// Tabs slide with a plain transition. Lists use the search window's spring, which keeps
-// its speed from row to row; a transition restarts at every row and feels stepped.
+// Tabs slide with a plain transition when you pick one. In lists the highlight sits on the
+// pointer's row at once: sliding after the mouse read as lag. Only arrow keys slide (a spring,
+// which keeps its speed from row to row).
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { motion, useReducedMotion, useSpring, type MotionValue } from "framer-motion";
 import { cn } from "@/lib/utils";
 
-/** The spring behind every list highlight, search included. */
+/** The spring behind a list highlight moved with the arrow keys, search included. */
 export const LIST_SPRING = { stiffness: 700, damping: 48 };
+
+let keyed = false;
+/** Call when an arrow key moves the pick. A real mouse move (reallyMoved) ends it. */
+export const movedByKey = () => { keyed = true; };
+/** True while the arrow keys are moving the pick; the highlight slides only then. */
+export const slidesNow = () => keyed;
 
 interface Spot { x: number; y: number; w: number; h: number }
 
@@ -58,7 +65,7 @@ export function Glide({ on, fast, className }: { on: string | number | null | un
     const me = ref.current, box = me?.parentElement;
     if (!me || !box) return;
     const el = latest.current == null ? null : box.querySelector<HTMLElement>(`[data-glide="${CSS.escape(latest.current)}"]`);
-    moveTo(me, el && spotOf(el, box), slide && !(fast && still), fast ? y : undefined);
+    moveTo(me, el && spotOf(el, box), slide && !(fast && (still || !slidesNow())), fast ? y : undefined);
   }, [fast, still, y]);
   // Every render: a filtered list can move the row without changing which one it is.
   useLayoutEffect(() => { latest.current = id; place(true); });
@@ -71,7 +78,7 @@ export function Glide({ on, fast, className }: { on: string | number | null | un
     for (const el of box.querySelectorAll("[data-glide]")) ro.observe(el);
     return () => ro.disconnect();
   }, [place]);
-  if (fast) return <motion.span ref={ref} aria-hidden style={{ y }} className={cn("mako-glide-list absolute left-0 top-0 -z-10 pointer-events-none opacity-0", className)} />;
+  if (fast) return <motion.span ref={ref} aria-hidden style={{ y }} className={cn("absolute left-0 top-0 -z-10 pointer-events-none opacity-0", className)} />;
   return <span ref={ref} aria-hidden className={cn("mako-glide absolute left-0 top-0 -z-10 pointer-events-none opacity-0", className)} />;
 }
 
@@ -81,29 +88,20 @@ export function Glide({ on, fast, className }: { on: string | number | null | un
  */
 export function GlideList({ className, bar, children, ...rest }: React.HTMLAttributes<HTMLDivElement> & { bar?: string }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const still = !!useReducedMotion();
-  const y = useSpring(0, LIST_SPRING);
-  // While scrolling, rows pass under a still pointer: snap to them, or the bar trails behind.
-  const scrolled = useRef(0);
-  useEffect(() => {
-    const onScroll = (e: Event) => { if (ref.current && (e.target as Node).contains(ref.current)) scrolled.current = Date.now(); };
-    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => document.removeEventListener("scroll", onScroll, { capture: true });
-  }, []);
   const go = (t: EventTarget | null) => {
     const me = ref.current, box = me?.parentElement;
     if (!me || !box) return;
     const row = (t as HTMLElement | null)?.closest?.<HTMLElement>("[data-glide-row]");
-    if (row && box.contains(row)) moveTo(me, spotOf(row, box), !still && Date.now() - scrolled.current > 150, y);
+    if (row && box.contains(row)) moveTo(me, spotOf(row, box), false);
   };
-  const hide = () => { if (ref.current) moveTo(ref.current, null, false, y); };
+  const hide = () => { if (ref.current) moveTo(ref.current, null, false); };
   return (
     <div
       {...rest} className={cn("mako-glides relative isolate", className)}
       onPointerOver={(e) => go(e.target)} onPointerLeave={hide}
       onFocus={(e) => { if ((e.target as HTMLElement).matches(":focus-visible")) go(e.target); }} onBlur={hide}
     >
-      <motion.span ref={ref} aria-hidden style={{ y }} className={cn("mako-glide-list absolute left-0 top-0 pointer-events-none opacity-0", bar ?? "-z-10 rounded-lg bg-white/[0.07]")} />
+      <span ref={ref} aria-hidden className={cn("absolute left-0 top-0 pointer-events-none opacity-0", bar ?? "-z-10 rounded-lg bg-white/[0.07]")} />
       {children}
     </div>
   );
@@ -116,8 +114,9 @@ export function listKeys(e: React.KeyboardEvent, at: number, n: number, move: (i
   else if (e.key === "ArrowUp") move((at - 1 + n) % n);
   else if (e.key === "Enter") run();
   else return false;
+  if (e.key !== "Enter") movedByKey();
   e.preventDefault();
   return true;
 }
 /** Scrolling under a still pointer also fires mouse events; only a real move should change the pick. */
-export const reallyMoved = (e: React.MouseEvent) => e.movementX !== 0 || e.movementY !== 0;
+export const reallyMoved = (e: React.MouseEvent) => { const moved = e.movementX !== 0 || e.movementY !== 0; if (moved) keyed = false; return moved; };
