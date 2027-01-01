@@ -21,6 +21,7 @@ import type {
 import type { Trade } from "@/lib/bias/engine";
 import { imbalanceAt, type FootprintBar, type HeatFrame } from "@/lib/bias/footprint";
 import { bandLevels, type LiqBand, type LiqHeatFrame, type LiqRow } from "@/lib/liqmap/liqmap";
+import { rowAlpha, snapRow } from "./profile-paint";
 
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -472,7 +473,8 @@ export class ProfileLayer extends Layer {
   down = "239,68,68";
   /** Which indicator these rows belong to (for double-click → settings). */
   owner: "vpvr" | "profile" | null = null;
-  private view = new View("normal", (target) => this.drawProfile(target));
+  // Under the candles, so price stays readable through the profile.
+  private view = new View("bottom", (target) => this.drawProfile(target));
   paneViews() { return this.enabled ? [this.view] : []; }
   /** Is (x, y) — pane pixels — on a drawn row? Rows thinner than 12px count as 12px wide. */
   hit(x: number, y: number, paneWidth: number): boolean {
@@ -491,8 +493,8 @@ export class ProfileLayer extends Layer {
     return false;
   }
 
-  // Rows are split buy (left part, green) | sell (right part, red), anchored to the
-  // right edge. Value area brighter, outside dimmer, POC row brightest.
+  // Rows are split buy | sell, anchored to the chosen edge. Value area brighter,
+  // outside dimmer, POC row brightest.
   private drawProfile(target: Target) {
     const s = this.series;
     if (!s || !this.bins.length) return;
@@ -506,8 +508,7 @@ export class ProfileLayer extends Layer {
         const ya = s.priceToCoordinate(b.hi);
         const yb = s.priceToCoordinate(b.lo);
         if (ya == null || yb == null) continue;
-        const top = Math.min(ya, yb);
-        const h = Math.max(1, Math.abs(yb - ya) - (Math.abs(yb - ya) > 3 ? 1 : 0));
+        const { top, h } = snapRow(ctx, ya, yb);
         if (top > mediaSize.height || top + h < 0) continue;
         const net = b.buy - b.sell;
         const w = ((delta ? Math.abs(net) : b.vol) / maxV) * maxW;
@@ -515,7 +516,7 @@ export class ProfileLayer extends Layer {
         const mid = (b.lo + b.hi) / 2;
         const isPoc = this.poc >= b.lo && this.poc <= b.hi;
         const inVa = mid >= this.val && mid <= this.vah;
-        const a = isPoc ? 0.62 : inVa ? 0.36 : 0.15;
+        const a = rowAlpha(isPoc, inVa);
         // Row spans [x0, x0 + w]; buy part and POC mark sit on the inner (candle) side.
         const x0 = left ? 2 : mediaSize.width - 2 - w;
         if (this.display === "split") {
@@ -657,8 +658,7 @@ export class LiqMapLayer extends Layer {
         if (tot <= 0) continue;
         const ya = s.priceToCoordinate(b.hi), yb = s.priceToCoordinate(b.lo);
         if (ya == null || yb == null) continue;
-        const top = Math.min(ya, yb);
-        const h = Math.max(1, Math.abs(yb - ya) - (Math.abs(yb - ya) > 3 ? 1 : 0));
+        const { top, h } = snapRow(ctx, ya, yb);
         const w = barLen(tot, max) * maxW;
         if (w < 0.5) continue;
         const v = tot / max;
@@ -896,10 +896,62 @@ export class BandLayer extends Layer {
   }
 }
 
+// ─── CVD ribbon: the gap between the line and its own average ────
+export class RibbonLayer extends Layer {
+  points: { t: number; v: number; avg: number }[] = [];
+  up = "31,184,128";
+  down = "239,68,68";
+  private view = new View("bottom", (target) => this.drawRibbon(target));
+  paneViews() { return this.enabled ? [this.view] : []; }
+
+  private drawRibbon(target: Target) {
+    const tm = this.timeMap();
+    const s = this.series;
+    if (!tm || !s || this.points.length < 2) return;
+    target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+      type P = { x: number; a: number; b: number };
+      let run: P[] = [], side = 0;
+      // One polygon per run on the same side: no seams between bars.
+      const flush = () => {
+        if (run.length > 1) {
+          ctx.beginPath();
+          run.forEach((p, i) => (i ? ctx.lineTo(p.x, p.a) : ctx.moveTo(p.x, p.a)));
+          for (let i = run.length - 1; i >= 0; i--) ctx.lineTo(run[i].x, run[i].b);
+          ctx.closePath();
+          ctx.fillStyle = `rgba(${side > 0 ? this.up : this.down},0.22)`;
+          ctx.fill();
+        }
+        run = [];
+      };
+      for (const pt of this.points) {
+        const x = tm.barX(pt.t), a = s.priceToCoordinate(pt.v), b = s.priceToCoordinate(pt.avg);
+        if (x == null || a == null || b == null || x < -tm.spacing * 2 || x > mediaSize.width + tm.spacing * 2) { flush(); continue; }
+        const cur: P = { x, a, b };
+        const d = pt.v >= pt.avg ? 1 : -1;
+        const last = run[run.length - 1];
+        if (last && d !== side) {
+          // Close the run where the two lines cross, and start the next one there.
+          const g0 = last.a - last.b, g1 = a - b;
+          const f = g0 === g1 ? 0 : g0 / (g0 - g1);
+          const cx = last.x + (x - last.x) * f, cy = last.a + (a - last.a) * f;
+          run.push({ x: cx, a: cy, b: cy });
+          flush();
+          run = [{ x: cx, a: cy, b: cy }];
+        }
+        side = d;
+        run.push(cur);
+      }
+      flush();
+    });
+  }
+}
+
 // ─── Footprint ───────────────────────────────────────────────────
 export class FootprintLayer extends Layer {
   bars: Map<number, FootprintBar> = new Map();
   row = 1;
+  up = "31,184,128";
+  down = "239,68,68";
   private view = new View("top", (target) => this.drawFp(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
@@ -934,11 +986,11 @@ export class FootprintLayer extends Layer {
           const tot = r.buy + r.sell;
           const net = r.buy - r.sell;
           const a = 0.12 + 0.6 * Math.sqrt(tot / maxRow);
-          ctx.fillStyle = net >= 0 ? `rgba(31,184,128,${a.toFixed(3)})` : `rgba(239,68,68,${a.toFixed(3)})`;
+          ctx.fillStyle = `rgba(${net >= 0 ? this.up : this.down},${a.toFixed(3)})`;
           ctx.fillRect(x0, y.top + 0.5, width, Math.max(1, y.h - 1));
           const imb = imbalanceAt(bar.rows, i, 3, minUsd);
           if (imb !== 0) {
-            ctx.fillStyle = imb === 1 ? "#33FFA3" : "#FF5C5C";
+            ctx.fillStyle = `rgb(${imb === 1 ? this.up : this.down})`;
             ctx.fillRect(imb === 1 ? x0 + width - 2 : x0, y.top + 0.5, 2, Math.max(1, y.h - 1));
           }
           if (r.px === bar.pocPx) {
@@ -968,6 +1020,8 @@ export class BubbleLayer extends Layer {
   prints: Trade[] = [];
   /** Threshold the prints were filtered at — the smallest bubble. */
   minUsd = 25_000;
+  up = "31,184,128";
+  down = "239,68,68";
   private view = new View("top", (target) => this.drawBubbles(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
@@ -1011,9 +1065,9 @@ export class BubbleLayer extends Layer {
       for (const b of bubbles) {
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        ctx.fillStyle = b.buy ? "rgba(31,184,128,0.30)" : "rgba(239,68,68,0.30)";
+        ctx.fillStyle = `rgba(${b.buy ? this.up : this.down},0.30)`;
         ctx.fill();
-        ctx.strokeStyle = b.buy ? "rgba(31,184,128,0.95)" : "rgba(239,68,68,0.95)";
+        ctx.strokeStyle = `rgba(${b.buy ? this.up : this.down},0.95)`;
         ctx.stroke();
       }
 
@@ -1052,7 +1106,7 @@ export class BubbleLayer extends Layer {
           ctx.strokeStyle = "rgba(7,7,9,0.9)";
           ctx.strokeText(label, spot.tx, spot.ty);
         }
-        ctx.fillStyle = spot.inside ? "rgba(237,237,239,0.95)" : b.buy ? "rgba(31,184,128,1)" : "rgba(239,68,68,1)";
+        ctx.fillStyle = spot.inside ? "rgba(237,237,239,0.95)" : `rgba(${b.buy ? this.up : this.down},1)`;
         ctx.fillText(label, spot.tx, spot.ty);
       }
     });
@@ -1067,6 +1121,8 @@ export const BAR_STAT_ROWS = ["Volume", "Delta", "Delta %", "CVD"] as const;
 /** Heat-cell table docked under the price pane: one column per bar, one row per statistic. */
 export class BarStatsLayer extends Layer {
   stats: BarStat[] = [];
+  up = "31,184,128";
+  down = "239,68,68";
   private view = new View("top", (target) => this.drawStats(target));
   paneViews() { return this.enabled ? [this.view] : []; }
 
@@ -1080,7 +1136,11 @@ export class BarStatsLayer extends Layer {
     const heat = (v: number, scale: number) => Math.min(1, Math.abs(v) / scale);
     target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
       const rows = BAR_STAT_ROWS.length;
-      const rh = mediaSize.height / rows;
+      // The pane's legend has its own strip above the rows.
+      const head = mediaSize.height > 70 ? 32 : 0;
+      const rh = (mediaSize.height - head) / rows;
+      const snap = (v: number, r: number) => Math.round(v * r) / r;
+      const tr = ctx.getTransform(), hr = tr.a || 1, vr = tr.d || 1;
       const w = tm.spacing;
       const text = w >= 38 && rh >= 12;
       ctx.font = `${Math.min(10.5, rh - 4)}px "JetBrains Mono", monospace`;
@@ -1089,21 +1149,23 @@ export class BarStatsLayer extends Layer {
       for (const b of this.stats) {
         const xc = tm.barX(b.t);
         if (xc == null || xc + w < 0 || xc - w > mediaSize.width) continue;
-        const x0 = xc - w / 2;
-        const cw = w + 0.6; // contiguous cells, no gaps
+        // Snapped to device pixels: neighbours meet exactly, with no stripes between bars.
+        const x0 = snap(xc - w / 2, hr);
+        const cw = snap(xc + w / 2, hr) - x0;
         const tot = b.buy + b.sell;
         const cells: [string, string | null][] = [
           [`rgba(170,170,178,${(0.08 + 0.62 * heat(b.vol, vP)).toFixed(3)})`, k(b.vol) || "0"],
-          b.delta == null ? ["rgba(0,0,0,0)", null] : [b.delta >= 0 ? `rgba(31,184,128,${(0.1 + 0.8 * heat(b.delta, dP)).toFixed(3)})` : `rgba(239,68,68,${(0.1 + 0.8 * heat(b.delta, dP)).toFixed(3)})`, `${b.delta < 0 ? "−" : ""}${k(b.delta) || "0"}`],
-          b.delta == null || tot <= 0 ? ["rgba(0,0,0,0)", null] : (() => { const pct = b.delta! / tot; return [pct >= 0 ? `rgba(31,184,128,${(0.1 + 0.8 * Math.min(1, Math.abs(pct) / 0.5)).toFixed(3)})` : `rgba(239,68,68,${(0.1 + 0.8 * Math.min(1, Math.abs(pct) / 0.5)).toFixed(3)})`, `${Math.round(pct * 100)}%`] as [string, string]; })(),
-          b.cvd == null ? ["rgba(0,0,0,0)", null] : [b.cvd >= 0 ? `rgba(31,184,128,${(0.1 + 0.7 * heat(b.cvd, cP)).toFixed(3)})` : `rgba(239,68,68,${(0.1 + 0.7 * heat(b.cvd, cP)).toFixed(3)})`, `${b.cvd < 0 ? "−" : ""}${k(b.cvd) || "0"}`],
+          b.delta == null ? ["rgba(0,0,0,0)", null] : [`rgba(${b.delta >= 0 ? this.up : this.down},${(0.1 + 0.8 * heat(b.delta, dP)).toFixed(3)})`, `${b.delta < 0 ? "−" : ""}${k(b.delta) || "0"}`],
+          b.delta == null || tot <= 0 ? ["rgba(0,0,0,0)", null] : (() => { const pct = b.delta! / tot; return [`rgba(${pct >= 0 ? this.up : this.down},${(0.1 + 0.8 * Math.min(1, Math.abs(pct) / 0.5)).toFixed(3)})`, `${Math.round(pct * 100)}%`] as [string, string]; })(),
+          b.cvd == null ? ["rgba(0,0,0,0)", null] : [`rgba(${b.cvd >= 0 ? this.up : this.down},${(0.1 + 0.7 * heat(b.cvd, cP)).toFixed(3)})`, `${b.cvd < 0 ? "−" : ""}${k(b.cvd) || "0"}`],
         ];
         cells.forEach(([fill, label], i) => {
           ctx.fillStyle = fill;
-          ctx.fillRect(x0, i * rh, cw, rh - (i < rows - 1 ? 1 : 0));
+          const y0 = snap(head + i * rh, vr);
+          ctx.fillRect(x0, y0, cw, snap(head + (i + 1) * rh, vr) - y0 - (i < rows - 1 ? 1 : 0));
           if (text && label) {
             ctx.fillStyle = "rgba(237,237,239,0.92)";
-            ctx.fillText(label, xc, i * rh + rh / 2);
+            ctx.fillText(label, xc, head + i * rh + rh / 2);
           }
         });
       }
@@ -1112,9 +1174,9 @@ export class BarStatsLayer extends Layer {
       ctx.font = `10px Inter, -apple-system, sans-serif`;
       BAR_STAT_ROWS.forEach((l, i) => {
         ctx.fillStyle = "rgba(7,7,9,0.88)";
-        ctx.fillRect(0, i * rh, 52, rh - 1);
+        ctx.fillRect(0, head + i * rh, 52, rh - 1);
         ctx.fillStyle = "rgba(170,170,178,0.95)";
-        ctx.fillText(l, 6, i * rh + rh / 2);
+        ctx.fillText(l, 6, head + i * rh + rh / 2);
       });
     });
   }
@@ -1139,14 +1201,15 @@ export class AbsorptionBoxLayer extends Layer {
         if (xc == null || yh == null || yl == null || xc < -20 || xc > mediaSize.width + 20) continue;
         // Buyers absorbed (side +1) is bearish → amber; sellers absorbed → sky.
         const col = b.side === 1 ? "245,158,11" : "56,189,248";
-        const top = Math.min(yh, yl) - 3, bot = Math.max(yh, yl) + 3;
+        const top = Math.round(Math.min(yh, yl) - 3) + 0.5, bot = Math.round(Math.max(yh, yl) + 3) + 0.5;
+        const bx = Math.round(xc - w / 2) + 0.5, bw = Math.round(w);
         ctx.setLineDash([2, 2]);
         ctx.lineWidth = 1;
         ctx.strokeStyle = `rgba(${col},0.9)`;
-        ctx.strokeRect(xc - w / 2, top, w, bot - top);
+        ctx.strokeRect(bx, top, bw, bot - top);
         ctx.setLineDash([]);
         ctx.fillStyle = `rgba(${col},0.1)`;
-        ctx.fillRect(xc - w / 2, top, w, bot - top);
+        ctx.fillRect(bx, top, bw, bot - top);
         ctx.beginPath();
         ctx.arc(xc, b.side === 1 ? top - 5 : bot + 5, 2.2, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(${col},1)`;

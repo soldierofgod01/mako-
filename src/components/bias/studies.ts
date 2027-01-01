@@ -140,8 +140,9 @@ export const STUDIES: StudyDef[] = [
       const pts: StudyPt[] = [];
       for (let i = 0; i < k.length; i++) {
         if (!Number.isFinite(st[i].v)) continue;
-        // A flip starts a new segment: hide the joining stroke so up and down lines don't connect.
-        const flip = i > 0 && st[i - 1].dir !== st[i].dir;
+        // A flip starts a new segment. A stroke takes the colour of the point it starts from,
+        // so the last point before the flip hides the join between the up and down lines.
+        const flip = i < k.length - 1 && st[i + 1].dir !== st[i].dir;
         pts.push({ t: k[i].t, v: st[i].v, color: flip ? "rgba(0,0,0,0)" : st[i].dir === 1 ? up : dn });
       }
       return { lines: [{ id: "st", name: "", pts, color: up, width: num(v, "width"), style: "solid" }] };
@@ -168,7 +169,7 @@ export const STUDIES: StudyDef[] = [
       const c = str(v, "color"), w = num(v, "width"), m = num(v, "mult");
       // Hide the stroke that would join one period's last value to the next period's first.
       const seg = (f: (x: (typeof vw)[number]) => number) =>
-        vw.map((x, i) => ({ t: x.t, v: f(x), color: i > 0 && vw[i - 1].g !== x.g ? "rgba(0,0,0,0)" : undefined }));
+        vw.map((x, i) => ({ t: x.t, v: f(x), color: i < vw.length - 1 && vw[i + 1].g !== x.g ? "rgba(0,0,0,0)" : undefined }));
       const lines: StudyLine[] = [{ id: "v", name: "", pts: seg((x) => x.v), color: c, width: w, style: str<LineKind>(v, "line") }];
       if (v.bands) {
         lines.push({ id: "u", name: "+", pts: seg((x) => x.v + m * x.sd), color: withAlpha(c, 0.5), width: 1, style: "dotted" });

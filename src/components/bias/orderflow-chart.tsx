@@ -38,7 +38,7 @@ import type { LiqLevel } from "@/lib/cohorts/cohorts";
 import type { VolState } from "@/lib/vol/use-vol";
 import { rollingRv } from "@/lib/vol/options";
 import { barEnd, CHART_INTERVALS, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
-import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqHeatLayer, LiqMapLayer, OptLevelsLayer, ProfileLayer, type MagGrid, type OptBox, type OptLine } from "./primitives";
+import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqHeatLayer, LiqMapLayer, OptLevelsLayer, ProfileLayer, RibbonLayer, type MagGrid, type OptBox, type OptLine } from "./primitives";
 import { fmtExpiry, fmtPct, levelsView, pctFrom } from "@/lib/vol/levels";
 import { dropTraded, nearestClusters } from "@/lib/liqmap/liqmap";
 import type { LiqHeatResponse, LiqMapResponse } from "@/lib/liqmap/use-liqmap";
@@ -52,6 +52,7 @@ import { DrawTextEditor, DrawToolbar } from "./draw-toolbar";
 import { DrawSelectionBar } from "./draw-settings";
 import type { SnapApi } from "./chart-snapshot";
 import { usePrefs, type ChartLook } from "@/lib/prefs/prefs";
+import { autoColor, themePair, type ThemePair } from "./theme-colors";
 
 // ════════════════════════════════════════════════════════════════
 // Mako chart — TradingView-standard presentation.
@@ -151,25 +152,31 @@ export const DEFAULT_INDICATORS: Indicators = {
 const on = (s: IndicatorState) => s === "on";
 
 /** Legend swatch per indicator — matches what's drawn. */
-const SWATCH: Partial<Record<IndicatorId, string>> = {
-  volume: "linear-gradient(90deg, rgba(31,184,128,0.6) 50%, rgba(239,68,68,0.6) 50%)",
-  vwap: "#E0B341",
-  vpvr: "linear-gradient(90deg, rgba(31,184,128,0.8) 50%, rgba(239,68,68,0.8) 50%)",
-  profile: "linear-gradient(90deg, rgba(31,184,128,0.8) 50%, rgba(239,68,68,0.8) 50%)",
-  liqs: "linear-gradient(90deg, #F59E0B 50%, #60A5FA 50%)",
-  gex: "#A78BFA",
-  optlvl: "linear-gradient(90deg, #2BD4D9 33%, #B26BFF 33% 66%, #F0643C 66%)",
-  delta: "linear-gradient(90deg, #1FB880 50%, #EF4444 50%)",
-  cvd: "#EDEDEF",
-  dvol: "#A78BFA",
-  rv: "#38BDF8",
-  oi: "linear-gradient(90deg, #1FB880 50%, #EF4444 50%)",
-  regimes: "linear-gradient(90deg, #1FB880 25%, #EF4444 25% 50%, #38BDF8 50% 75%, #F59E0B 75%)",
-  funding: "linear-gradient(90deg, #1FB880 50%, #EF4444 50%)",
-  absorption: "linear-gradient(90deg, #38BDF8 50%, #F59E0B 50%)",
-  barstats: "#9B9BA0",
-  bubbles: "linear-gradient(90deg, #1FB880 50%, #EF4444 50%)",
-};
+const split = (up: string, down: string) => `linear-gradient(90deg, ${up} 50%, ${down} 50%)`;
+function swatchFor(id: IndicatorId, s: ChartSettings, look: ThemePair): string | undefined {
+  const pair = themePair(look);
+  const both = (v: { up: string; down: string }) => split(css(autoColor(v.up, "up", pair)), css(autoColor(v.down, "down", pair)));
+  switch (id) {
+    case "volume": return split(css(s.volume.up === DEFAULT_SETTINGS.volume.up ? `${look.up}99` : s.volume.up), css(s.volume.down === DEFAULT_SETTINGS.volume.down ? `${look.down}99` : s.volume.down));
+    case "vpvr": return both(s.vpvr);
+    case "profile": return both(s.profile);
+    case "delta": return both(s.delta);
+    case "oi": return both(s.oi);
+    case "funding": return both(s.funding);
+    case "vwap": return css(s.vwap.color);
+    case "liqs": return split(css(s.liqs.longColor), css(s.liqs.shortColor));
+    case "optlvl": return `linear-gradient(90deg, ${css(s.optlvl.callColor)} 33%, ${css(s.optlvl.moveColor)} 33% 66%, ${css(s.optlvl.putColor)} 66%)`;
+    case "gex": return css(s.gex.color);
+    case "dvol": return css(s.dvol.color);
+    case "cvd": return css(s.cvd.color);
+    case "rv": return css(s.rv.color);
+    case "regimes": return "linear-gradient(90deg, #1FB880 25%, #EF4444 25% 50%, #38BDF8 50% 75%, #F59E0B 75%)";
+    case "absorption": return split("#38BDF8", "#F59E0B");
+    case "barstats": return "#9B9BA0";
+    case "bubbles": return split(pair.up, pair.down);
+    default: return undefined;
+  }
+}
 
 /** Hyperliquid prices carry at most 5 significant figures, so BTC trades in whole
  *  dollars (60,367) and a $0.012345 coin in 6 decimals. Show exactly that many. */
@@ -193,6 +200,11 @@ function rgbOf(c: string) {
   const m = /rgba?\(([^,]+),([^,]+),([^,)]+)/.exec(css(c));
   return m ? `${m[1].trim()},${m[2].trim()},${m[3].trim()}` : "237,237,239";
 }
+/** Is a #rrggbb colour too light for white text? */
+const isLight = (hex: string) => {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})/i.exec(hex);
+  return !!m && (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) / 255 > 0.72;
+};
 const LINE_STYLE: Record<LineKind, LineStyle> = { solid: LineStyle.Solid, dashed: LineStyle.Dashed, dotted: LineStyle.Dotted };
 
 interface StudyEntry {
@@ -290,6 +302,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const regMarkRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
   const absPaneRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const absBoxRef = useRef<AbsorptionBoxLayer | null>(null);
+  const ribbonRef = useRef<RibbonLayer | null>(null);
+  const legendRef = useRef<HTMLDivElement>(null);
   const fundRef = useRef<ISeriesApi<"Baseline"> | null>(null);
   const statsSeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
   const statsLayerRef = useRef<BarStatsLayer | null>(null);
@@ -331,7 +345,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const [paneTops, setPaneTops] = useState<Record<string, number | null>>({});
 
   const chart = of.chart && of.chart.interval === interval && of.chart.coin === coin ? of.chart : null;
-  const showLower = on(indicators.delta) || on(indicators.cvd);
+  const showDelta = on(indicators.delta), showCvd = on(indicators.cvd);
   const showVolPane = on(indicators.dvol) || on(indicators.rv);
 
   // Visible logical range (whole bars), for the visible-range volume profile.
@@ -418,6 +432,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     // Drawings live on the candle series (price pane) and take mouse input on the chart wrapper.
     const dc = new DrawingController();
     dc.onState = setDrawUi;
+    dc.theme = themePair(lookRef.current);
     dc.fmt = (p) => { const d = precisionFor(Math.abs(p) || 1); return p.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); };
     candleRef.current.attachPrimitive(dc);
     dc.bind(wrapRef.current);
@@ -455,6 +470,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       l.enabled = false;
       candleRef.current.attachPrimitive(l);
     }
+    // Volume profile drawings fill below the candles. Attached after the heatmaps so they stay above those.
+    candleRef.current.attachPrimitive(dc.underlay);
     const studyMap = studyRefs.current;
     hlRef.current = createSeriesMarkers(candleRef.current, []);
     absMarkRef.current = createSeriesMarkers(candleRef.current, []);
@@ -528,11 +545,12 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
           return idx > 0 ? y : null;
         };
         const next: Record<string, number | null> = {
-          delta: topOf(deltaRef.current), vol: topOf(dvolRef.current), oi: topOf(oiLineRef.current),
+          delta: topOf(deltaRef.current), cvd: topOf(cvdRef.current), vol: topOf(dvolRef.current), oi: topOf(oiLineRef.current),
           regimes: topOf(regRef.current), absorption: topOf(absPaneRef.current),
           funding: topOf(fundRef.current), stats: topOf(statsSeriesRef.current),
         };
         for (const [uid, e] of studyRefs.current) if (e.own) next[uid] = topOf(e.first());
+        fitHeaders(c, legendRef.current?.offsetHeight ?? 0);
         setPaneTops((p) => (Object.keys(p).length === Object.keys(next).length && Object.keys(next).every((k) => p[k] === next[k]) ? p : next));
       } catch { /* ignore */ }
     }, 500);
@@ -565,6 +583,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       deltaRef.current = null;
       cvdRef.current = null;
       cvdCandleRef.current = null;
+      ribbonRef.current = null;
       oiLine2Ref.current = null;
       studyMap.clear();
       dvolRef.current = null;
@@ -729,6 +748,14 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   }, [scaleMode]);
 
   // ── View commands: fit the price axis, or reset the whole view to live ──
+  // Re-fit the legend strips as soon as the list changes (the timer above catches resizes).
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    const f = requestAnimationFrame(() => { try { fitHeaders(c, legendRef.current?.offsetHeight ?? 0); } catch { /* chart gone */ } });
+    return () => cancelAnimationFrame(f);
+  }, [rawIndicators, studies, legendOpen, interval]);
+
   const resetView = () => {
     const c = chartRef.current;
     if (!c) return;
@@ -748,40 +775,55 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewCmd?.n]);
 
-  // ── Lower pane (delta / CVD): created only when one is on ──
+  // ── Delta and CVD: a pane each (on one pane the CVD line cut through the delta bars,
+  //    and the axis could only fit one of them) ──
   useEffect(() => {
     const c = chartRef.current;
     if (!c) return;
-    if (showLower && !deltaRef.current) {
+    if (showDelta && !deltaRef.current) {
       deltaRef.current = c.addSeries(HistogramSeries, {
         priceLineVisible: false, lastValueVisible: false,
         priceFormat: { type: "custom", formatter: (v: number) => fmtUsd(v), minMove: 1 },
       }, c.panes().length);
-      const idx = deltaRef.current.getPane().paneIndex();
-      cvdRef.current = c.addSeries(LineSeries, {
-        color: "#EDEDEF", lineWidth: 1, priceScaleId: "cvd", priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false,
-        priceFormat: { type: "custom", formatter: (v: number) => fmtUsd(v), minMove: 1 },
-      }, idx);
-      // CVD as candles: each bar opens at the previous running total and closes at the new one.
-      cvdCandleRef.current = c.addSeries(CandlestickSeries, {
-        priceScaleId: "cvd", priceLineVisible: false, lastValueVisible: true,
-        upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN,
-        priceFormat: { type: "custom", formatter: (v: number) => fmtUsd(v), minMove: 1 },
-      }, idx);
       relayoutPanes(c);
       dataKeyRef.current = "";
-    } else if (!showLower && deltaRef.current) {
-      try {
-        c.removeSeries(deltaRef.current);
-        if (cvdRef.current) c.removeSeries(cvdRef.current);
-        if (cvdCandleRef.current) c.removeSeries(cvdCandleRef.current);
-      } catch { /* ignore */ }
+    } else if (!showDelta && deltaRef.current) {
+      try { c.removeSeries(deltaRef.current); } catch { /* ignore */ }
       deltaRef.current = null;
+      relayoutPanes(c);
+    }
+  }, [showDelta]);
+  useEffect(() => {
+    const c = chartRef.current;
+    if (!c) return;
+    if (showCvd && !cvdRef.current) {
+      const line = c.addSeries(LineSeries, {
+        color: "#EDEDEF", lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false,
+        priceFormat: { type: "custom", formatter: (v: number) => fmtUsd(v), minMove: 1 },
+      }, c.panes().length);
+      cvdRef.current = line;
+      ribbonRef.current = new RibbonLayer();
+      line.attachPrimitive(ribbonRef.current);
+      // CVD as candles: each bar opens at the previous running total and closes at the new one.
+      cvdCandleRef.current = c.addSeries(CandlestickSeries, {
+        priceLineVisible: false, lastValueVisible: true,
+        upColor: UP, downColor: DOWN, borderUpColor: UP, borderDownColor: DOWN, wickUpColor: UP, wickDownColor: DOWN,
+        priceFormat: { type: "custom", formatter: (v: number) => fmtUsd(v), minMove: 1 },
+      }, line.getPane().paneIndex());
+      relayoutPanes(c);
+      dataKeyRef.current = "";
+    } else if (!showCvd && cvdRef.current) {
+      try {
+        if (ribbonRef.current) cvdRef.current.detachPrimitive(ribbonRef.current);
+        if (cvdCandleRef.current) c.removeSeries(cvdCandleRef.current);
+        c.removeSeries(cvdRef.current);
+      } catch { /* ignore */ }
+      ribbonRef.current = null;
       cvdRef.current = null;
       cvdCandleRef.current = null;
       relayoutPanes(c);
     }
-  }, [showLower]);
+  }, [showCvd]);
 
   // ── Vol pane (DVOL / realised vol): its own pane at the bottom ──
   useEffect(() => {
@@ -1015,7 +1057,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
   useEffect(() => {
     try {
-      const oiUp = css(settings.oi.up), oiDn = css(settings.oi.down);
+      const pair = themePair(lookRef.current);
+      const oiUp = css(autoColor(settings.oi.up, "up", pair)), oiDn = css(autoColor(settings.oi.down, "down", pair));
       const oiLine = settings.oi.plot === "line";
       oiLineRef.current?.applyOptions({ upColor: oiUp, downColor: oiDn, borderUpColor: oiUp, borderDownColor: oiDn, wickUpColor: oiUp, wickDownColor: oiDn });
       oiLine2Ref.current?.applyOptions({ color: css(settings.oi.color) });
@@ -1028,7 +1071,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
           : []
       );
       const fu = FUND_UNITS[settings.funding.unit];
-      const fUp = settings.funding.up, fDn = settings.funding.down;
+      const fUp = autoColor(settings.funding.up, "up", pair), fDn = autoColor(settings.funding.down, "down", pair);
       fundRef.current?.applyOptions({
         topLineColor: withAlpha(fUp, 0.9), topFillColor1: withAlpha(fUp, 0.28), topFillColor2: withAlpha(fUp, 0.04),
         bottomLineColor: withAlpha(fDn, 0.9), bottomFillColor1: withAlpha(fDn, 0.04), bottomFillColor2: withAlpha(fDn, 0.28),
@@ -1042,7 +1085,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
           chart.candles.filter((k) => deltaByT.has(k.t)).map((k) => {
             const d = deltaByT.get(k.t)!;
             const f = flagged.get(k.t);
-            const color = f ? (f === 1 ? "rgba(245,158,11,1)" : "rgba(56,189,248,1)") : d.net >= 0 ? "rgba(31,184,128,0.28)" : "rgba(239,68,68,0.28)";
+            const color = f ? (f === 1 ? "rgba(245,158,11,1)" : "rgba(56,189,248,1)") : withAlpha(d.net >= 0 ? pair.up : pair.down, 0.28);
             return { time: ts(k.t), value: d.net, color };
           })
         );
@@ -1061,6 +1104,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         const k = chart.candles;
         statsSeriesRef.current?.setData(k.map((c) => ({ time: ts(c.t), value: 0 })));
         st.times = k.map((c) => c.t);
+        st.up = rgbOf(pair.up);
+        st.down = rgbOf(pair.down);
         st.iv = CHART_INTERVALS[chart.interval];
         let cvd = 0, day = -1;
         st.stats = k.map((c) => {
@@ -1073,7 +1118,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         st.refresh();
       }
     } catch { /* ignore */ }
-  }, [oiBars, fundBars, absMarks, deltaByT, chart, showOi, showFund, showStats, showReg, showAbs, regimeView, settings.oi, settings.funding, settings.barstats.cvd]);
+  }, [oiBars, fundBars, absMarks, deltaByT, chart, showOi, showFund, showStats, showReg, showAbs, regimeView, settings.oi, settings.funding, settings.barstats.cvd, look.up, look.down]);
 
   // ── Gamma levels: flip + biggest dealer-gamma strikes as price lines ──
   useEffect(() => {
@@ -1195,6 +1240,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const c = chartRef.current;
     if (!c) return;
     c.applyOptions(lookOptions(look));
+    drawRef.current?.setTheme(themePair(look));
     // Formatters read lookRef; re-set them so the axis redraws in the new timezone.
     const { tick, time } = baseFmtRef.current;
     if (tick && time) c.applyOptions({ timeScale: { tickMarkFormatter: ((...a: never[]) => tick(...a)) as never }, localization: { timeFormatter: ((...a: never[]) => time(...a)) as never } });
@@ -1297,13 +1343,15 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         cd.endsAt = barEnd(last.t, chart.interval);
         const lineLike = chartType === "line" || chartType === "area";
         cd.back = lineLike ? LINE_COLOR : dLast.c >= dLast.o ? lookRef.current.up : lookRef.current.down;
-        cd.text = lineLike ? "#0B0B0D" : "#FFFFFF";
+        // Dark digits on a light candle colour (Mono was white on white).
+        cd.text = lineLike || isLight(cd.back) ? "#0B0B0D" : "#FFFFFF";
         cd.refresh();
       }
       const vs = settings.vwap;
       const vw = on(indicators.vwap) ? vwapSeries(k, { src: vs.src, anchor: vs.anchor }) : [];
-      // A new anchor period starts a new line: hide the stroke joining it to the last period.
-      const brk = (i: number) => (i > 0 && vw[i - 1].g !== vw[i].g ? CLEAR : undefined);
+      // A new anchor period starts a new line. The library paints the stroke from a point to the
+      // next one in the FIRST point's colour, so the period's last point carries the break.
+      const brk = (i: number) => (i < vw.length - 1 && vw[i + 1].g !== vw[i].g ? CLEAR : undefined);
       vwapRef.current?.applyOptions({ color: css(vs.color), lineWidth: vs.width as 1 });
       vwapRef.current?.setData(vw.map((x, i) => ({ time: ts(x.t), value: x.v, color: brk(i) })));
       [1, -1, 2, -2].forEach((m, i) => {
@@ -1322,21 +1370,20 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         bandRef.current.refresh();
       }
 
-      if (deltaRef.current) {
+      if (deltaRef.current || cvdRef.current) {
         const times = new Set(k.map((c) => c.t));
         const deltas = chart.delta.filter((d) => times.has(d.t));
-        // With CVD on, CVD owns the readable right axis and delta sits on an overlay scale.
-        const cvdOn = on(indicators.cvd);
-        deltaRef.current.applyOptions({ priceScaleId: cvdOn ? "delta" : "right" });
         // Shade bars by size: the biggest 10% read solid, small ones fade.
         const ds = settings.delta;
+        const pair = themePair(lookRef.current);
+        const dUp = autoColor(ds.up, "up", pair), dDn = autoColor(ds.down, "down", pair);
         const mags = deltas.map((d) => Math.abs(d.net)).sort((a, b) => a - b);
         const p90 = mags[Math.floor(mags.length * 0.9)] || 1;
-        deltaRef.current.setData(
+        deltaRef.current?.setData(
           on(indicators.delta)
             ? deltas.map((d) => {
                 const a = ds.shade ? 0.3 + 0.6 * Math.min(1, Math.abs(d.net) / p90) : 0.75;
-                return { time: ts(d.t), value: d.net, color: withAlpha(d.net >= 0 ? ds.up : ds.down, +a.toFixed(2)) };
+                return { time: ts(d.t), value: d.net, color: withAlpha(d.net >= 0 ? dUp : dDn, +a.toFixed(2)) };
               })
             : []
         );
@@ -1361,15 +1408,29 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         const usable = cs_.reset === "window" ? pts.filter((p) => p.t >= (bars[Math.min(bars.length - 1, cs_.window - 1)]?.t ?? Infinity)) : pts;
         const cvdOnLine = on(indicators.cvd) && cs_.plot === "line";
         const cvdOnCandles = on(indicators.cvd) && cs_.plot === "candles";
-        cvdRef.current?.applyOptions({ color: css(cs_.color), lineWidth: cs_.width as 1, priceScaleId: cvdOnLine ? "right" : "cvd" });
-        cvdCandleRef.current?.applyOptions({ priceScaleId: cvdOnCandles ? "right" : "cvd" });
+        cvdRef.current?.applyOptions({ color: css(cs_.color), lineWidth: cs_.width as 1 });
+        const cu = pair.up, cd_ = pair.down;
+        cvdCandleRef.current?.applyOptions({ priceScaleId: cvdOnCandles ? "right" : "cvd", upColor: cu, downColor: cd_, borderUpColor: cu, borderDownColor: cd_, wickUpColor: cu, wickDownColor: cd_ });
         cvdRef.current?.setData(cvdOnLine ? usable.map((p) => ({ time: ts(p.t), value: p.c })) : []);
+        const rib = ribbonRef.current;
+        if (rib) {
+          // Shading against the line's own 21-bar average: shows flow speeding up or fading.
+          const pair = themePair(look);
+          rib.enabled = cvdOnLine && cs_.shade && usable.length > 1;
+          rib.times = k.map((c) => c.t);
+          rib.iv = CHART_INTERVALS[chart.interval];
+          rib.up = rgbOf(pair.up);
+          rib.down = rgbOf(pair.down);
+          let avg = usable[0]?.c ?? 0;
+          rib.points = usable.map((p) => ({ t: p.t, v: p.c, avg: (avg += ((p.c - avg) * 2) / 22) }));
+          rib.refresh();
+        }
         cvdCandleRef.current?.setData(cvdOnCandles ? usable.map((p) => ({ time: ts(p.t), open: p.o, high: Math.max(p.o, p.c), low: Math.min(p.o, p.c), close: p.c })) : []);
       }
     } catch {
       dataKeyRef.current = "";
     }
-  }, [chart, displayCandles, chartType, indicators.vwap, indicators.delta, indicators.cvd, showLower, settings.vwap, settings.cvd, settings.delta, settings.volume.up, settings.volume.down, look.up, look.down]);
+  }, [chart, displayCandles, chartType, indicators.vwap, indicators.delta, indicators.cvd, showDelta, showCvd, settings.vwap, settings.cvd, settings.delta, settings.volume.up, settings.volume.down, look.up, look.down]);
 
   // ── High / low of the visible range (small labels, no markers drawn) ──
   useEffect(() => {
@@ -1431,6 +1492,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const ivMs = CHART_INTERVALS[interval];
     const times = chart.candles.map((c) => c.t);
     for (const l of [heat, fp, bub]) { l.times = times; l.iv = ivMs; }
+    const pair = themePair(look);
+    for (const l of [fp, bub]) { l.up = rgbOf(pair.up); l.down = rgbOf(pair.down); }
 
     heat.enabled = on(indicators.heatmap);
     heat.upper = settings.heatmap.upper / 100;
@@ -1468,7 +1531,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     }
     candleRef.current?.applyOptions(candleStyle(chartType, fp.enabled, lookRef.current));
     for (const l of [heat, fp, bub]) l.refresh();
-  }, [chart, of.layers, bookHeat, settings.heatmap, of.allPrints, of.whaleMin, interval, chartType, indicators.heatmap, indicators.footprint, indicators.bubbles, settings.bubbles.min]);
+  }, [chart, of.layers, bookHeat, settings.heatmap, of.allPrints, of.whaleMin, interval, chartType, indicators.heatmap, indicators.footprint, indicators.bubbles, settings.bubbles.min, look]);
 
   // Liquidation map with levels price has traded through since the snapshot dropped (those positions are gone).
   const liqView = useMemo(() => {
@@ -1493,8 +1556,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       p.owner = active ? (useVp ? "vpvr" : "profile") : null;
       p.side = ps.side;
       p.display = ps.display;
-      p.up = rgbOf(ps.up);
-      p.down = rgbOf(ps.down);
+      const pair = themePair(lookRef.current);
+      p.up = rgbOf(autoColor(ps.up, "up", pair));
+      p.down = rgbOf(autoColor(ps.down, "down", pair));
       p.widthFrac = ps.width / 100;
       if (active) { p.bins = active.bins; p.poc = active.poc; p.vah = active.vah; p.val = active.val; }
       p.refresh();
@@ -1537,8 +1601,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     if (showLines && active) {
       const lab = { axisLabelVisible: true, axisLabelColor: "#26262B", axisLabelTextColor: "#EDEDEF" };
       linesRef.current.push(cs.createPriceLine({ price: active.poc, color: "rgba(237,237,239,0.6)", lineWidth: 1, lineStyle: LineStyle.Solid, title: "POC", ...lab }));
-      linesRef.current.push(cs.createPriceLine({ price: active.vah, color: "rgba(237,237,239,0.28)", lineWidth: 1, lineStyle: LineStyle.Dashed, title: "VAH", ...lab }));
-      linesRef.current.push(cs.createPriceLine({ price: active.val, color: "rgba(237,237,239,0.28)", lineWidth: 1, lineStyle: LineStyle.Dashed, title: "VAL", ...lab }));
+      linesRef.current.push(cs.createPriceLine({ price: active.vah, color: "rgba(237,237,239,0.28)", lineWidth: 1, lineStyle: LineStyle.Solid, title: "VAH", ...lab }));
+      linesRef.current.push(cs.createPriceLine({ price: active.val, color: "rgba(237,237,239,0.28)", lineWidth: 1, lineStyle: LineStyle.Solid, title: "VAL", ...lab }));
     }
     for (const l of liqs) {
       const longSide = l.longUsd >= l.shortUsd;
@@ -1557,7 +1621,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         title: `liq ${fmtUsd(n!.usd).replace("+", "")}`,
       }));
     }
-  }, [liqView, profile, vpvr, liqLevels, of.lastPx, indicators.profile, indicators.vpvr, indicators.liqs, indicators.footprint, settings.vpvr, settings.profile, settings.liqs]);
+  }, [liqView, profile, vpvr, liqLevels, of.lastPx, indicators.profile, indicators.vpvr, indicators.liqs, indicators.footprint, settings.vpvr, settings.profile, settings.liqs, look.up, look.down]);
 
   // ── Leave room on the right for a right-side profile, so it doesn't sit on the newest candles ──
   const profileGap = (() => {
@@ -1775,9 +1839,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       case "profile": return profile ? `POC ${profile.poc.toFixed(prec)}` : "";
       case "vpvr": return vpvr ? `POC ${vpvr.poc.toFixed(prec)} · ${vpvr.measured >= 0.5 ? "buy/sell from trades" : "buy/sell estimated"}` : "";
       // Heatmaps carry no legend text (Sid: not needed); only say so when a coin has nothing to show.
-      case "heatmap": return bookHeat?.length || heatMins > 0 ? "" : "Not recorded for this coin";
+      case "heatmap": return bookHeat?.length || heatMins > 0 ? "" : bookHeat === undefined ? "Couldn't load, retrying" : !bookHeat ? "Loading" : "Not recorded for this coin";
       case "bubbles": return `≥ ${fmtUsd(settings.bubbles.min || of.whaleMin).replace("+", "")}`;
-      case "liqheat": return liqHeat?.frames.length ? "" : "Not recorded for this coin";
+      case "liqheat": return liqHeat === undefined ? "Couldn't load, retrying" : !liqHeat ? "Loading" : liqHeat.frames.length ? "" : "Not recorded for this coin";
       case "liqs": return liqLegend ?? (liqMap?.stale ? `Map offline · ${nearLiqs} levels from 240 wallets` : `${nearLiqs} within ±${settings.liqs.range}%`);
       case "delta": return deltaAt != null ? fmtUsd(deltaAt) : "—";
       case "cvd": {
@@ -1853,7 +1917,6 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const cant = (id: IndicatorId) => !!unsupportedReason(id, interval, coin, settings) || offTf(id);
   const drawn = (id: IndicatorId) => on(indicators[id]);
   const priceInds = INDICATORS.filter((i) => (!LOWER.includes(i.id) || !drawn(i.id)) && rawIndicators[i.id] !== "off");
-  const lowerInds = INDICATORS.filter((i) => (i.id === "delta" || i.id === "cvd") && drawn(i.id));
   const volInds = INDICATORS.filter((i) => (i.id === "dvol" || i.id === "rv") && drawn(i.id));
   const rowProps = (id: IndicatorId) => ({
     label: INDICATORS.find((i) => i.id === id)!.label,
@@ -1864,11 +1927,11 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     onRemove: () => remove(id),
     onSettings: SETTING_FIELDS[id] ? () => openSettings(id) : undefined,
     settingsOpen: settingsFor === id,
-    dot: SWATCH[id],
+    dot: swatchFor(id, settings, look),
   });
-  const paneLegend = (id: IndicatorId, top: number | null | undefined, left = 6) =>
+  const paneLegend = (id: IndicatorId, top: number | null | undefined) =>
     drawn(id) && top != null ? (
-      <div style={{ top: top + 4, left }} className="absolute z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-bg-base/80 px-1.5">
+      <div style={{ top: top + 4 }} className="absolute left-1.5 z-20 pointer-events-none select-none mako-legend flex flex-col gap-0.5 px-1.5">
         <LegendRow {...rowProps(id)} />
       </div>
     ) : null;
@@ -1984,7 +2047,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const id = settingsFor as IndicatorId;
     const fields = SETTING_FIELDS[id];
     if (!fields || rawIndicators[id] === undefined || rawIndicators[id] === "off") return null;
-    const sk = id as keyof Omit<ChartSettings, "showOn">;
+    const sk = id as keyof Omit<ChartSettings, "showOn" | "rev">;
     const info = INDICATORS.find((i) => i.id === id);
     return {
       key: id, title: info?.label ?? id, desc: info?.desc, fields, values: settings[sk] as unknown as Values,
@@ -2001,19 +2064,33 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   return (
     <div className="w-full h-full flex">
     <DrawToolbar ui={drawUi} ctrl={drawRef.current} />
-    <div ref={boxRef} className="relative flex-1 min-w-0 h-full">
+    <div ref={boxRef} className="@container relative flex-1 min-w-0 h-full">
       <div ref={wrapRef} data-snap-canvas className="absolute inset-0" />
       <DrawSelectionBar ui={drawUi} ctrl={drawRef.current} />
       {mag && <MagCard mag={mag} prec={prec} width={boxRef.current?.clientWidth ?? 0} height={boxRef.current?.clientHeight ?? 0} />}
       <DrawTextEditor ui={drawUi} ctrl={drawRef.current} />
 
       {/* Legend — price pane */}
-      <div className="absolute left-1.5 top-1.5 z-20 pointer-events-none select-none rounded-md bg-bg-base/80 px-1.5 py-1">
+      <div ref={legendRef} className="mako-legend absolute left-1.5 top-1.5 z-20 pointer-events-none select-none px-1.5 py-1">
         <div className="flex items-center gap-2 text-[13px] whitespace-nowrap">
           <span className="font-semibold text-txt-primary">{coin}-PERP</span>
           <span className="text-txt-muted">Hyperliquid</span>
           <span className="text-txt-muted">·</span>
           <span className="text-txt-secondary">{interval}</span>
+          {priceInds.length + priceStudies.length > 0 && (
+            <button
+              data-snap-skip
+              onClick={() => setLegend(!legendOpen)}
+              aria-label={legendOpen ? "Hide indicator list" : "Show indicator list"}
+              className={cn(
+                "pointer-events-auto flex items-center gap-1 h-5 min-w-6 justify-center rounded-md px-1 text-[12px] text-txt-muted hover:text-txt-primary hover:bg-white/[0.08]",
+                !legendOpen && "border border-border bg-elevated/90 px-1.5",
+              )}
+            >
+              {legendOpen ? <CaretUp size={14} /> : <CaretDown size={14} />}
+              {!legendOpen && <span className="ds-num">{priceInds.length + priceStudies.length}</span>}
+            </button>
+          )}
         </div>
         {leg && (
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 ds-num text-[13px] whitespace-nowrap">
@@ -2032,51 +2109,34 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
             {priceStudies.map(studyRow)}
           </div>
         )}
-        {priceInds.length + priceStudies.length > 0 && (
-          <button
-            data-snap-skip
-            onClick={() => setLegend(!legendOpen)}
-            aria-label={legendOpen ? "Hide indicator list" : "Show indicator list"}
-            className={cn(
-              "pointer-events-auto mt-1 flex items-center gap-1 h-6 min-w-6 justify-center rounded-md px-1 -ml-1 text-[12px] text-txt-muted hover:text-txt-primary hover:bg-white/[0.08]",
-              !legendOpen && "border border-border bg-elevated/90 px-1.5 ml-0",
-            )}
-          >
-            {legendOpen ? <CaretUp size={14} /> : <CaretDown size={14} />}
-            {!legendOpen && <span className="ds-num">{priceInds.length + priceStudies.length}</span>}
-          </button>
-        )}
       </div>
 
       {/* Legend — lower pane */}
       {paneLegend("oi", paneTops.oi)}
-      {paneLegend("regimes", paneTops.regimes)}
       {paneLegend("absorption", paneTops.absorption)}
-      {showReg && (
-        <div className="absolute right-[86px] top-2 z-20 pointer-events-none select-none rounded-md border border-border bg-bg-base/90 px-2.5 py-1.5 text-[12px] min-w-[160px]">
-          <div className="text-txt-muted mb-0.5">Positioning · last {REG_WIN} bars</div>
+      {/* Share of each regime over the last N bars, on the pane's own header row. */}
+      {drawn("regimes") && paneTops.regimes != null && (
+        <div className="mako-legend absolute left-1.5 z-20 px-1.5 pointer-events-none select-none flex items-center gap-5 whitespace-nowrap" style={{ top: paneTops.regimes + 4 }}>
+          <LegendRow {...rowProps("regimes")} />
+          {oiBars.length > 0 && <div className="hidden @min-[600px]:flex items-center gap-3 text-[12px]">
+          <span className="text-txt-muted hidden @min-[900px]:inline">Last {REG_WIN} bars</span>
           {(["long-build", "short-build", "short-cover", "long-unwind"] as const).map((r) => (
-            <div key={r} className="flex items-center justify-between gap-3 ds-num">
-              <span className="flex items-center gap-1.5 text-txt-secondary"><span className="w-1.5 h-1.5 rounded-sm" style={{ background: REGIME_STYLE[r].color }} />{REGIME_STYLE[r].label}</span>
+            <span key={r} className="flex items-center gap-1.5 text-txt-secondary ds-num">
+              <span className="w-1.5 h-1.5 rounded-sm" style={{ background: REGIME_STYLE[r].color }} />
+              <span className="hidden @min-[900px]:inline">{REGIME_STYLE[r].label}</span>
               <span className="text-txt-primary">{Math.round((regimeView.share[r] ?? 0) * 100)}%</span>
-            </div>
+            </span>
           ))}
+          </div>}
         </div>
       )}
       {paneLegend("funding", paneTops.funding)}
-      {/* Bar statistics: to the right of its own row labels (52px). */}
-      {paneLegend("barstats", paneTops.stats, 58)}
-      {lowerInds.length > 0 && paneTops.delta != null && (
-        <div className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-bg-base/80 px-1.5" style={{ top: paneTops.delta + 4 }}>
-          {lowerInds.map((i) => (
-            <LegendRow key={i.id} {...rowProps(i.id)} />
-          ))}
-        </div>
-      )}
-
+      {paneLegend("barstats", paneTops.stats)}
+      {paneLegend("delta", paneTops.delta)}
+      {paneLegend("cvd", paneTops.cvd)}
       {/* Legend — vol pane */}
       {volInds.length > 0 && paneTops.vol != null && (
-        <div className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-bg-base/80 px-1.5" style={{ top: paneTops.vol + 4 }}>
+        <div className="absolute left-1.5 z-20 pointer-events-none select-none mako-legend flex flex-col gap-0.5 px-1.5" style={{ top: paneTops.vol + 4 }}>
           {volInds.map((i) => (
             <LegendRow key={i.id} {...rowProps(i.id)} />
           ))}
@@ -2084,7 +2144,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       )}
 
       {paneStudies.map((st) => paneTops[st.uid] != null && (
-        <div key={st.uid} className="absolute left-1.5 z-20 pointer-events-none select-none flex flex-col gap-0.5 rounded-md bg-bg-base/80 px-1.5" style={{ top: (paneTops[st.uid] as number) + 4 }}>
+        <div key={st.uid} className="absolute left-1.5 z-20 pointer-events-none select-none mako-legend flex flex-col gap-0.5 px-1.5" style={{ top: (paneTops[st.uid] as number) + 4 }}>
           {studyRow(st)}
         </div>
       ))}
@@ -2135,6 +2195,22 @@ function LegendRow({ label, value, values, hidden, blocked, onHide, onRemove, on
   );
 }
 
+/** Keep a strip clear for each legend, so names and values never sit on the data. */
+function fitHeaders(c: IChartApi, legendH: number) {
+  const HEAD = 34;
+  c.panes().forEach((p, i) => {
+    const h = p.getHeight();
+    if (h < 20) return;
+    // Price pane: the legend plus the high label. A long list stops at about a third
+    // of the pane, so many indicators can't squash the candles.
+    const top = i === 0 ? Math.min(0.38, Math.max(0.12, (legendH + 26) / h)) : Math.min(0.5, HEAD / h);
+    const sc = c.priceScale("right", i);
+    const now = sc.options().scaleMargins;
+    if (Math.abs(now.top - top) < 0.004) return;
+    sc.applyOptions({ scaleMargins: { top, bottom: i === 0 ? 0.08 : 0.1 } });
+  });
+}
+
 /** Main pane gets most of the height; each lower pane shares the rest. */
 function relayoutPanes(c: IChartApi) {
   try {
@@ -2146,7 +2222,7 @@ function relayoutPanes(c: IChartApi) {
     const lower = [...Array(n).keys()].slice(1);
     const statsN = lower.filter(isStats).length;
     const main = n === 2 ? 0.75 : 0.62;
-    const statsF = 0.1;
+    const statsF = 0.16;
     const otherN = lower.length - statsN;
     const mainF = otherN === 0 ? 1 - statsF * statsN : main;
     panes[0].setStretchFactor(mainF);
@@ -2173,12 +2249,12 @@ function MagCard({ mag, prec, width, height }: { mag: { x: number; y: number; ki
   let left = mag.x + 18, top = mag.y - H / 2;
   if (left + W > width - 70) left = mag.x - W - 18;
   top = Math.max(6, Math.min(height - H - 30, top));
-  const fmtT = (t: number | null) => (t == null ? "" : new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+  const fmtT = (t: number | null) => (t == null ? "" : new Date(t).toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit" }));
   return (
     <div className="absolute z-30 pointer-events-none select-none rounded-lg border border-white/10 bg-panel/95 shadow-xl overflow-hidden" style={{ left, top, width: W }}>
-      <div className="flex items-center justify-between px-2 h-[26px] text-[11px] text-txt-muted border-b border-white/[0.06]">
+      <div className="flex items-center justify-between gap-2 whitespace-nowrap px-2 h-[26px] text-[11px] text-txt-muted border-b border-white/[0.06]">
         <span>{mag.kind === "liq" ? "Liquidations · USD" : "Resting orders · USD"}</span>
-        <span className="ds-num">{grid.times.map(fmtT).filter(Boolean).join(" · ")}</span>
+        <span className="ds-num">{[...new Set([fmtT(grid.times.find((t) => t != null) ?? null), fmtT([...grid.times].reverse().find((t) => t != null) ?? null)])].filter(Boolean).join(" to ")}</span>
       </div>
       {grid.rows.map((r, i) => {
         const hot = i === best;

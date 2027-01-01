@@ -37,7 +37,8 @@ export function useLiqHeat(coin: string, from: number, enabled: boolean) {
     refetchOnWindowFocus: false,
     placeholderData: (prev) => (prev && prev.coin === coin ? prev : undefined),
   });
-  return q.data && q.data.coin === coin ? q.data : null;
+  // null = still loading, undefined = the request failed.
+  return q.data && q.data.coin === coin ? q.data : q.isError ? undefined : null;
 }
 
 /** Recorded order-book heatmap frames (top ~50 coins), converted to the chart's HeatFrame shape. */
@@ -60,5 +61,5 @@ export function useBookHeat(coin: string, from: number, enabled: boolean) {
     refetchInterval: 5 * 60_000,
     refetchOnWindowFocus: false,
   });
-  return q.data && q.data.coin === coin ? q.data.frames : null;
+  return q.data && q.data.coin === coin ? q.data.frames : q.isError ? undefined : null;
 }

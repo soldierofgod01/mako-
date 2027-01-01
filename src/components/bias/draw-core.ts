@@ -157,6 +157,7 @@ export interface Kit {
   iv: number;
   flow?: Map<number, { buy: number; sell: number }>;
   fmt: (p: number) => string;
+  theme: { up: string; down: string };
   /** price → y (null off-scale) */
   y: (p: number) => number | null;
   /** time → x (works mid-bar, before the first bar and in the future) */
