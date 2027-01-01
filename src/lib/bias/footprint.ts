@@ -73,6 +73,51 @@ export interface HeatFrame {
   tick: number;   // price step of this book aggregation
   coarse?: boolean; // wide, low-res book (fills the edges); fine book draws on top
   levels: [number, number][]; // [price, usd] bids and asks together
+  /** How long the frame covers, when it is an average over a whole candle. */
+  span?: number;
+}
+
+/**
+ * One frame per candle: the average resting size at each price over that candle.
+ * History mixes 15-minute, 1-minute and 1-second frames; drawn as they come, the
+ * recent part turns into speckle beside the calm older part.
+ */
+export function framesPerCandle(frames: HeatFrame[], ms: number): HeatFrame[] {
+  const groups = new Map<string, HeatFrame[]>();
+  for (const f of frames) {
+    if (!f.levels.length) continue;
+    const key = `${f.coarse ? 1 : 0}|${f.tick}|${Math.floor(f.t / ms)}`;
+    const g = groups.get(key);
+    if (g) g.push(f); else groups.set(key, [f]);
+  }
+  const out: HeatFrame[] = [];
+  for (const g of groups.values()) {
+    const f0 = g[0];
+    const t = Math.floor(f0.t / ms) * ms;
+    if (g.length === 1) { out.push({ ...f0, t, span: ms }); continue; }
+    const sum = new Map<number, number>();
+    const spans: [number, number][] = [];
+    for (const f of g) {
+      let lo = Infinity, hi = -Infinity;
+      for (const [px, u] of f.levels) {
+        const k = Math.round(px / f.tick);
+        sum.set(k, (sum.get(k) ?? 0) + u);
+        if (k < lo) lo = k;
+        if (k > hi) hi = k;
+      }
+      spans.push([lo, hi]);
+    }
+    // Averaged over the frames that could see the price, and only where at least a
+    // fifth of them could: the book's reach moves with price.
+    const levels: [number, number][] = [];
+    for (const [k, u] of sum) {
+      let n = 0;
+      for (const [lo, hi] of spans) if (k >= lo && k <= hi) n++;
+      if (n >= g.length * 0.2) levels.push([Number((k * f0.tick).toPrecision(10)), u / n]);
+    }
+    out.push({ ...f0, t, span: ms, levels });
+  }
+  return out.sort((a, b) => a.t - b.t);
 }
 
 /** Robust scale for heat intensity: a high percentile of cell sizes. */

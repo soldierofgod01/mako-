@@ -50,19 +50,19 @@ export interface ChartSettings {
   gex: { count: number; range: number; color: string };
   optlvl: { scope: "30d" | "near" | "all"; walls: boolean; d1: boolean; w1: boolean; m1: boolean; fill: boolean; pain: boolean; axis: boolean; callColor: string; putColor: string; moveColor: string; painColor: string };
   liqs: { count: number; range: number; width: number; side: "auto" | "right" | "left"; minShare: number; longColor: string; shortColor: string };
-  heatmap: { upper: number; lower: number; dim: number; scope: "view" | "recent"; tone: "bookmap" | "two"; magnifier: boolean; steady: boolean };
+  heatmap: { upper: number; lower: number; dim: number; scope: "view" | "recent"; tone: "ice" | "bookmap" | "two"; magnifier: boolean; steady: boolean };
   liqheat: { upper: number; lower: number; dim: number; magnifier: boolean };
   /** Timeframes (ms) an indicator shows on; missing = all. Keyed by indicator id or study uid. */
   showOn: Record<string, number[] | undefined>;
 }
 
-export const SETTINGS_REV = 3;
+export const SETTINGS_REV = 4;
 export const DEFAULT_SETTINGS: ChartSettings = {
   rev: SETTINGS_REV,
   volume: { height: 18, up: "#1FB88047", down: "#EF444447" },
-  vwap: { anchor: "day", src: "hlc3", band1: true, mult1: 1, band2: false, mult2: 2, fill: true, color: "#E0B341", width: 1 },
-  vpvr: { rows: 80, va: 70, display: "split", width: 22, side: "right", lines: true, up: "auto", down: "auto" },
-  profile: { rows: 48, va: 70, display: "split", width: 22, side: "right", lines: true, up: "auto", down: "auto" },
+  vwap: { anchor: "day", src: "hlc3", band1: true, mult1: 1, band2: false, mult2: 2, fill: true, color: "#8CC4F5", width: 2 },
+  vpvr: { rows: 80, va: 70, display: "total", width: 22, side: "right", lines: true, up: "auto", down: "auto" },
+  profile: { rows: 48, va: 70, display: "total", width: 22, side: "right", lines: true, up: "auto", down: "auto" },
   delta: { shade: true, up: "auto", down: "auto" },
   cvd: { reset: "never", window: 200, plot: "line", shade: true, color: "#EDEDEF", width: 2 },
   oi: { plot: "candles", up: "auto", down: "auto", color: "#EDEDEF" },
@@ -76,8 +76,8 @@ export const DEFAULT_SETTINGS: ChartSettings = {
   gex: { count: 4, range: 10, color: "#A78BFA" },
   optlvl: { scope: "30d", walls: true, d1: true, w1: false, m1: false, fill: true, pain: false, axis: true, callColor: "#2BD4D9", putColor: "#F0643C", moveColor: "#B26BFF", painColor: "#9B9BA0" },
   liqs: { count: 6, range: 10, width: 18, side: "auto", minShare: 10, longColor: "#F59E0B", shortColor: "#60A5FA" },
-  heatmap: { upper: 99, lower: 55, dim: 0, scope: "view", tone: "bookmap", magnifier: true, steady: true },
-  liqheat: { upper: 98, lower: 35, dim: 10, magnifier: true },
+  heatmap: { upper: 99.5, lower: 94, dim: 0, scope: "view", tone: "ice", magnifier: true, steady: true },
+  liqheat: { upper: 99, lower: 70, dim: 0, magnifier: true },
   showOn: {},
 };
 
@@ -115,16 +115,16 @@ export const SETTING_FIELDS: Partial<Record<IndicatorId, SettingField[]>> = {
   // below the lower one aren't drawn. Percentiles are of what's on screen.
   heatmap: [
     { key: "upper", label: "Upper cut-off", type: "number", min: 80, max: 99.9, step: 0.5, suffix: "th pct", hint: "Resting size above this percentile shows white" },
-    { key: "lower", label: "Lower cut-off", type: "number", min: 0, max: 80, step: 1, suffix: "th pct", hint: "Size below this isn't drawn (hides noise)" },
-    { key: "steady", label: "Steady", type: "toggle", hint: "Fades size that flashes for a single frame so lasting walls stand out" },
+    { key: "lower", label: "Lower cut-off", type: "number", min: 0, max: 98, step: 1, suffix: "th pct", hint: "Size below this isn't drawn. 94 shows walls only, 50 shows most of the book" },
+    { key: "steady", label: "Steady", type: "toggle", hint: "On 1m and 3m, fades size that flashes for a single frame so lasting walls stand out" },
     { key: "magnifier", label: "Magnifier on hover", type: "toggle", hint: "A grid of the sizes around the cursor: 3 moments × 7 price rows" },
     { key: "scope", label: "Contrast from", type: "select", options: [{ v: "view", label: "What's on screen", sub: "Re-scales as you pan and zoom (Bookmap's default)" }, { v: "recent", label: "Last 5 minutes", sub: "Steady colours; old walls can saturate" }] },
-    style({ key: "tone", label: "Colours", type: "select", section: "Look", options: [{ v: "bookmap", label: "Bookmap", sub: "Black → blue → yellow → red, white for the biggest" }, { v: "two", label: "Two-tone", sub: "Bids teal, asks rose" }] }),
+    style({ key: "tone", label: "Colours", type: "select", section: "Look", options: [{ v: "ice", label: "Ice", sub: "Dark blue to white, white for the biggest" }, { v: "bookmap", label: "Bookmap", sub: "Black → blue → yellow → red, white for the biggest" }, { v: "two", label: "Two-tone", sub: "Bids teal, asks rose" }] }),
     style({ key: "dim", label: "Dimming", type: "number", min: 0, max: 80, step: 5, suffix: "%", section: "Look", hint: "Darkens the heatmap so candles stand out" }),
   ],
   liqheat: [
     { key: "upper", label: "Upper cut-off", type: "number", min: 80, max: 99.9, step: 0.5, suffix: "th pct", hint: "Clusters above this percentile show brightest" },
-    { key: "lower", label: "Lower cut-off", type: "number", min: 0, max: 80, step: 1, suffix: "th pct", hint: "Clusters below this aren't drawn" },
+    { key: "lower", label: "Lower cut-off", type: "number", min: 0, max: 98, step: 1, suffix: "th pct", hint: "Clusters below this aren't drawn" },
     { key: "magnifier", label: "Magnifier on hover", type: "toggle", hint: "A grid of the liquidations around the cursor: 3 frames × 7 price rows" },
     style({ key: "dim", label: "Dimming", type: "number", min: 0, max: 80, step: 5, suffix: "%", section: "Look" }),
   ],
@@ -299,7 +299,7 @@ export function loadSettings(raw: string | null, rawV1?: string | null): ChartSe
   // Before rev 3 the whole object was saved with fixed green / red, whether or not
   // the user had touched them. Those become "auto" so they follow the theme. Once a
   // save carries rev 3, a green or red the user picks is kept.
-  const old = saved.rev !== SETTINGS_REV;
+  const old = typeof saved.rev !== "number" || saved.rev < 3;
   for (const [id, fields] of Object.entries(SETTING_FIELDS)) {
     if (!fields) continue;
     out[id] = mergeValues(out[id], fields, saved[id]);
@@ -310,6 +310,19 @@ export function loadSettings(raw: string | null, rawV1?: string | null): ChartSe
   }
   // CVD's old default was a 1px line, saved for everyone whether they chose it or not.
   if (old && out.cvd.width === 1) out.cvd.width = DEFAULT_SETTINGS.cvd.width;
+  // Rev 4 restyled these. Everyone had the old values saved, so old defaults move to the new ones;
+  // anything the user changed stays.
+  if (typeof saved.rev !== "number" || saved.rev < 4) {
+    const D = DEFAULT_SETTINGS as unknown as Record<string, Values>;
+    const move = (id: string, was: Values) => {
+      if (Object.entries(was).every(([k, v]) => out[id][k] === v)) for (const k of Object.keys(was)) out[id][k] = D[id][k];
+    };
+    move("vwap", { color: "#E0B341", width: 1 });
+    move("vpvr", { display: "split" });
+    move("profile", { display: "split" });
+    move("heatmap", { upper: 99, lower: 55, tone: "bookmap" });
+    move("liqheat", { upper: 98, lower: 35, dim: 10 });
+  }
   const so = saved.showOn;
   if (so && typeof so === "object") {
     for (const [k, v] of Object.entries(so as Record<string, unknown>)) {

@@ -14,5 +14,9 @@ export function fillColor(hex: string): string {
 }
 
 export interface ThemePair { up: string; down: string }
-export const themePair = (look: ThemePair): ThemePair => ({ up: fillColor(look.up), down: fillColor(look.down) });
+/** Silver: candles stay grey and only buying / selling is coloured. */
+export const SILVER: ThemePair = { up: "#E6E6EA", down: "#4A4A53" };
+const SILVER_FLOW: ThemePair = { up: "#2FBF8F", down: "#E5566B" };
+export const themePair = (look: ThemePair): ThemePair =>
+  look.up === SILVER.up && look.down === SILVER.down ? SILVER_FLOW : { up: fillColor(look.up), down: fillColor(look.down) };
 export const autoColor = (value: string, side: keyof ThemePair, pair: ThemePair) => (value === "auto" ? pair[side] : value);

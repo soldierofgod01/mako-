@@ -99,6 +99,10 @@ class View implements IPrimitivePaneView {
 const BOOK_STOPS: [number, number, number, number][] = [
   [0, 8, 18, 60], [0.3, 20, 70, 200], [0.55, 235, 215, 40], [0.75, 250, 140, 25], [0.95, 225, 35, 30], [1, 255, 255, 255],
 ];
+// Ice: one ramp, so brighter only ever means bigger.
+const ICE_STOPS: [number, number, number, number][] = [
+  [0, 20, 48, 98], [0.35, 38, 96, 172], [0.7, 118, 180, 238], [1, 245, 250, 255],
+];
 function stopColor(stops: [number, number, number, number][], v: number): [number, number, number] {
   const x = Math.max(0, Math.min(1, v));
   let i = 0;
@@ -163,7 +167,7 @@ export class HeatmapLayer extends Layer {
   dim = 0;
   /** Contrast from cells on screen (Bookmap) or the last 5 minutes. */
   scope: "view" | "recent" = "view";
-  tone: "bookmap" | "two" = "bookmap";
+  tone: "ice" | "bookmap" | "two" = "ice";
   private view = new View("bottom", (target) => this.drawHeat(target));
   private img: HTMLCanvasElement | null = null;
   // Buffers reused across draws (a draw used to allocate thousands of small arrays).
@@ -292,7 +296,7 @@ export class HeatmapLayer extends Layer {
       const leadIdx: number[] = [];
       for (let i = 0; i < lead.length; i++) {
         const f = lead[i];
-        const t2 = Math.min(lead[i + 1]?.t ?? Math.min(Date.now(), f.t + 60_000), f.t + reach(lead, i));
+        const t2 = Math.min(lead[i + 1]?.t ?? (f.span ? f.t + f.span : Math.min(Date.now(), f.t + 60_000)), f.t + reach(lead, i));
         const xa = tm.x(f.t), xb = tm.x(t2);
         if (xa == null || xb == null) continue;
         let x1 = Math.round(xa * hr);
@@ -418,7 +422,7 @@ export class HeatmapLayer extends Layer {
       if (!ictx) return;
       const data = ictx.createImageData(iw, nRows);
       const px = data.data;
-      const lutMain = colorLUT(BOOK_STOPS, 1.7, 0.3, 0.7, alphaMul);
+      const lutMain = this.tone === "ice" ? colorLUT(ICE_STOPS, 1, 0.5, 0.45, alphaMul) : colorLUT(BOOK_STOPS, 1.7, 0.3, 0.7, alphaMul);
       const lutBid = this.tone === "two" ? colorLUT(BID_STOPS, 1.7, 0.3, 0.7, alphaMul) : lutMain;
       const lutAsk = this.tone === "two" ? colorLUT(ASK_STOPS, 1.7, 0.3, 0.7, alphaMul) : lutMain;
       for (const c of cols) {
@@ -529,10 +533,11 @@ export class ProfileLayer extends Layer {
           ctx.fillStyle = `rgba(${net >= 0 ? this.up : this.down},${Math.min(0.85, a + 0.15)})`;
           ctx.fillRect(x0, top, w, h);
         } else {
-          ctx.fillStyle = `rgba(237,237,239,${a * 0.75})`;
+          // Neutral rows with the busiest price picked out, so the shape reads first.
+          ctx.fillStyle = isPoc ? "rgb(140,196,245)" : `rgba(214,218,228,${inVa ? 0.42 : 0.16})`;
           ctx.fillRect(x0, top, w, h);
         }
-        if (isPoc) {
+        if (isPoc && this.display !== "total") {
           ctx.fillStyle = "rgba(237,237,239,0.85)";
           ctx.fillRect(left ? x0 + w - 1.5 : x0, top, 1.5, h);
         }
@@ -728,9 +733,9 @@ export class LiqMapLayer extends Layer {
 // ─── Liquidation heatmap (map history behind the candles) ────────
 // One column per recorded frame (5 min), from its time to the next frame's;
 // each cell is a price row, brighter = more USD liquidated there. Palette is
-// deep purple → violet → teal → yellow → white (OpenMarket-like), distinct from the order-book heatmap.
+// one amber ramp (the liquidation map's colour), distinct from the blue order-book heatmap.
 const LIQ_STOPS: [number, number, number, number][] = [
-  [0, 45, 12, 80], [0.3, 110, 40, 170], [0.55, 40, 170, 190], [0.8, 245, 225, 50], [1, 255, 255, 240],
+  [0, 74, 30, 10], [0.35, 158, 66, 14], [0.7, 242, 152, 36], [1, 255, 240, 205],
 ];
 
 export class LiqHeatLayer extends Layer {
@@ -835,7 +840,7 @@ export class LiqHeatLayer extends Layer {
       if (!ictx) return;
       const data = ictx.createImageData(iw, nRows);
       const px = data.data;
-      const lut = colorLUT(LIQ_STOPS, 1.6, 0.25, 0.75, this.opacity);
+      const lut = colorLUT(LIQ_STOPS, 1, 0.45, 0.5, this.opacity);
       for (const c of cols) {
         const cx1 = Math.max(0, Math.floor(c.x1 * sx)), cx2 = Math.min(iw, Math.max(cx1 + 1, Math.ceil(c.x2 * sx)));
         for (let r = 0; r < nRows; r++) {

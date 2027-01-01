@@ -33,7 +33,7 @@ import { Button } from "@/components/ui/button";
 import type { FieldValue, Values } from "./chart-settings";
 import { absorptionMarks, heikinAshi, volumeProfile, vwapSeries, type VolumeProfile } from "@/lib/bias/chart-math";
 import { fmtUsd } from "@/lib/bias/engine";
-import { buildFootprint, niceStep, type HeatFrame } from "@/lib/bias/footprint";
+import { buildFootprint, framesPerCandle, niceStep, type HeatFrame } from "@/lib/bias/footprint";
 import type { LiqLevel } from "@/lib/cohorts/cohorts";
 import type { VolState } from "@/lib/vol/use-vol";
 import { rollingRv } from "@/lib/vol/options";
@@ -158,8 +158,8 @@ function swatchFor(id: IndicatorId, s: ChartSettings, look: ThemePair): string |
   const both = (v: { up: string; down: string }) => split(css(autoColor(v.up, "up", pair)), css(autoColor(v.down, "down", pair)));
   switch (id) {
     case "volume": return split(css(s.volume.up === DEFAULT_SETTINGS.volume.up ? `${look.up}99` : s.volume.up), css(s.volume.down === DEFAULT_SETTINGS.volume.down ? `${look.down}99` : s.volume.down));
-    case "vpvr": return both(s.vpvr);
-    case "profile": return both(s.profile);
+    case "vpvr": return s.vpvr.display === "total" ? "#9FA3AD" : both(s.vpvr);
+    case "profile": return s.profile.display === "total" ? "#9FA3AD" : both(s.profile);
     case "delta": return both(s.delta);
     case "oi": return both(s.oi);
     case "funding": return both(s.funding);
@@ -1503,12 +1503,18 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     heat.dim = settings.heatmap.dim / 100;
     heat.scope = settings.heatmap.scope;
     heat.tone = settings.heatmap.tone;
-    heat.steady = settings.heatmap.steady;
+    // From 5m up every column is a candle's average, which already removes the flicker.
+    const perCandle = ivMs >= 5 * 60_000;
+    heat.steady = settings.heatmap.steady && !perCandle;
     heat.closes = chart.candles.map((c) => c.c);
     // Recorded history first, then the live book from where it starts.
     const live = of.layers.heat;
     const liveStart = live[0]?.t ?? Infinity;
-    heat.frames = bookHeat?.length ? [...bookHeat.filter((f) => f.t < liveStart), ...live] : live;
+    if (!heat.enabled) heat.frames = [];
+    else {
+      const all = bookHeat?.length ? [...bookHeat.filter((f) => f.t < liveStart), ...live] : live;
+      heat.frames = perCandle ? framesPerCandle(all, ivMs) : all;
+    }
 
     fp.enabled = on(indicators.footprint);
     if (fp.enabled) {
@@ -1602,7 +1608,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     linesRef.current = [];
     if (showLines && active) {
       const lab = { axisLabelVisible: true, axisLabelColor: "#26262B", axisLabelTextColor: "#EDEDEF" };
-      linesRef.current.push(cs.createPriceLine({ price: active.poc, color: "rgba(237,237,239,0.6)", lineWidth: 1, lineStyle: LineStyle.Solid, title: "POC", ...lab }));
+      linesRef.current.push(cs.createPriceLine({ price: active.poc, color: "rgba(140,196,245,0.55)", lineWidth: 1, lineStyle: LineStyle.Solid, title: "POC", ...lab }));
       linesRef.current.push(cs.createPriceLine({ price: active.vah, color: "rgba(237,237,239,0.28)", lineWidth: 1, lineStyle: LineStyle.Solid, title: "VAH", ...lab }));
       linesRef.current.push(cs.createPriceLine({ price: active.val, color: "rgba(237,237,239,0.28)", lineWidth: 1, lineStyle: LineStyle.Solid, title: "VAL", ...lab }));
     }
@@ -1809,7 +1815,8 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const chg = leg ? leg.c - leg.o : 0;
   const chgPct = leg && leg.o ? (chg / leg.o) * 100 : 0;
   // Legend numbers take the chart theme's candle colours.
-  const toneStyle = { color: chg >= 0 ? look.up : look.down };
+  const tone = themePair(look);
+  const toneStyle = { color: chg >= 0 ? tone.up : tone.down };
   const atT = hoverT ?? lastK?.t ?? null;
   const deltaAt = atT != null && chart ? chart.delta.find((d) => d.t === atT)?.net : undefined;
   const vwapNow = chart && on(indicators.vwap) ? vwapSeries(chart.candles, { src: settings.vwap.src, anchor: settings.vwap.anchor }).slice(-1)[0]?.v : undefined;
@@ -1839,7 +1846,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       case "volume": return leg?.v != null ? fmtUsd(leg.v).replace("+", "") : "";
       case "vwap": return vwapNow != null ? vwapNow.toFixed(prec) : "";
       case "profile": return profile ? `POC ${profile.poc.toFixed(prec)}` : "";
-      case "vpvr": return vpvr ? `POC ${vpvr.poc.toFixed(prec)} · ${vpvr.measured >= 0.5 ? "buy/sell from trades" : "buy/sell estimated"}` : "";
+      case "vpvr": return vpvr ? `POC ${vpvr.poc.toFixed(prec)}${settings.vpvr.display === "total" ? "" : vpvr.measured >= 0.5 ? " · buy/sell from trades" : " · buy/sell estimated"}` : "";
       // Heatmaps carry no legend text (Sid: not needed); only say so when a coin has nothing to show.
       case "heatmap": return bookHeat?.length || heatMins > 0 ? "" : bookHeat === undefined ? "Couldn't load, retrying" : !bookHeat ? "Loading" : "Not recorded for this coin";
       case "bubbles": return `≥ ${fmtUsd(settings.bubbles.min || of.whaleMin).replace("+", "")}`;

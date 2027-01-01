@@ -72,12 +72,13 @@ export interface ChartLook {
   /** "local" = the browser's zone. */
   tz: string;
 }
-export type ChartThemeId = "mako" | "classic" | "mono" | "contrast" | "colourblind" | "redup" | "redblue"
+export type ChartThemeId = "mako" | "silver" | "classic" | "mono" | "contrast" | "colourblind" | "redup" | "redblue"
   | "ice" | "volt" | "neon" | "ocean" | "copper" | "sage" | "gold" | "blush";
 /** The part of the look a theme sets (colours and canvas); display options stay the user's. */
 export type ThemeLook = Pick<ChartLook, "up" | "down" | "bg" | "grid" | "crosshair">;
 export const CHART_THEMES: { id: ChartThemeId; label: string; sub: string; look: ThemeLook }[] = [
   { id: "mako", label: "Mako", sub: "Emerald and red on the panel", look: { up: "#1FB880", down: "#EF4444", bg: "card", grid: "horz", crosshair: "dashed" } },
+  { id: "silver", label: "Silver", sub: "Grey candles, colour only for buying and selling", look: { up: "#E6E6EA", down: "#4A4A53", bg: "card", grid: "horz", crosshair: "dashed" } },
   { id: "classic", label: "Classic", sub: "Teal and red, full grid", look: { up: "#089981", down: "#F23645", bg: "#0E0F13", grid: "both", crosshair: "dashed" } },
   { id: "mono", label: "Mono", sub: "White up, grey down, no colour", look: { up: "#EDEDEF", down: "#5C5C66", bg: "card", grid: "none", crosshair: "dotted" } },
   { id: "contrast", label: "High contrast", sub: "Bright candles on pure black", look: { up: "#00E676", down: "#FF3D57", bg: "#000000", grid: "horz", crosshair: "solid" } },
