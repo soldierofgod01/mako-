@@ -4,7 +4,7 @@
 
 import { volumeProfile, type VolumeProfile } from "@/lib/bias/chart-math";
 import type { Candle } from "@/lib/bias/engine";
-import { drawnRowAlpha, snapRow } from "./profile-paint";
+import { rowAlpha, snapRow, splitGap } from "./profile-paint";
 import {
   arrowHead, dashArray, distToPoly, distToSeg, dot, extendSeg, far, fillPoly, fmtSpan, GREEN, HIT, inBox, inPoly, line, pill, poly, RED,
   rgba, signedPct, solid, tag, tagFit, text, textBlock, FONT,
@@ -1116,11 +1116,11 @@ export function fmtQty(q: number, dp?: number) {
 
 export function FRVP_DEFAULT(): DrawOpts {
   return {
-  rows: 48, rowsMode: "rows", va: 70, unit: "usd", display: "total", orient: "left", widthPct: 35, rangeCandle: "none",
-  showValues: false, valueText: "volume", decimals: -1, boundary: false, box: true, bg: true,
+  rows: 24, rowsMode: "rows", va: 70, unit: "usd", display: "total", orient: "left", widthPct: 35, rangeCandle: "none",
+  showValues: false, valueText: "volume", decimals: -1, boundary: false, box: false, bg: false,
   poc: { on: true, color: "#EDEDEF", label: true, naked: false },
-  vah: { on: true, color: "#9B9BA3", label: true, naked: false },
-  val: { on: true, color: "#9B9BA3", label: true, naked: false },
+  vah: { on: false, color: "#9B9BA3", label: true, naked: false },
+  val: { on: false, color: "#9B9BA3", label: true, naked: false },
   frvpStats: [],
   };
 }
@@ -1175,16 +1175,15 @@ function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean, layer: "un
   const rect = (from: number, w: number, top: number, h: number) => ctx.fillRect(dir > 0 ? base + from : base - from - w, top, w, h);
   let maxV = 1, maxD = 1, maxSide = 1;
   for (const b of prof.bins) { maxV = Math.max(maxV, b.vol); maxD = Math.max(maxD, Math.abs(b.buy - b.sell)); maxSide = Math.max(maxSide, b.buy, b.sell); }
-  const pocBin = prof.bins.findIndex((b) => prof.poc >= b.lo && prof.poc <= b.hi);
   const outline: Scr[] = [];
   const disp = o.display ?? "total";
-  prof.bins.forEach((b, bi) => {
+  prof.bins.forEach((b) => {
     const ya = k.y(b.hi), yb = k.y(b.lo);
     if (ya == null || yb == null) return;
     const rh = Math.abs(yb - ya), { top, h } = snapRow(ctx, ya, yb);
     const midP = (b.lo + b.hi) / 2;
     const inVa = midP >= prof.val && midP <= prof.vah;
-    const a = drawnRowAlpha(bi === pocBin, inVa);
+    const a = rowAlpha(inVa);
     // Custom outside-VA colours replace the faded default.
     const bc = !inVa && o.buyOut ? rgba(o.buyOut, 1) : rgba(buyC, a), sc = !inVa && o.sellOut ? rgba(o.sellOut, 1) : rgba(sellC, a);
     const delta = b.buy - b.sell;
@@ -1192,7 +1191,7 @@ function drawFrvp(ctx: C, k: Kit, d: Drawing, s: Scr[], sel: boolean, layer: "un
       // fills live under the candles
     } else if (disp === "total") {
       const bw = (b.vol / maxV) * maxW, wb = b.vol > 0 ? bw * (b.buy / b.vol) : 0;
-      if (bw >= 0.5) { ctx.fillStyle = bc; rect(0, wb, top, h); ctx.fillStyle = sc; rect(wb, bw - wb, top, h); }
+      if (bw >= 0.5) { ctx.fillStyle = bc; rect(0, wb, top, h); const g = splitGap(wb, bw - wb); ctx.fillStyle = sc; rect(wb + g, bw - wb - g, top, h); }
     } else if (disp === "delta") {
       const bw = (Math.abs(delta) / maxD) * maxW;
       ctx.fillStyle = delta >= 0 ? bc : sc; rect(0, bw, top, h);

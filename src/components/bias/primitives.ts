@@ -21,7 +21,7 @@ import type {
 import type { Trade } from "@/lib/bias/engine";
 import { imbalanceAt, type FootprintBar, type HeatFrame } from "@/lib/bias/footprint";
 import { bandLevels, type LiqBand, type LiqHeatFrame, type LiqRow } from "@/lib/liqmap/liqmap";
-import { drawnRowAlpha, rowAlpha, snapRow } from "./profile-paint";
+import { rowAlpha, snapRow, splitGap } from "./profile-paint";
 
 type Target = Parameters<IPrimitivePaneRenderer["draw"]>[0];
 
@@ -538,8 +538,7 @@ export class ProfileLayer extends Layer {
         const mid = (b.lo + b.hi) / 2;
         const isPoc = this.poc >= b.lo && this.poc <= b.hi;
         const inVa = mid >= this.val && mid <= this.vah;
-        // On the left the rows sit behind candles of the same colours, so they stay fainter.
-        const a = left ? drawnRowAlpha(isPoc, inVa) : rowAlpha(isPoc, inVa);
+        const a = rowAlpha(inVa);
         // Row spans [x0, x0 + w]; buy part and POC mark sit on the inner (candle) side.
         const x0 = left ? 2 : mediaSize.width - 2 - w;
         if (this.display === "split") {
@@ -547,13 +546,14 @@ export class ProfileLayer extends Layer {
           ctx.fillStyle = `rgba(${this.up},${a})`;
           ctx.fillRect(left ? x0 + w - wb : x0, top, wb, h);
           ctx.fillStyle = `rgba(${this.down},${a})`;
-          ctx.fillRect(left ? x0 : x0 + wb, top, w - wb, h);
+          const g = splitGap(wb, w - wb);
+          ctx.fillRect(left ? x0 : x0 + wb + g, top, w - wb - g, h);
         } else if (delta) {
-          ctx.fillStyle = `rgba(${net >= 0 ? this.up : this.down},${Math.min(0.85, a + 0.15)})`;
+          ctx.fillStyle = `rgba(${net >= 0 ? this.up : this.down},${a})`;
           ctx.fillRect(x0, top, w, h);
         } else {
           // Neutral rows with the busiest price picked out, so the shape reads first.
-          ctx.fillStyle = isPoc ? "rgb(140,196,245)" : `rgba(214,218,228,${inVa ? 0.42 : 0.16})`;
+          ctx.fillStyle = isPoc ? "rgb(140,196,245)" : `rgba(214,218,228,${inVa ? 0.78 : 0.3})`;
           ctx.fillRect(x0, top, w, h);
         }
         if (isPoc && this.display !== "total") {
