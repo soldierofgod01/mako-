@@ -1,11 +1,10 @@
 "use client";
 // Pro locks. The real view renders blurred underneath (non-interactive) and
 // the prompt sits straight on the glass: no card, one line on what this is,
-// one button with the price. Ice-blue glow from the Bias card behind it.
+// one button (prices are on the Plan tab it opens). Ice-blue glow from the Bias card behind it.
 import type { ReactNode } from "react";
 import { LockSimple } from "@phosphor-icons/react";
 import { usePrefs } from "@/lib/prefs/prefs";
-import { usePlan } from "@/lib/billing/use-plan";
 import { cn } from "@/lib/utils";
 import { PRESS } from "@/components/ui/button";
 
@@ -16,7 +15,6 @@ export function ProBadge({ className }: { className?: string }) {
 
 export function UpgradePrompt({ title, line, compact }: { title: string; line?: string; compact?: boolean }) {
   const openSettings = usePrefs((s) => s.openSettings);
-  const { monthPrice } = usePlan();
   return (
     <div className={cn("relative flex flex-col items-center text-center", compact ? "max-w-[260px]" : "max-w-[380px]")}>
       {/* Rounded-rectangle glow (was a radial oval) + a crisp border with a lighter top edge
@@ -33,7 +31,7 @@ export function UpgradePrompt({ title, line, compact }: { title: string; line?: 
         onClick={() => openSettings("plan")}
         className={cn("relative mt-4 rounded-full bg-white text-black font-semibold hover:bg-white/90", PRESS, compact ? "h-8 px-4 text-[13px]" : "h-9 px-5 text-[13px]")}
       >
-        Get Pro{monthPrice != null ? ` · $${monthPrice}/mo` : ""}
+        Get Pro
       </button>
     </div>
   );
