@@ -18,9 +18,12 @@ import { MakoTour } from "@/components/layout/mako-tour";
 
 const PAGES = ["screener", "terminal", "analytics"];
 
-export function AppShell() {
+/** `signedInAs`: the user the server just checked, so loading settings doesn't wait for Clerk's script. */
+export function AppShell({ signedInAs }: { signedInAs?: string }) {
   const { activeModule, setActiveModule, setBiasCoin } = useAppStore();
-  const { userId, isLoaded } = useAuth();
+  const clerk = useAuth();
+  const userId = clerk.isLoaded ? clerk.userId : signedInAs;
+  const isLoaded = clerk.isLoaded || !!signedInAs;
   const loadPrefs = usePrefs((s) => s.load);
   // Applying a setup bumps this so the Terminal remounts and re-reads its saved state.
   const setupEpoch = useSetups((s) => s.epoch);

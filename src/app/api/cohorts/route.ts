@@ -2,7 +2,7 @@
 // /api/cohorts?coin=BTC — Sharps vs Donors for one coin (Terminal tab).
 // ═══════════════════════════════════════════════════════════════
 
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { getCohortSnapshot } from "@/lib/cohorts/server";
 import { requireApproved } from "@/lib/api-guard";
 import { supabaseSelect } from "@/lib/track/supabase";
@@ -33,7 +33,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "Invalid coin" }, { status: 400 });
   }
   try {
-    const [p, rec] = await Promise.all([getCohortSnapshot(), recorderEntries(coin)]);
+    const [p, rec] = await Promise.all([getCohortSnapshot(after), recorderEntries(coin)]);
     return NextResponse.json({
       coin,
       updatedAt: p.at,

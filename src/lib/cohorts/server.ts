@@ -17,6 +17,8 @@ const HL_API = "https://api.hyperliquid.xyz/info";
 const LEADERBOARD_URL = "https://stats-data.hyperliquid.xyz/Mainnet/leaderboard";
 const LEADERBOARD_TTL = 6 * 60 * 60_000;
 const POSITIONS_TTL = 3 * 60_000;
+/** A page may show a snapshot this old while a fresh one is read behind it. */
+const STALE_OK = 10 * 60_000;
 const CONCURRENCY = 20;
 
 interface Cache {
@@ -105,13 +107,21 @@ export interface CohortSnapshot {
   donorsOk: number;
 }
 
-export async function getCohortSnapshot(): Promise<CohortSnapshot> {
+/**
+ * `background`: pages pass Next's `after`, so a reader never waits for ~240 wallet reads when
+ * a recent snapshot exists. The track recorder leaves it out and always gets a fresh one.
+ */
+export async function getCohortSnapshot(background?: (work: () => Promise<void>) => void): Promise<CohortSnapshot> {
   const now = Date.now();
   const stale = !cache.positions || (now - cache.positions.at > POSITIONS_TTL && now >= (cache.retryAt ?? 0));
   if (stale) {
-    cache.inflight ??= refreshPositions().finally(() => { cache.inflight = undefined; });
+    const work = (cache.inflight ??= refreshPositions().finally(() => { cache.inflight = undefined; }));
+    if (background && cache.positions && now - cache.positions.at < STALE_OK) {
+      background(() => work.catch((e) => console.error("cohorts: refresh failed", String(e).slice(0, 160))));
+      return cache.positions;
+    }
     try {
-      await cache.inflight;
+      await work;
     } catch (e) {
       // Leaderboard or HL down: serve the last snapshot (or none) rather than failing callers.
       console.error("cohorts: refresh failed", String(e).slice(0, 160));

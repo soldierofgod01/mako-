@@ -10,5 +10,5 @@ export default async function Home() {
   if (!user) redirect("/sign-in");
   if (!hasAccess(user)) return <InviteOnly email={user.primaryEmailAddress?.emailAddress} />;
   queueHelloEmail(user.id);
-  return <AppShell />;
+  return <AppShell signedInAs={user.id} />;
 }

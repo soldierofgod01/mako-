@@ -5,7 +5,7 @@
 // POST — the browser sends Hyperliquid's raw `metaAndAssetCtxs` response it
 //        fetched itself. Used as a fallback when HL rate-limits Vercel's shared
 //        server IPs (429), so the Screener never goes blank because of that.
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { fetchHLPerpMarkets, parseHLPerpMarkets, type HLPerpMarket } from "@/lib/api/hl-perps";
 import { getCohortSnapshot } from "@/lib/cohorts/server";
 import { buildScan } from "@/lib/bias/scan";
@@ -50,7 +50,7 @@ async function serverMarkets(): Promise<HLPerpMarket[]> {
 async function build(marketsP: Promise<HLPerpMarket[]>) {
   const [markets, snap, changes, history] = await Promise.all([
     marketsP,
-    getCohortSnapshot(),
+    getCohortSnapshot(after),
     rpcRetry<MarketChange[]>("market_changes").then((r) => (r.length ? (lastChanges = r) : lastChanges)).catch((e) => {
       console.error("screener: market_changes failed", String(e).slice(0, 160));
       return lastChanges;
