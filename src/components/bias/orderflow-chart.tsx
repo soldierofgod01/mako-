@@ -2192,7 +2192,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
         </div>
       )}
 
-      {!chart && <div className="absolute inset-0 flex items-center justify-center text-[12px] text-txt-muted">Loading chart…</div>}
+      {!chart && <div className="mako-late absolute inset-0 flex items-center justify-center text-[12px] text-txt-muted">Loading chart…</div>}
       {awayFromLive && chart && (
         <Button size="sm" variant="soft" onClick={resetView} tip="Scroll to the latest bar" tipSide="top" className="absolute bottom-9 right-[86px] z-20">
           Latest <span aria-hidden>»</span>

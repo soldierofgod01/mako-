@@ -384,6 +384,9 @@ html[data-mako-booting] .mako-grow-x { animation-play-state: paused; }
 /* Switching pages fades instead of snapping. */
 .mako-page { transition: opacity 160ms ease-out; }
 @starting-style { .mako-page { opacity: 0; } }
+/* Loading text that only shows when the wait is long enough to notice. */
+.mako-late { animation: mako-late 140ms ease-out 250ms both; }
+@keyframes mako-late { from { opacity: 0; } }
 /* Search preview swaps as you move down the list. */
 .mako-preview { transition: opacity 140ms ease-out, transform 180ms cubic-bezier(.22, .8, .3, 1); }
 @starting-style { .mako-preview { opacity: 0; transform: translateY(6px); } }
