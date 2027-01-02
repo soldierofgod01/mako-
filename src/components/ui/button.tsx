@@ -29,7 +29,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   size?: Size;
   /** Icon-only: a square button. Give it a `tip`, which also names it for screen readers. */
   square?: boolean;
-  /** Fully rounded. Only for a call to action on its own; controls keep the 8px corner that matches the 12px panels. */
+  /** Fully rounded. For filters (Screener presets, map chips) and a call to action on its own; other controls keep the 8px corner that matches the 12px panels. */
   pill?: boolean;
   /** Selected / switched on. Omit for buttons that have no on state. */
   on?: boolean;

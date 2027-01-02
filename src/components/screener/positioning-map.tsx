@@ -329,7 +329,7 @@ export function PositioningMap({
                 onClick={() => toggleZone(z.id)}
                 aria-pressed={!off}
                 className={cn(
-                  "h-8 px-2.5 rounded-lg border text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0",
+                  "h-8 px-2.5 rounded-full border text-[13px] font-medium inline-flex items-center gap-1.5 shrink-0",
                   PRESS,
                   off ? "border-border text-txt-dim" : "border-border-strong text-txt-secondary hover:text-txt-primary"
                 )}
@@ -341,8 +341,8 @@ export function PositioningMap({
               </Tip>
             );
           })}
-          <Button on={panelOpen} onClick={() => setPanelOpen((o) => !o)} className="xl:hidden ml-auto px-3 border border-border-strong">Notable · {notes.length}</Button>
-          <Button on={showAll} onClick={toggleAll} tip="Coins with no tracked wallets read on funding alone" className="xl:ml-auto px-3 border border-border">
+          <Button pill on={panelOpen} onClick={() => setPanelOpen((o) => !o)} className="xl:hidden ml-auto px-3 border border-border-strong">Notable · {notes.length}</Button>
+          <Button pill on={showAll} onClick={toggleAll} tip="Coins with no tracked wallets read on funding alone" className="xl:ml-auto px-3 border border-border">
             Funding-only {showAll ? "shown" : `hidden${hiddenNoWallets ? ` · ${hiddenNoWallets}` : ""}`}
           </Button>
         </div>
