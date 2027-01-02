@@ -10,8 +10,9 @@ type Size = "xs" | "sm" | "md" | "lg";
 
 /** Toolbar buttons that stand on their own (the Terminal's top bar): always a visible button, filled when on. */
 const OUTLINE = {
-  off: "border border-white/[0.1] text-txt-secondary hover:text-txt-primary hover:bg-elevated hover:border-white/[0.18] active:bg-elevated-2",
-  on: "border border-white/[0.18] bg-elevated-2 text-sel hover:bg-white/[0.12]",
+  off: "border border-white/[0.1] text-txt-secondary hover:text-txt-primary hover:bg-elevated hover:border-white/[0.16] active:bg-elevated-2",
+  // The same look as "soft" (coin picker, Setups), so an open panel's button matches its neighbours.
+  on: "border border-white/[0.1] bg-elevated text-txt-primary hover:bg-elevated-2 hover:border-white/[0.16] active:bg-white/[0.12]",
 };
 const VARIANT: Record<Variant, string> = {
   ghost: "text-txt-secondary hover:text-txt-primary hover:bg-elevated active:bg-elevated-2",
