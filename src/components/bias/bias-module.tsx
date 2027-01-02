@@ -261,7 +261,7 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
   const funding8h = ctx ? ctx.fundingHourly * 8 * 100 : null;
   const tone = chg >= 0 ? "text-positive" : "text-negative";
   return (
-    <div className="h-16 shrink-0 ds-card-panel flex items-center gap-5 min-[1400px]:gap-6 pl-2 pr-3">
+    <div className="h-16 shrink-0 ds-card-panel flex items-center gap-5 max-xl:gap-3.5 min-[1400px]:gap-6 pl-3 pr-3">
       <div className="flex items-center gap-2">
         <CoinPicker coin={coin} onPick={onPick} />
       </div>
@@ -283,14 +283,14 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
         tone={funding8h == null ? undefined : funding8h > 0.03 ? "neg" : funding8h < -0.01 ? "pos" : undefined}
       />
       <VolStat vol={vol} />
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-2 max-xl:gap-1.5">
         <div data-tour="setups" className="flex"><SetupsMenu /></div>
         {/* The book only shows from lg up, so its toggle does too. */}
-        <Button variant="outline" size="lg" on={bookOpen} onClick={onToggleBook} tip={bookOpen ? "Hide order book" : "Show order book"} className="max-lg:hidden px-3">
+        <Button variant="outline" size="lg" on={bookOpen} onClick={onToggleBook} tip={bookOpen ? "Hide order book" : "Show order book"} className="max-lg:hidden px-3 max-xl:px-2.5!">
           <ListDashes size={16} />
           Book
         </Button>
-        <Button variant="outline" size="lg" on={panelOpen} onClick={onTogglePanel} tip={panelOpen ? "Hide bias panel" : "Show bias panel"} className="px-3">
+        <Button variant="outline" size="lg" on={panelOpen} onClick={onTogglePanel} tip={panelOpen ? "Hide bias panel" : "Show bias panel"} className="px-3 max-xl:px-2.5!">
           <SidebarSimple size={16} mirrored />
           Bias
         </Button>
@@ -724,7 +724,7 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
         <button type="button" className={cn("group flex items-center gap-2 h-9 pl-[7px] pr-3 rounded-lg border border-white/[0.1] bg-elevated hover:bg-elevated-2 hover:border-white/[0.18] aria-expanded:bg-elevated-2 aria-expanded:border-white/[0.18]", PRESS)}>
           <TokenIcon symbol={coin} size={22} />
           <span className="text-[15px] font-semibold text-txt-primary">{coin}</span>
-          <span className="text-[11px] text-txt-muted whitespace-nowrap">-PERP</span>
+          <span className="text-[11px] text-txt-muted whitespace-nowrap max-xl:hidden">-PERP</span>
           <CaretDown size={14} className="text-txt-muted transition-transform duration-200 group-hover:text-txt-primary group-aria-expanded:rotate-180 motion-reduce:transition-none" />
         </button>
       }
