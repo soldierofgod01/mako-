@@ -20,14 +20,16 @@ const msToNext5m = () => 300_000 - (Date.now() % 300_000) + 4_000;
 
 type Resp = { locked: boolean; h1: RegimeRead | null; h4: RegimeRead | null; state4h?: RState | null };
 
+export async function fetchRegime(coin: string): Promise<Resp> {
+  const r = await fetch(`/api/regime?coin=${encodeURIComponent(coin)}`);
+  if (!r.ok) throw new Error(`regime ${r.status}`);
+  return r.json();
+}
+
 export function useRegime(coin: string): RegimeState {
   const q = useQuery({
     queryKey: ["regime-v2", coin],
-    queryFn: async (): Promise<Resp> => {
-      const r = await fetch(`/api/regime?coin=${encodeURIComponent(coin)}`);
-      if (!r.ok) throw new Error(`regime ${r.status}`);
-      return r.json();
-    },
+    queryFn: () => fetchRegime(coin),
     refetchInterval: msToNext5m,
     staleTime: 60_000,
     retry: 2,

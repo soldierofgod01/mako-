@@ -29,9 +29,12 @@ export function BootSplash({ ready: booted }: { ready: boolean }) {
   const pageReady = useBoot((s) => s.pageReady);
   const [capped, setCapped] = useState(false);
   const [gone, setGone] = useState(false);
-  // The shader starts after hydration; fade it in so it doesn't pop.
+  // Setting up the shader holds the page for a moment, so it waits until the app has sent its
+  // first requests. Then it fades in so it doesn't pop.
+  const [shader, setShader] = useState(false);
   const [shaderOn, setShaderOn] = useState(false);
-  useEffect(() => { const r = requestAnimationFrame(() => setShaderOn(true)); return () => cancelAnimationFrame(r); }, []);
+  useEffect(() => { const t = setTimeout(() => setShader(true), 60); return () => clearTimeout(t); }, []);
+  useEffect(() => { if (!shader) return; const r = requestAnimationFrame(() => setShaderOn(true)); return () => cancelAnimationFrame(r); }, [shader]);
   useEffect(() => {
     if (!booted) return;
     const t = setTimeout(() => setCapped(true), PAGE_WAIT_CAP_MS);
@@ -60,7 +63,7 @@ export function BootSplash({ ready: booted }: { ready: boolean }) {
     >
       {/* Same backdrop as the sign-in screen (AuthFrame): shader at 70% + dark centre fade */}
       <div className={`absolute inset-0 transition-opacity duration-700 ${shaderOn ? "opacity-[0.7]" : "opacity-0"}`}>
-        <ShaderBackground className="absolute inset-0 h-full w-full" />
+        {shader && <ShaderBackground className="absolute inset-0 h-full w-full" />}
       </div>
       <div
         aria-hidden

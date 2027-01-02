@@ -42,6 +42,11 @@ function localKeys(): string[] {
   return out;
 }
 
+/** Do the settings in this browser belong to this account? */
+export function ownedBy(userId: string): boolean {
+  try { return localStorage.getItem(OWNER) === userId; } catch { return false; }
+}
+
 /** Load the account's settings into this browser. Resolves within `timeoutMs` either way. */
 export async function hydrate(userId: string, timeoutMs = 3500): Promise<void> {
   if (typeof window === "undefined") return;

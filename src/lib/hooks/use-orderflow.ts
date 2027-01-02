@@ -149,9 +149,15 @@ export interface OrderflowState {
   } | null;
 }
 
-async function fetchBiasCtx(coin: string): Promise<BiasApiResponse> {
+export async function fetchBiasCtx(coin: string): Promise<BiasApiResponse> {
   const res = await fetch(`/api/bias?coin=${encodeURIComponent(coin)}`);
   if (!res.ok) throw new Error("bias ctx failed");
+  return res.json();
+}
+
+export async function fetchFlowRecent(coin: string): Promise<FlowRecent> {
+  const res = await fetch(`/api/flow/recent?coin=${encodeURIComponent(coin)}`);
+  if (!res.ok) throw new Error("flow recent failed");
   return res.json();
 }
 
@@ -263,6 +269,7 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
   const ctxQuery = useQuery({
     queryKey: ["bias-ctx", coin],
     queryFn: () => fetchBiasCtx(coin),
+    staleTime: 10_000, // started during the loading screen (lib/warm-start.ts): don't ask twice
     refetchInterval: 15_000,
     refetchOnWindowFocus: false,
   });
@@ -370,11 +377,7 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
   // ── The last hour from the recorders: fills the flow card's windows at once ──
   const recentQuery = useQuery({
     queryKey: ["flow-recent", coin],
-    queryFn: async (): Promise<FlowRecent> => {
-      const res = await fetch(`/api/flow/recent?coin=${encodeURIComponent(coin)}`);
-      if (!res.ok) throw new Error("flow recent failed");
-      return res.json();
-    },
+    queryFn: () => fetchFlowRecent(coin),
     refetchInterval: 30_000,
     refetchOnWindowFocus: false,
   });

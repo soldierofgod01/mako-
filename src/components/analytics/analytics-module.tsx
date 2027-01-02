@@ -1,4 +1,5 @@
 "use client";
+import { fetchAnalytics, type AnalyticsResp as Resp } from "@/lib/analytics/fetch";
 import { useEffect, useMemo, useState } from "react";
 import { useTour } from "@/lib/tour";
 import { useQuery } from "@tanstack/react-query";
@@ -25,17 +26,6 @@ import { Segmented } from "@/components/ui/segmented";
 // sharps vs donors) say how much history exists instead of faking it.
 // ════════════════════════════════════════════════════════════════
 
-interface Resp {
-  coin: string;
-  hourly: { t: number; c: number; v: number }[];
-  funding: { t: number; apr: number }[];
-  oi: { t: number; oiUsd: number }[];
-  cohort: { t: number; divergence: number; relative: number | null }[];
-  byHour: { hour: number; avg: number; n: number }[];
-  byWeekday: { label: string; avg: number; n: number }[];
-  sessions: Record<"asia" | "eu" | "us", { t: number; v: number }[]>;
-  hours: { candles1h: number; days: number; oiSpanH: number };
-}
 interface Ctx {
   ctx: { markPx: number; oiUsd: number; fundingHourly: number; volume24hUsd: number; change24hPct: number; maxLeverage: number };
 }
@@ -102,11 +92,8 @@ export function AnalyticsModule() {
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ["analytics", biasCoin],
-    queryFn: async (): Promise<Resp> => {
-      const r = await fetch(`/api/analytics?coin=${encodeURIComponent(biasCoin)}`);
-      if (!r.ok) throw new Error("analytics");
-      return r.json();
-    },
+    queryFn: () => fetchAnalytics(biasCoin),
+    staleTime: 10_000, // started during the loading screen (lib/warm-start.ts): don't ask twice
     refetchInterval: 5 * 60_000,
     refetchOnWindowFocus: false,
   });

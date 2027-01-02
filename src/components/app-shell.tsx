@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useAuth } from "@clerk/nextjs";
+import { useQueryClient } from "@tanstack/react-query";
 import { SideNav } from "@/components/layout/side-nav";
 import { BiasModule } from "@/components/bias/bias-module";
 import { ScreenerModule } from "@/components/screener/screener-module";
@@ -11,6 +12,7 @@ import { useAppStore } from "@/stores/app-store";
 import { usePrefs } from "@/lib/prefs/prefs";
 import { appTheme, themeVars } from "@/lib/prefs/app-themes";
 import { hydrate } from "@/lib/prefs/sync";
+import { warmStart } from "@/lib/warm-start";
 import { readSetupLink, useSetups } from "@/lib/prefs/setups";
 import { IncomingSetupDialog } from "@/components/settings/setups-menu";
 import { BootSplash } from "@/components/layout/boot-splash";
@@ -22,6 +24,7 @@ const PAGES = ["screener", "terminal", "analytics"];
 export function AppShell({ signedInAs }: { signedInAs?: string }) {
   const { activeModule, setActiveModule, setBiasCoin } = useAppStore();
   const clerk = useAuth();
+  const queryClient = useQueryClient();
   const userId = clerk.isLoaded ? clerk.userId : signedInAs;
   const isLoaded = clerk.isLoaded || !!signedInAs;
   const loadPrefs = usePrefs((s) => s.load);
@@ -34,6 +37,7 @@ export function AppShell({ signedInAs }: { signedInAs?: string }) {
   useEffect(() => {
     if (!isLoaded || ready) return;
     let dead = false;
+    if (userId) warmStart(queryClient, userId);
     (userId ? hydrate(userId) : Promise.resolve()).finally(() => {
       if (dead) return;
       loadPrefs();
@@ -80,7 +84,7 @@ export function AppShell({ signedInAs }: { signedInAs?: string }) {
       setReady(true);
     });
     return () => { dead = true; };
-  }, [isLoaded, userId, ready, loadPrefs, setActiveModule, setBiasCoin]);
+  }, [isLoaded, userId, ready, queryClient, loadPrefs, setActiveModule, setBiasCoin]);
 
   // Mako palette as CSS variables on <html> (every colour token reads them).
   useEffect(() => {
