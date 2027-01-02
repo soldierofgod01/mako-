@@ -68,6 +68,11 @@ export function AppShell() {
         let start: string = trading.start;
         if (start === "last") { try { start = localStorage.getItem("mako:nav:module") ?? "screener"; } catch { start = "screener"; } }
         if (PAGES.includes(start)) setActiveModule(start);
+        // Put the coin in place before the page mounts, or it loads BTC first and then the right one.
+        try {
+          const c = (start === "terminal" && trading.coin) || localStorage.getItem("mako:bias:coin");
+          if (c && c !== useAppStore.getState().biasCoin) setBiasCoin(c);
+        } catch { /* ignore */ }
       }
       setReady(true);
     });

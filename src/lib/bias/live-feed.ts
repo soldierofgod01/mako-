@@ -31,6 +31,13 @@ export interface LiveTrade {
   side: 1 | -1;
 }
 
+/** The bar that is still forming, as Hyperliquid just sent it. */
+export interface LiveCandle {
+  coin: string;
+  interval: string;
+  candle: { t: number; o: number; h: number; l: number; c: number; v: number };
+}
+
 const TAPE_MAX = 120;
 
 export class LiveFeed {
@@ -47,6 +54,18 @@ export class LiveFeed {
       this.listeners.delete(fn);
     };
   };
+
+  private candleFns = new Set<(c: LiveCandle) => void>();
+  /** Called on every candle push, outside React, so the chart's last bar doesn't wait for the engine tick. */
+  subscribeCandle = (fn: (c: LiveCandle) => void) => {
+    this.candleFns.add(fn);
+    return () => {
+      this.candleFns.delete(fn);
+    };
+  };
+  setCandle(c: LiveCandle) {
+    for (const fn of this.candleFns) fn(c);
+  }
 
   getVersion = () => this.version;
 

@@ -37,7 +37,7 @@ import { buildFootprint, framesPerCandle, niceStep, type HeatFrame } from "@/lib
 import type { LiqLevel } from "@/lib/cohorts/cohorts";
 import type { VolState } from "@/lib/vol/use-vol";
 import { rollingRv } from "@/lib/vol/options";
-import { barEnd, CHART_INTERVALS, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
+import { barEnd, CHART_INTERVALS, type ChartInterval, type OrderflowState, type useOrderflow } from "@/lib/hooks/use-orderflow";
 import { AbsorptionBoxLayer, BandLayer, BarStatsLayer, BubbleLayer, CountdownLayer, FootprintLayer, HeatmapLayer, LiqHeatLayer, LiqMapLayer, OptLevelsLayer, ProfileLayer, RibbonLayer, type MagGrid, type OptBox, type OptLine } from "./primitives";
 import { fmtExpiry, fmtPct, levelsView, pctFrom } from "@/lib/vol/levels";
 import { dropTraded, nearestClusters } from "@/lib/liqmap/liqmap";
@@ -221,7 +221,7 @@ interface StudyEntry {
 }
 
 interface Props {
-  of: OrderflowState;
+  of: OrderflowState & Pick<ReturnType<typeof useOrderflow>, "live">;
   coin: string;
   interval: ChartInterval;
   indicators: Indicators;
@@ -277,7 +277,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
   const intervalRef = useRef<ChartInterval>(interval);
   intervalRef.current = interval;
   /** Coin / timeframe of the candles currently drawn (set when data is replaced). */
-  const drawnRef = useRef<{ coin: string; iv: ChartInterval } | null>(null);
+  const drawnRef = useRef<{ coin: string; iv: ChartInterval; last: number } | null>(null);
   /** Last visible time range, with the coin / timeframe it was on ("keep time range"). */
   const rangeRef = useRef<{ coin: string; iv: ChartInterval; from: number; to: number } | null>(null);
   const typeRef = useRef<ChartType>(chartType);
@@ -1274,7 +1274,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const c = chartRef.current;
     if (!c) return;
     const onTime = (r: { from: Time; to: Time } | null) => {
-      if (r && typeof r.from === "number" && typeof r.to === "number") { const d = drawnRef.current; if (d) rangeRef.current = { ...d, from: r.from, to: r.to }; }
+      if (r && typeof r.from === "number" && typeof r.to === "number") { const d = drawnRef.current; if (d) rangeRef.current = { coin: d.coin, iv: d.iv, from: r.from, to: r.to }; }
     };
     c.timeScale().subscribeVisibleTimeRangeChange(onTime);
     return () => { try { c.timeScale().unsubscribeVisibleTimeRangeChange(onTime); } catch { /* ignore */ } };
@@ -1296,6 +1296,24 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     } catch { /* ignore */ }
     return () => { try { wm?.detach(); } catch { /* ignore */ } };
   }, [look.watermark, coin, interval]);
+
+  // ── Last bar, the moment Hyperliquid sends it ──
+  // Only moves the bar already drawn: a new bar, Heikin Ashi and the indicators follow on the engine tick.
+  const liveFeed = of.live;
+  useEffect(() => {
+    if (chartType === "heikin") return;
+    return liveFeed.subscribeCandle(({ coin: c, interval: iv, candle: k }) => {
+      const d = drawnRef.current, cs = candleRef.current;
+      if (!d || !cs || d.coin !== c || d.iv !== iv || d.last !== k.t) return;
+      const ohlc = { time: ts(k.t), open: k.o, high: k.h, low: k.l, close: k.c };
+      try {
+        cs.update(ohlc);
+        (altRef.current as ISeriesApi<"Line"> | null)?.update((chartType === "bars" ? ohlc : { time: ts(k.t), value: k.c }) as never);
+        const cd = countdownRef.current;
+        if (cd && cd.price !== null) { cd.price = k.c; cd.refresh(); }
+      } catch { /* chart gone */ }
+    });
+  }, [liveFeed, chartType]);
 
   // ── Candles, volume, VWAP, delta/CVD ──
   useEffect(() => {
@@ -1325,8 +1343,9 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
     const lk = lookRef.current;
     const volUp = css(settings.volume.up === DEFAULT_SETTINGS.volume.up ? `${lk.up}47` : settings.volume.up);
     const volDn = css(settings.volume.down === DEFAULT_SETTINGS.volume.down ? `${lk.down}47` : settings.volume.down);
-    const key = `${chart.coin}|${chart.interval}|${chartType}|${k[0].t}|${k.length}|${volUp}|${volDn}`;
+    const key = `${chart.coin}|${chart.interval}|${chart.rev}|${chartType}|${k[0].t}|${k.length}|${volUp}|${volDn}`;
     try {
+      drawnRef.current = { coin: chart.coin, iv: chart.interval, last: dLast.t };
       const volBar = (c: typeof last) => ({ time: ts(c.t), value: c.v * c.c, color: c.c >= c.o ? volUp : volDn });
       const ohlc = (c: typeof last) => ({ time: ts(c.t), open: c.o, high: c.h, low: c.l, close: c.c });
       const alt = altRef.current;
@@ -1338,7 +1357,6 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
       } else {
         dataKeyRef.current = key;
         const prevRange = rangeRef.current;
-        drawnRef.current = { coin: chart.coin, iv: chart.interval };
         cs.setData(disp.map(ohlc));
         drawRef.current?.setData(chart.coin, k, CHART_INTERVALS[chart.interval]);
         (alt as ISeriesApi<"Line"> | null)?.setData(disp.map(altPt) as never);

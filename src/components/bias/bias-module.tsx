@@ -1,10 +1,10 @@
 "use client";
 import { useBookHeat, useLiqHeat, useLiqMap } from "@/lib/liqmap/use-liqmap";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowCounterClockwise, ArrowsVertical, CaretDown, CaretRight, ChartBar, Check, Info, ListDashes, MagnifyingGlass, Plus, SidebarSimple } from "@phosphor-icons/react";
 import { useAppStore } from "@/stores/app-store";
-import { useOrderflow, CHART_INTERVALS, INTERVAL_LABEL, horizonForInterval, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
+import { candleQueryOptions, useOrderflow, CHART_INTERVALS, INTERVAL_LABEL, horizonForInterval, type ChartInterval, type OrderflowState } from "@/lib/hooks/use-orderflow";
 import { CHART_TYPES, DEFAULT_INDICATORS, INDICATORS, OrderflowChart, PARKED_INDICATORS, type ChartType, type IndicatorId, type Indicators, type ScaleMode, type ViewCmd } from "./orderflow-chart";
 import { DEFAULT_SETTINGS, loadSettings, SETTINGS_KEY, SETTINGS_KEY_V1, unsupportedReason, type ChartSettings } from "./chart-settings";
 import { loadStudies, newStudy, STUDIES, STUDIES_KEY, STUDY_BY_TYPE, type Study, type StudyType } from "./studies";
@@ -62,6 +62,36 @@ interface MarketRow {
 
 const usd = (x: number) => fmtUsd(x).replace("+", "");
 
+/** The chart as it was left: timeframe, indicators, type, scale, panels. */
+function readSaved() {
+  const out = {
+    interval: "15m" as ChartInterval, indicators: DEFAULT_INDICATORS, settings: DEFAULT_SETTINGS, studies: [] as Study[],
+    chartType: "candles" as ChartType, scaleMode: "normal" as ScaleMode, panelOpen: true, bookOpen: true,
+  };
+  if (typeof window === "undefined") return out;
+  try {
+    const v = localStorage.getItem("mako:chart:interval");
+    const shared = new URLSearchParams(window.location.search).get("tf");
+    const fixed = !startupApplied ? usePrefs.getState().trading.tf : null;
+    const iv = [shared, fixed, v].find((x) => x && x in CHART_INTERVALS);
+    if (iv) out.interval = iv as ChartInterval;
+    out.settings = loadSettings(localStorage.getItem(SETTINGS_KEY), localStorage.getItem(SETTINGS_KEY_V1));
+    out.studies = loadStudies(localStorage.getItem(STUDIES_KEY));
+    const ct = localStorage.getItem("mako:chart:type") as ChartType | null;
+    if (ct && CHART_TYPES.some((t) => t.id === ct)) out.chartType = ct;
+    const sm = localStorage.getItem("mako:chart:scale");
+    if (sm === "log" || sm === "pct") out.scaleMode = sm;
+    if (localStorage.getItem("mako:terminal:panel") === "0") out.panelOpen = false;
+    if (localStorage.getItem("mako:terminal:book") === "0") out.bookOpen = false;
+    const ind = localStorage.getItem("mako:chart:indicators:v2");
+    if (ind) {
+      out.indicators = { ...DEFAULT_INDICATORS, ...JSON.parse(ind) } as Indicators;
+      for (const id of PARKED_INDICATORS) out.indicators[id] = "off";
+    }
+  } catch { /* keep the defaults for whatever couldn't be read */ }
+  return out;
+}
+
 export function BiasModule() {
   const { biasCoin, setBiasCoin } = useAppStore();
 
@@ -77,45 +107,27 @@ export function BiasModule() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const [interval, setIntervalState] = useState<ChartInterval>("15m");
-  const [indicators, setIndicatorsState] = useState<Indicators>(DEFAULT_INDICATORS);
-  const [panelOpen, setPanelOpen] = useState(true);
-  const [bookOpen, setBookOpen] = useState(true);
-  const [chartType, setChartTypeState] = useState<ChartType>("candles");
-  const [scaleMode, setScaleModeState] = useState<ScaleMode>("normal");
+  // Saved settings are read before the first render (AppShell only mounts this in the browser, after the
+  // account's settings are in), so the chart opens on the right timeframe instead of loading 15m first.
+  const [saved] = useState(readSaved);
+  const [interval, setIntervalState] = useState<ChartInterval>(saved.interval);
+  const [indicators, setIndicatorsState] = useState<Indicators>(saved.indicators);
+  const [panelOpen, setPanelOpen] = useState(saved.panelOpen);
+  const [bookOpen, setBookOpen] = useState(saved.bookOpen);
+  const [chartType, setChartTypeState] = useState<ChartType>(saved.chartType);
+  const [scaleMode, setScaleModeState] = useState<ScaleMode>(saved.scaleMode);
   const [viewCmd, setViewCmd] = useState<ViewCmd>({ n: 0, kind: "fit" });
   const snapRef = useRef<Pick<SnapApi, "chart" | "shot" | "prepare"> | null>(null);
   const biasRef = useRef<HTMLDivElement>(null);
   // Snapshot "Chart" with the panel open: hide the panel for a moment so the chart is captured full width.
   const [snapWide, setSnapWide] = useState(false);
-  const [settings, setSettingsState] = useState<ChartSettings>(DEFAULT_SETTINGS);
-  const [studies, setStudiesState] = useState<Study[]>([]);
+  const [settings, setSettingsState] = useState<ChartSettings>(saved.settings);
+  const [studies, setStudiesState] = useState<Study[]>(saved.studies);
   useEffect(() => {
-    try {
-      setSettingsState(loadSettings(localStorage.getItem(SETTINGS_KEY), localStorage.getItem(SETTINGS_KEY_V1)));
-      setStudiesState(loadStudies(localStorage.getItem(STUDIES_KEY)));
-      const ct = localStorage.getItem("mako:chart:type") as ChartType | null;
-      if (ct && CHART_TYPES.some((t) => t.id === ct)) setChartTypeState(ct);
-      const sm = localStorage.getItem("mako:chart:scale") as ScaleMode | null;
-      if (sm === "log" || sm === "pct") setScaleModeState(sm);
-      const v = localStorage.getItem("mako:chart:interval") as ChartInterval | null;
-      const shared = new URLSearchParams(window.location.search).get("tf") as ChartInterval | null;
-      const fixedTf = !startupApplied ? usePrefs.getState().trading.tf : null;
-      if (shared && shared in CHART_INTERVALS) setIntervalState(shared);
-      else if (fixedTf && fixedTf in CHART_INTERVALS) setIntervalState(fixedTf);
-      else if (v && v in CHART_INTERVALS) setIntervalState(v);
-      startupApplied = true;
-      const ind = localStorage.getItem("mako:chart:indicators:v2");
-      if (ind) {
-        const saved = { ...DEFAULT_INDICATORS, ...JSON.parse(ind) } as Indicators;
-        for (const id of PARKED_INDICATORS) saved[id] = "off";
-        setIndicatorsState(saved);
-      }
-      if (localStorage.getItem("mako:terminal:panel") === "0") setPanelOpen(false);
-      if (localStorage.getItem("mako:terminal:book") === "0") setBookOpen(false);
-      // A shared chart link has done its job; drop it from the address bar.
-      if (shared || new URLSearchParams(window.location.search).has("chart")) window.history.replaceState(null, "", window.location.pathname);
-    } catch { /* ignore */ }
+    startupApplied = true;
+    // A shared chart link has done its job; drop it from the address bar.
+    const q = new URLSearchParams(window.location.search);
+    if (q.has("tf") || q.has("chart")) window.history.replaceState(null, "", window.location.pathname);
   }, []);
   const setInterval_ = (i: ChartInterval) => {
     setIntervalState(i);
@@ -353,6 +365,17 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
   scaleMode: ScaleMode; onScaleMode: (m: ScaleMode) => void;
   onView: (k: ViewCmd["kind"]) => void;
 }) {
+  // Start loading a timeframe while the mouse rests on its button; a quick pass over the row loads nothing.
+  const queryClient = useQueryClient();
+  const warmTimer = useRef(0);
+  const warm = (i: ChartInterval) => ({
+    onPointerEnter: () => {
+      window.clearTimeout(warmTimer.current);
+      if (i !== interval) warmTimer.current = window.setTimeout(() => void queryClient.prefetchQuery({ ...candleQueryOptions(coin, i), staleTime: 15_000 }), 70);
+    },
+    onPointerLeave: () => window.clearTimeout(warmTimer.current),
+  });
+  useEffect(() => () => window.clearTimeout(warmTimer.current), []);
   const pinned = usePrefs((s) => s.trading.pinned);
   const openSettings = usePrefs((s) => s.openSettings);
   const [tfOpen, setTfOpen] = useState(false);
@@ -379,7 +402,7 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
       <div className="relative isolate flex items-center gap-0.5">
         <Glide on={interval} className="rounded-lg bg-elevated-2" />
         {shown.map((i) => (
-          <Button key={i} glide={i} on={interval === i} onClick={() => onInterval(i)} className="@max-[860px]:px-2! ds-num">
+          <Button key={i} glide={i} on={interval === i} onClick={() => onInterval(i)} {...warm(i)} className="@max-[860px]:px-2! ds-num">
             {INTERVAL_LABEL[i]}
           </Button>
         ))}
@@ -392,7 +415,7 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
               <div className="px-1.5 pt-1 pb-1 text-[11px] font-medium text-txt-muted">{g.label}</div>
               <div className="grid grid-cols-3 gap-1">
                 {g.items.map((i) => (
-                  <Button key={i} size="sm" on={interval === i} onClick={() => { onInterval(i); setTfOpen(false); }} className="ds-num">{INTERVAL_LABEL[i]}</Button>
+                  <Button key={i} size="sm" on={interval === i} onClick={() => { onInterval(i); setTfOpen(false); }} {...warm(i)} className="ds-num">{INTERVAL_LABEL[i]}</Button>
                 ))}
               </div>
             </div>

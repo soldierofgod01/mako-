@@ -136,6 +136,8 @@ export interface OrderflowState {
   flowLoading: boolean;
   layers: { heat: HeatFrame[]; tape: Trade[]; tick: number } | null;
   chart: {
+    /** Goes up each time loaded history replaces the candles, so the chart redraws every bar, not just the last. */
+    rev: number;
     /** Coin these candles belong to — guards against a stale coin after a switch. */
     coin: string;
     interval: ChartInterval;
@@ -212,9 +214,37 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
   const heatRef = useRef<HeatFrame[]>([]);
   const flowHistRef = useRef<{ coin: string; interval: string; recorded: boolean; bars: Map<number, { buy: number; sell: number }> } | null>(null);
   const tickRef = useRef(0);
+  const revRef = useRef(0);
   // From this moment the tape has every trade (Infinity while disconnected).
   const liveSinceRef = useRef(Infinity);
   const smoothersRef = useRef({ "5m": new BiasSmoother(SMOOTH["5m"]), "15m": new BiasSmoother(SMOOTH["15m"]), "1h": new BiasSmoother(SMOOTH["1h"]) });
+
+  /** The chart's slice of the state, from whatever the buffers hold right now. */
+  const buildChart = useCallback((): OrderflowState["chart"] => {
+    const trades = tradesRef.current;
+    const iv = intervalRef.current;
+    const ivMs = CHART_INTERVALS[iv];
+    const chartCandles = chartCandlesRef.current;
+    const deltaMap = candleDelta(trades, ivMs);
+    // Stored candles before the first one this tab saw in full; live tape after.
+    const hist = flowHistRef.current;
+    const useHist = !!hist && hist.recorded && hist.coin === coinRef.current && hist.interval === iv;
+    const liveStart = trades.length ? Math.ceil(trades[0].t / ivMs) * ivMs : Infinity;
+    const merged = new Map<number, { buy: number; sell: number }>();
+    // Recorded buckets fill anything the tab didn't see (incl. gaps in a restored tape).
+    if (useHist) for (const [t, f] of hist.bars) if (t < liveStart || !deltaMap.has(t)) merged.set(t, f);
+    for (const [t, d] of deltaMap) if (!useHist || t >= liveStart || !merged.has(t)) merged.set(t, { buy: d.buy, sell: d.sell });
+    const delta = [...merged.entries()].map(([t, f]) => ({ t, net: f.buy - f.sell, buy: f.buy, sell: f.sell })).sort((a, b) => a.t - b.t);
+    return chartCandles.length
+      ? { rev: revRef.current, coin: coinRef.current, interval: iv, candles: chartCandles.slice(), profile: profileRef.current, delta, deltaSource: useHist ? "recorded" : "live" }
+      : null;
+  }, []);
+
+  /** Show new history as soon as it lands instead of at the next once-a-second engine tick. */
+  const publishChart = useCallback(() => {
+    const chart = buildChart();
+    if (chart) setState((s) => ({ ...s, chart }));
+  }, [buildChart]);
 
   function snapshotTape(): TapeState {
     return {
@@ -240,6 +270,8 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
   useEffect(() => {
     const d = ctxQuery.data;
     if (!d || d.coin !== coinRef.current) return;
+    // Fill an empty market bar right away; the engine tick takes over from here.
+    setState((s) => (s.ctx ? s : { ...s, ctx: d.ctx, lastPx: s.lastPx ?? d.ctx.markPx }));
     const arr = ctxRef.current;
     if (!arr.length || arr[arr.length - 1].t !== d.t) {
       arr.push({ t: d.t, markPx: d.ctx.markPx, oi: d.ctx.oi, fundingHourly: d.ctx.fundingHourly });
@@ -588,6 +620,8 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
       const last = arr[arr.length - 1];
       if (last.t === k.t) arr[arr.length - 1] = k;
       else if (k.t > last.t) arr.push(k);
+      else return;
+      live.setCandle({ coin: d.s, interval: d.i, candle: k });
     }
 
     function connect() {
@@ -647,20 +681,22 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Switch candle subscription when the chart interval changes. Must stay above the candle
+  // query's effect: effects run in order, and that one drops candles that don't match
+  // intervalRef (below it, already loaded timeframes were thrown away and fetched again).
+  useEffect(() => {
+    const prev = intervalRef.current;
+    if (prev === chartInterval) return;
+    send({ method: "unsubscribe", subscription: { type: "candle", coin: coinRef.current, interval: prev } });
+    intervalRef.current = chartInterval;
+    chartCandlesRef.current = [];
+    send({ method: "subscribe", subscription: { type: "candle", coin: coinRef.current, interval: chartInterval } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chartInterval]);
+
   // ── Chart candles: history from /api/candles, live via WS `candle` ──
   const candleQuery = useQuery({
-    queryKey: ["chart-candles", coin, chartInterval],
-    queryFn: async (): Promise<{ coin: string; interval: string; candles: Candle[]; profile: Candle[] }> => {
-      // Straight from the browser first: HL rate-limits (429) Vercel's shared server
-      // IPs, but each visitor has their own budget. The server route is the fallback.
-      try {
-        return await browserCandles(coin, chartInterval);
-      } catch {
-        const res = await fetch(`/api/candles?coin=${encodeURIComponent(coin)}&interval=${chartInterval}`);
-        if (!res.ok) throw new Error("candles failed");
-        return res.json();
-      }
-    },
+    ...candleQueryOptions(coin, chartInterval),
     retry: 2,
     refetchInterval: 5 * 60_000,
     refetchOnWindowFocus: false,
@@ -680,7 +716,9 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
     if (hist.length && live.length && live[0].t < hist[0].t) hist.unshift(...live.filter((c) => c.t < hist[0].t));
     chartCandlesRef.current = hist;
     profileRef.current = d.profile;
-  }, [candleQuery.data]);
+    revRef.current++;
+    publishChart();
+  }, [candleQuery.data, publishChart]);
 
   // ── Older candles on demand (chart scrolled near its left edge) ──
   // HL only serves the most recent 5000 candles per interval; an empty page means we've hit that floor.
@@ -701,11 +739,11 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
         const firstNow = cur[0]?.t ?? Infinity;
         const add = older.filter((k) => k.t < firstNow);
         if (!add.length) st.done = true;
-        else chartCandlesRef.current = [...add, ...cur];
+        else { chartCandlesRef.current = [...add, ...cur]; publishChart(); }
       })
       .catch(() => { /* try again on the next scroll */ })
       .finally(() => { if (olderRef.current.key === key) olderRef.current.loading = false; });
-  }, []);
+  }, [publishChart]);
 
   // ── Stored delta history from the 24/7 flow recorder ──
   const flowQuery = useQuery({
@@ -727,18 +765,8 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
       recorded: d.recorded && d.bars.length > 0,
       bars: new Map(d.bars.map(([t, buy, sell]) => [t, { buy, sell }])),
     };
-  }, [flowQuery.data]);
-
-  // Switch candle subscription when the chart interval changes.
-  useEffect(() => {
-    const prev = intervalRef.current;
-    if (prev === chartInterval) return;
-    send({ method: "unsubscribe", subscription: { type: "candle", coin: coinRef.current, interval: prev } });
-    intervalRef.current = chartInterval;
-    chartCandlesRef.current = [];
-    send({ method: "subscribe", subscription: { type: "candle", coin: coinRef.current, interval: chartInterval } });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chartInterval]);
+    publishChart();
+  }, [flowQuery.data, publishChart]);
 
   // ── Persist the tape: every 15s, when hidden, and on unmount ────────
   useEffect(() => {
@@ -819,19 +847,6 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
         // Headline lean follows the chart timeframe.
         const bias = mtf[horizonForInterval(intervalRef.current)];
 
-        const iv = intervalRef.current;
-        const ivMs = CHART_INTERVALS[iv];
-        const chartCandles = chartCandlesRef.current;
-        const deltaMap = candleDelta(trades, ivMs);
-        // Stored candles before the first one this tab saw in full; live tape after.
-        const hist = flowHistRef.current;
-        const useHist = !!hist && hist.recorded && hist.coin === coinRef.current && hist.interval === iv;
-        const liveStart = trades.length ? Math.ceil(trades[0].t / ivMs) * ivMs : Infinity;
-        const merged = new Map<number, { buy: number; sell: number }>();
-        // Recorded buckets fill anything the tab didn't see (incl. gaps in a restored tape).
-        if (useHist) for (const [t, f] of hist.bars) if (t < liveStart || !deltaMap.has(t)) merged.set(t, f);
-        for (const [t, d] of deltaMap) if (!useHist || t >= liveStart || !merged.has(t)) merged.set(t, { buy: d.buy, sell: d.sell });
-        const delta = [...merged.entries()].map(([t, f]) => ({ t, net: f.buy - f.sell, buy: f.buy, sell: f.sell })).sort((a, b) => a.t - b.t);
         const lastPx = trades.length ? trades[trades.length - 1].px : ctx?.markPx ?? null;
         const whaleMin = whaleThreshold(vol);
 
@@ -864,16 +879,14 @@ export function useOrderflow(coin: string, chartInterval: ChartInterval = "15m")
           restored: restoredRef.current,
           flowLoading: recentPendingRef.current,
           layers: { heat: heatRef.current, tape: trades, tick: ++tickRef.current },
-          chart: chartCandles.length
-            ? { coin: coinRef.current, interval: iv, candles: chartCandles.slice(), profile: profileRef.current, delta, deltaSource: useHist ? "recorded" : "live" }
-            : null,
+          chart: buildChart(),
         });
       } catch {
         /* never let the engine take the page down */
       }
     }, 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [buildChart]);
 
   return { ...state, live, loadOlder };
 }
@@ -892,11 +905,42 @@ export async function hlCandles(coin: string, iv: string, startTime: number, end
 
 /** Initial chart window: the last 1000 bars (and at least back to the UTC day start), plus today's 1m candles. */
 export const INITIAL_BARS = 1000;
+
+/** Today's 1m candles feed the session volume profile and are the same for every timeframe,
+ *  so a timeframe switch within a minute reuses them instead of waiting for them again. */
+const PROFILE_REUSE_MS = 60_000;
+let profileMemo: { coin: string; day: number; at: number; candles: Promise<Candle[]> } | null = null;
+function sessionCandles(coin: string, dayStart: number, now: number): Promise<Candle[]> {
+  if (profileMemo && profileMemo.coin === coin && profileMemo.day === dayStart && now - profileMemo.at < PROFILE_REUSE_MS) return profileMemo.candles;
+  const memo = { coin, day: dayStart, at: now, candles: hlCandles(coin, "1m", dayStart, now) };
+  memo.candles.catch(() => { if (profileMemo === memo) profileMemo = null; });
+  profileMemo = memo;
+  return memo.candles;
+}
+
 async function browserCandles(coin: string, interval: ChartInterval) {
   const now = Date.now();
   const dayStart = Math.floor(now / 86_400_000) * 86_400_000;
   const start = Math.min(dayStart, now - INITIAL_BARS * CHART_INTERVALS[interval]);
-  const [candles, profile] = await Promise.all([hlCandles(coin, interval, start, now), hlCandles(coin, "1m", dayStart, now)]);
+  const [candles, profile] = await Promise.all([hlCandles(coin, interval, start, now), sessionCandles(coin, dayStart, now)]);
   if (!candles.length) throw new Error("no candles");
   return { coin, interval, candles, profile };
+}
+
+/** One timeframe's candles. Shared by the chart and by the toolbar, which starts loading a timeframe on hover. */
+export function candleQueryOptions(coin: string, interval: ChartInterval) {
+  return {
+    queryKey: ["chart-candles", coin, interval],
+    queryFn: async (): Promise<{ coin: string; interval: string; candles: Candle[]; profile: Candle[] }> => {
+      // Straight from the browser first: HL rate-limits (429) Vercel's shared server
+      // IPs, but each visitor has their own budget. The server route is the fallback.
+      try {
+        return await browserCandles(coin, interval);
+      } catch {
+        const res = await fetch(`/api/candles?coin=${encodeURIComponent(coin)}&interval=${interval}`);
+        if (!res.ok) throw new Error("candles failed");
+        return res.json();
+      }
+    },
+  };
 }
