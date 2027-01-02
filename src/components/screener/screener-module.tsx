@@ -308,7 +308,7 @@ export function ScreenerModule() {
 
       {/* Preset pills */}
       <div data-tour="screener-presets" className={cn("relative isolate h-14 shrink-0 flex items-center gap-2 px-6 overflow-x-auto", (histNote || (view === "positioning" && data?.market?.baseline != null)) && "border-b border-border")}>
-        <Glide on={preset} className="rounded-full bg-elevated-2" />
+        <Glide on={preset} className="rounded-lg bg-elevated-2" />
         <PresetPill id="favs" active={preset === "favs"} onClick={() => choosePreset("favs")} hint="Markets you've starred">
           <Star size={15} weight={preset === "favs" ? "fill" : "regular"} className={preset === "favs" ? "text-warning" : undefined} />
           Favourites{favs.length ? <span className="text-txt-muted ds-num">{favs.length}</span> : null}
@@ -431,7 +431,7 @@ export function ScreenerModule() {
 }
 
 function PresetPill({ id, active, onClick, hint, children }: { id: string; active: boolean; onClick: () => void; hint: string; children: React.ReactNode }) {
-  return <Button glide={id} pill size="lg" on={active} onClick={onClick} tip={hint} className="px-4! text-[14px]!">{children}</Button>;
+  return <Button glide={id} size="lg" on={active} onClick={onClick} tip={hint} className="px-4! text-[14px]!">{children}</Button>;
 }
 
 function ColumnPicker({ view, hidden, setHidden, reset }: { view: View; hidden: string[]; setHidden: (h: string[]) => void; reset: () => void }) {

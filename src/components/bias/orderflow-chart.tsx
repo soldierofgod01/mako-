@@ -2176,7 +2176,7 @@ export function OrderflowChart({ of, coin, interval, indicators: rawIndicators, 
 
       {!chart && <div className="absolute inset-0 flex items-center justify-center text-[12px] text-txt-muted">Loading chart…</div>}
       {awayFromLive && chart && (
-        <Button size="sm" pill variant="soft" onClick={resetView} tip="Scroll to the latest bar" tipSide="top" className="absolute bottom-9 right-[86px] z-20">
+        <Button size="sm" variant="soft" onClick={resetView} tip="Scroll to the latest bar" tipSide="top" className="absolute bottom-9 right-[86px] z-20">
           Latest <span aria-hidden>»</span>
         </Button>
       )}

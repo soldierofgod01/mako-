@@ -286,11 +286,11 @@ function MarketBar({ coin, onPick, of, vol, panelOpen, onTogglePanel, bookOpen, 
       <div className="ml-auto flex items-center gap-2">
         <div data-tour="setups" className="flex"><SetupsMenu /></div>
         {/* The book only shows from lg up, so its toggle does too. */}
-        <Button pill on={bookOpen} onClick={onToggleBook} tip={bookOpen ? "Hide order book" : "Show order book"} className="max-lg:hidden px-3">
+        <Button variant="outline" size="lg" on={bookOpen} onClick={onToggleBook} tip={bookOpen ? "Hide order book" : "Show order book"} className="max-lg:hidden px-3">
           <ListDashes size={16} />
           Book
         </Button>
-        <Button pill on={panelOpen} onClick={onTogglePanel} tip={panelOpen ? "Hide bias panel" : "Show bias panel"} className="px-3">
+        <Button variant="outline" size="lg" on={panelOpen} onClick={onTogglePanel} tip={panelOpen ? "Hide bias panel" : "Show bias panel"} className="px-3">
           <SidebarSimple size={16} mirrored />
           Bias
         </Button>
@@ -377,9 +377,9 @@ function ChartToolbar({ interval, onInterval, indicators, setIndicators, studies
     // camera and settings buttons on the right stay visible.
     <div ref={barRef} className="@container h-10 shrink-0 flex items-center gap-2 px-2 border-b border-border">
       <div className="relative isolate flex items-center gap-0.5">
-        <Glide on={interval} className="rounded-full bg-elevated-2" />
+        <Glide on={interval} className="rounded-lg bg-elevated-2" />
         {shown.map((i) => (
-          <Button key={i} glide={i} pill on={interval === i} onClick={() => onInterval(i)} className="@max-[860px]:px-2! ds-num">
+          <Button key={i} glide={i} on={interval === i} onClick={() => onInterval(i)} className="@max-[860px]:px-2! ds-num">
             {INTERVAL_LABEL[i]}
           </Button>
         ))}
@@ -601,7 +601,7 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
         }
       >
           <div className="p-2 border-b border-border">
-            <div className="h-8 flex items-center gap-2 px-2.5 rounded-full bg-panel border border-border focus-within:border-white/[0.22]">
+            <div className="h-8 flex items-center gap-2 px-2.5 rounded-lg bg-panel border border-border focus-within:border-white/[0.22]">
               <MagnifyingGlass size={14} className="text-txt-muted shrink-0" />
               <input
                 ref={inputRef}
@@ -613,13 +613,13 @@ function IndicatorsMenu({ indicators, setIndicators, studies, setStudies, settin
               />
             </div>
             <div className="relative isolate mt-2 flex items-center gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
-              <Glide on={cat} className="rounded-full bg-elevated-2" />
+              <Glide on={cat} className="rounded-lg bg-elevated-2" />
               {[
                 { key: "all", short: "All", n: active },
                 ...INDICATOR_GROUPS.map((g) => ({ key: g.key, short: g.short, n: g.ids.filter((id) => byId.has(id) && indicators[id] !== "off").length })),
                 { key: TECH_GROUP.key, short: TECH_GROUP.short, n: studies.length },
               ].map((g) => (
-                <Button key={g.key} glide={g.key} pill size="sm" on={cat === g.key} onClick={() => { setCat(g.key); top(); }} className="px-2! gap-1!">
+                <Button key={g.key} glide={g.key} size="sm" on={cat === g.key} onClick={() => { setCat(g.key); top(); }} className="px-2! gap-1!">
                   {g.short}
                   {g.n > 0 && <span className="ds-num text-[11px] text-txt-muted">{g.n}</span>}
                 </Button>
@@ -721,7 +721,7 @@ export function CoinPicker({ coin, onPick }: { coin: string; onPick: (c: string)
     <Popover
       open={open} onOpenChange={(v) => { if (v) { setQ(""); setSel(0); } setOpen(v); }} focusRef={inputRef} className="w-[340px] overflow-hidden"
       trigger={
-        <button type="button" className={cn("group flex items-center gap-2 h-9 pl-[7px] pr-3 rounded-full border border-white/[0.1] bg-elevated hover:bg-elevated-2 hover:border-white/[0.18] aria-expanded:bg-elevated-2 aria-expanded:border-white/[0.18]", PRESS)}>
+        <button type="button" className={cn("group flex items-center gap-2 h-9 pl-[7px] pr-3 rounded-lg border border-white/[0.1] bg-elevated hover:bg-elevated-2 hover:border-white/[0.18] aria-expanded:bg-elevated-2 aria-expanded:border-white/[0.18]", PRESS)}>
           <TokenIcon symbol={coin} size={22} />
           <span className="text-[15px] font-semibold text-txt-primary">{coin}</span>
           <span className="text-[11px] text-txt-muted whitespace-nowrap">-PERP</span>

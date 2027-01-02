@@ -58,7 +58,7 @@ export function SetupsMenu() {
         open={open} onOpenChange={(v) => { setOpen(v); if (!v) setNaming(null); }} align="end" tip="Setups: saved chart layouts. Keys 1–9 switch"
         className="w-[340px] p-1.5 text-[13px]"
         trigger={
-          <Button pill className="max-w-[220px] pl-3 aria-expanded:bg-elevated-2 aria-expanded:text-sel">
+          <Button variant="soft" size="lg" className="max-w-[220px] px-3 aria-expanded:bg-elevated-2 aria-expanded:border-white/[0.18]">
             <Stack size={16} className="shrink-0" />
             <span className="truncate">{active ? active.name : "Setups"}</span>
             <CaretDown size={12} className="shrink-0 text-txt-muted" />

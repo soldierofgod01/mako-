@@ -97,7 +97,7 @@ export function SideNav() {
       {/* Footer: account + beta tag */}
       <div data-tour="account" className="mt-auto mb-3 flex flex-col items-center gap-2">
         {/* Replays the walkthrough */}
-        <Button square pill size="lg" onClick={startMakoTour} tip="Take the tour" tipSide="right"><Question size={20} weight="regular" /></Button>
+        <Button square size="lg" onClick={startMakoTour} tip="Take the tour" tipSide="right"><Question size={20} weight="regular" /></Button>
         <div className="h-8 flex items-center justify-center">
           <AccountMenu />
         </div>

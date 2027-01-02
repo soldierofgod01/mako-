@@ -180,9 +180,9 @@ export function AnalyticsModule() {
         <div className="h-14 px-4 flex items-center gap-4">
           <CoinPicker coin={biasCoin} onPick={setBiasCoin} />
           <div data-tour="analytics-views" className="relative isolate flex items-center gap-1">
-            <Glide on={view} className="rounded-full bg-elevated-2" />
+            <Glide on={view} className="rounded-lg bg-elevated-2" />
             {VIEWS.map((v) => (
-              <Button key={v.id} glide={v.id} pill size="sm" on={view === v.id} onClick={() => pickView(v.id)} className="px-3! text-[13px]!">
+              <Button key={v.id} glide={v.id} size="sm" on={view === v.id} onClick={() => pickView(v.id)} className="px-3! text-[13px]!">
                 {v.label}
                 {!pro && v.id !== "overview" && <ProBadge />}
               </Button>

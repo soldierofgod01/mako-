@@ -65,9 +65,9 @@ export function SettingsDialog() {
             </div>
           </div>
           <nav className="relative isolate mt-4 flex items-center gap-1.5">
-            <Glide on={open} className="rounded-full bg-white/[0.1]" />
+            <Glide on={open} className="rounded-lg bg-white/[0.1]" />
             {tabs.map((t) => (
-              <Button key={t.id} glide={t.id} pill size="lg" on={open === t.id} onClick={() => openTab(t.id)} className="px-4! text-[15px]!">{t.label}</Button>
+              <Button key={t.id} glide={t.id} size="lg" on={open === t.id} onClick={() => openTab(t.id)} className="px-4! text-[15px]!">{t.label}</Button>
             ))}
           </nav>
         </div>

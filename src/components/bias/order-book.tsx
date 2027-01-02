@@ -69,11 +69,11 @@ export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin:
     <section className="ds-card-panel flex-1 flex flex-col overflow-hidden min-h-0">
       <div className="h-9 shrink-0 flex items-center gap-1 px-2 border-b border-border">
         <div className="relative isolate flex items-center gap-1">
-          <Glide on={tab} className="rounded-full bg-elevated-2" />
+          <Glide on={tab} className="rounded-lg bg-elevated-2" />
           <TabBtn id="book" active={tab === "book"} onClick={() => pickTab("book")}>Order book</TabBtn>
           <TabBtn id="trades" active={tab === "trades"} onClick={() => pickTab("trades")}>Trades</TabBtn>
         </div>
-        <Segmented pill size="xs" label="Show sizes in" value={unit} onChange={pickUnit} className="ml-auto min-w-0 bg-void" optionClass="max-w-[76px]" options={[{ v: "coin", label: <span className="truncate">{coin}</span> }, { v: "usd", label: "USD" }]} />
+        <Segmented size="xs" label="Show sizes in" value={unit} onChange={pickUnit} className="ml-auto min-w-0 bg-void" optionClass="max-w-[76px]" options={[{ v: "coin", label: <span className="truncate">{coin}</span> }, { v: "usd", label: "USD" }]} />
       </div>
       {tab === "book" ? <Book feed={feed} coin={coin} unit={unit} /> : <Tape feed={feed} coin={coin} unit={unit} whaleMin={whaleMin} />}
     </section>
@@ -82,7 +82,7 @@ export function OrderBookPanel({ feed, coin, whaleMin }: { feed: LiveFeed; coin:
 
 function TabBtn({ id, active, onClick, children }: { id: string; active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <Button glide={id} pill size="sm" on={active} onClick={onClick} className="max-xl:px-2!">{children}</Button>
+    <Button glide={id} size="sm" on={active} onClick={onClick} className="max-xl:px-2!">{children}</Button>
   );
 }
 

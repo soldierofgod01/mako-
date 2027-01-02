@@ -5,14 +5,20 @@ import { forwardRef } from "react";
 import { cn } from "@/lib/utils";
 import { Tip } from "./tip";
 
-type Variant = "ghost" | "soft" | "primary" | "danger";
+type Variant = "ghost" | "soft" | "outline" | "primary" | "danger";
 type Size = "xs" | "sm" | "md" | "lg";
 
 const VARIANT: Record<Variant, string> = {
   ghost: "text-txt-secondary hover:text-txt-primary hover:bg-elevated active:bg-elevated-2",
   soft: "bg-elevated border border-white/[0.1] text-txt-primary hover:bg-elevated-2 hover:border-white/[0.16] active:bg-white/[0.12]",
+  outline: OUTLINE.off,
   primary: "bg-white text-black hover:bg-white/90 active:bg-white/80",
   danger: "text-txt-secondary hover:text-negative hover:bg-elevated active:bg-negative/15",
+};
+/** Toolbar buttons that stand on their own (the Terminal's top bar): always a visible button, filled when on. */
+const OUTLINE = {
+  off: "border border-white/[0.1] text-txt-secondary hover:text-txt-primary hover:bg-elevated hover:border-white/[0.18] active:bg-elevated-2",
+  on: "border border-white/[0.18] bg-elevated-2 text-sel hover:bg-white/[0.12]",
 };
 const ON = "bg-elevated-2 text-sel hover:bg-white/[0.1]";
 const PAD: Record<Size, string> = { xs: "h-6 px-1.5 text-[12px]", sm: "h-7 px-2.5 text-[12px]", md: "h-8 px-2.5 text-[13px]", lg: "h-9 px-3.5 text-[13px]" };
@@ -23,7 +29,7 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   size?: Size;
   /** Icon-only: a square button. Give it a `tip`, which also names it for screen readers. */
   square?: boolean;
-  /** Fully rounded (Mako's pill), instead of the 8px corner. */
+  /** Fully rounded. Only for a call to action on its own; controls keep the 8px corner that matches the 12px panels. */
   pill?: boolean;
   /** Selected / switched on. Omit for buttons that have no on state. */
   on?: boolean;
@@ -48,7 +54,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       aria-pressed={on === undefined || rest["aria-haspopup"] ? undefined : on}
       className={cn(
         "shrink-0 flex items-center justify-center gap-1.5 font-medium whitespace-nowrap disabled:opacity-40 disabled:pointer-events-none",
-        PRESS, square ? SQUARE[size] : PAD[size], pill ? "rounded-full" : "rounded-lg", on ? (glide != null ? "text-sel" : ON) : VARIANT[variant], className,
+        PRESS, square ? SQUARE[size] : PAD[size], pill ? "rounded-full" : "rounded-lg", on ? (glide != null ? "text-sel" : variant === "outline" ? OUTLINE.on : ON) : VARIANT[variant], className,
       )}
       data-glide={glide}
       {...rest}
