@@ -8,17 +8,17 @@ import { Tip } from "./tip";
 type Variant = "ghost" | "soft" | "outline" | "primary" | "danger";
 type Size = "xs" | "sm" | "md" | "lg";
 
+/** Toolbar buttons that stand on their own (the Terminal's top bar): always a visible button, filled when on. */
+const OUTLINE = {
+  off: "border border-white/[0.1] text-txt-secondary hover:text-txt-primary hover:bg-elevated hover:border-white/[0.18] active:bg-elevated-2",
+  on: "border border-white/[0.18] bg-elevated-2 text-sel hover:bg-white/[0.12]",
+};
 const VARIANT: Record<Variant, string> = {
   ghost: "text-txt-secondary hover:text-txt-primary hover:bg-elevated active:bg-elevated-2",
   soft: "bg-elevated border border-white/[0.1] text-txt-primary hover:bg-elevated-2 hover:border-white/[0.16] active:bg-white/[0.12]",
   outline: OUTLINE.off,
   primary: "bg-white text-black hover:bg-white/90 active:bg-white/80",
   danger: "text-txt-secondary hover:text-negative hover:bg-elevated active:bg-negative/15",
-};
-/** Toolbar buttons that stand on their own (the Terminal's top bar): always a visible button, filled when on. */
-const OUTLINE = {
-  off: "border border-white/[0.1] text-txt-secondary hover:text-txt-primary hover:bg-elevated hover:border-white/[0.18] active:bg-elevated-2",
-  on: "border border-white/[0.18] bg-elevated-2 text-sel hover:bg-white/[0.12]",
 };
 const ON = "bg-elevated-2 text-sel hover:bg-white/[0.1]";
 const PAD: Record<Size, string> = { xs: "h-6 px-1.5 text-[12px]", sm: "h-7 px-2.5 text-[12px]", md: "h-8 px-2.5 text-[13px]", lg: "h-9 px-3.5 text-[13px]" };

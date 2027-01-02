@@ -98,7 +98,7 @@ export function PlanTab() {
           {card && !card.cancel_at_end ? <>You&apos;re on <span className="text-white">Mako Pro</span>. Renews by card on <span className="text-white">{fmtDate(renews)}</span>.</> : pro ? <>You&apos;re on <span className="text-white">Mako Pro</span> until <span className="text-white">{fmtDate(data.paid_until)}</span>{card ? ". Card renewal is cancelled" : data.card ? ". Card subscription cancelled, no more charges" : ""}.</> : founder ? <>Founder price for early members, kept while you stay subscribed.</> : <>Pick a plan.</>}
         </div>
         <Segmented
-          pill label="Billing period" value={period} onChange={setPeriod} optionClass="px-3! text-[14px]!"
+          label="Billing period" value={period} onChange={setPeriod} optionClass="px-3! text-[14px]!"
           options={[{ v: "month", label: "Monthly" }, { v: "year", label: <>Yearly{save > 0 && <span className="text-[#A9C7EC]">−{save}%</span>}</> }]}
         />
       </div>
