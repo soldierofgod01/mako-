@@ -12,6 +12,7 @@ import { useAppStore } from "@/stores/app-store";
 import { usePrefs } from "@/lib/prefs/prefs";
 import { appTheme, themeVars } from "@/lib/prefs/app-themes";
 import { hydrate } from "@/lib/prefs/sync";
+import { fetchScreener, SCREENER_KEEP_MS, SCREENER_KEY } from "@/lib/screener/fetch";
 import { warmStart } from "@/lib/warm-start";
 import { readSetupLink, useSetups } from "@/lib/prefs/setups";
 import { IncomingSetupDialog } from "@/components/settings/setups-menu";
@@ -85,6 +86,13 @@ export function AppShell({ signedInAs }: { signedInAs?: string }) {
     });
     return () => { dead = true; };
   }, [isLoaded, userId, ready, queryClient, loadPrefs, setActiveModule, setBiasCoin]);
+
+  // Load the Screener quietly once the first page has settled, so opening it doesn't wait.
+  useEffect(() => {
+    if (!ready) return;
+    const t = setTimeout(() => void queryClient.prefetchQuery({ queryKey: SCREENER_KEY, queryFn: fetchScreener, staleTime: 30_000, gcTime: SCREENER_KEEP_MS }), 3_000);
+    return () => clearTimeout(t);
+  }, [ready, queryClient]);
 
   // Mako palette as CSS variables on <html> (every colour token reads them).
   useEffect(() => {

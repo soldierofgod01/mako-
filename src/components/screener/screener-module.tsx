@@ -8,7 +8,7 @@ import { ArrowCounterClockwise, ArrowDown, ArrowUp, ChartScatter, Columns, Rows,
 import { useAppStore } from "@/stores/app-store";
 import { TokenIcon } from "@/components/scanner/token-icon";
 import { PRESETS, sortRows, type PresetId, type ScreenerRow } from "@/lib/screener/build";
-import { fetchScreener, SCREENER_KEY, type ScreenerResp } from "@/lib/screener/fetch";
+import { fetchScreener, SCREENER_KEEP_MS, SCREENER_KEY, screenerRefetchMs, type ScreenerResp } from "@/lib/screener/fetch";
 import { useLiveFeed, useLiveRow } from "@/lib/screener/live";
 import { useRowGlide } from "@/lib/hooks/use-row-glide";
 import { useCommands } from "@/lib/commands";
@@ -213,13 +213,15 @@ export function ScreenerModule() {
   };
   const resetCols = () => { setOrder(DEFAULT_ORDER); setHiddenSaved([]); save("mako:screener:order", DEFAULT_ORDER); };
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading: fetching, isError } = useQuery({
     queryKey: SCREENER_KEY,
     queryFn: fetchScreener,
-    // A round without history (hist 0) refetches in 5s instead of 30s.
-    refetchInterval: (q) => ((q.state.data as ScreenerResp | undefined)?.historyMinutes === 0 ? 5_000 : 30_000),
+    gcTime: SCREENER_KEEP_MS,
+    refetchInterval: (q) => screenerRefetchMs(q.state.data as ScreenerResp | undefined),
     refetchOnWindowFocus: false,
   });
+  // Positioning without the wallets would read as "no lean" on every coin: keep the skeleton until they're in.
+  const isLoading = fetching || (view === "positioning" && !!data?.partial);
   usePageReady(!isLoading);
 
   const coins = useMemo(() => (data?.rows ?? []).map((r) => r.coin), [data]);

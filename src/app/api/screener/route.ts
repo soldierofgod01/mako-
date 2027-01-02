@@ -7,7 +7,7 @@
 //        server IPs (429), so the Screener never goes blank because of that.
 import { after, NextResponse } from "next/server";
 import { fetchHLPerpMarkets, parseHLPerpMarkets, type HLPerpMarket } from "@/lib/api/hl-perps";
-import { getCohortSnapshot } from "@/lib/cohorts/server";
+import { getCohortSnapshot, type CohortSnapshot } from "@/lib/cohorts/server";
 import { buildScan } from "@/lib/bias/scan";
 import { supabaseRpc } from "@/lib/track/supabase";
 import { buildScreener, MIN_VOLUME, type MarketChange, type ScreenerHistory } from "@/lib/screener/build";
@@ -47,10 +47,15 @@ async function serverMarkets(): Promise<HLPerpMarket[]> {
   }
 }
 
+/** How long the table waits for the wallet reads once everything else is in. */
+const WALLET_GRACE_MS = 200;
+
 async function build(marketsP: Promise<HLPerpMarket[]>) {
-  const [markets, snap, changes, history] = await Promise.all([
+  // A server that has just started reads ~240 wallets first, which takes seconds.
+  const snapP = getCohortSnapshot(after);
+  snapP.catch(() => {}); // handled where it's awaited; never an unhandled rejection if markets fail first
+  const [markets, changes, history] = await Promise.all([
     marketsP,
-    getCohortSnapshot(after),
     rpcRetry<MarketChange[]>("market_changes").then((r) => (r.length ? (lastChanges = r) : lastChanges)).catch((e) => {
       console.error("screener: market_changes failed", String(e).slice(0, 160));
       return lastChanges;
@@ -60,18 +65,24 @@ async function build(marketsP: Promise<HLPerpMarket[]>) {
       return lastHistory;
     }),
   ]);
+  const ready = await Promise.race([snapP, new Promise<null>((r) => setTimeout(() => r(null), WALLET_GRACE_MS))]);
+  if (!ready) after(() => snapP.then(() => {}, () => {})); // finish the reads after answering
+  const byCoin: CohortSnapshot["byCoin"] = ready?.byCoin ?? {};
   const liquid = markets.filter((m) => m.volume24hUsd >= MIN_VOLUME);
-  const { rows: scan, market } = buildScan(liquid, snap.byCoin);
-  const liqs: Record<string, NonNullable<(typeof snap.byCoin)[string]>["liqLevels"]> = {};
-  for (const [coin, c] of Object.entries(snap.byCoin)) liqs[coin] = c.liqLevels;
+  const { rows: scan, market } = buildScan(liquid, byCoin);
+  const liqs: Record<string, NonNullable<(typeof byCoin)[string]>["liqLevels"]> = {};
+  for (const [coin, c] of Object.entries(byCoin)) liqs[coin] = c.liqLevels;
   const rows = buildScreener(liquid, changes, scan, liqs, history);
   const historyMinutes = Math.max(0, ...changes.map((c) => c.history_minutes ?? 0));
-  // Same for every user, so share it at Vercel's edge for 15s (served stale
-  // for up to 60s while one request rebuilds). The proxy's sign-in check runs
+  // Prices and volumes now, positioning a moment later: the browser asks again (fetch.ts).
+  // Not shared at the edge, so the next request gets the full table.
+  if (!ready) return NextResponse.json({ rows, historyMinutes, market, fetchedAt: Date.now(), partial: true }, { headers: { "Cache-Control": "no-store" } });
+  // Same for every user, so share it at Vercel's edge for 15s. Up to 10 minutes old is
+  // served at once while one request rebuilds; the browser asks again if it got an old one. The proxy's sign-in check runs
   // before the cache, so cached data still only reaches approved users.
   return NextResponse.json(
     { rows, historyMinutes, market, fetchedAt: Date.now() },
-    { headers: { "Vercel-CDN-Cache-Control": "s-maxage=15, stale-while-revalidate=60" } },
+    { headers: { "Vercel-CDN-Cache-Control": "s-maxage=15, stale-while-revalidate=600" } },
   );
 }
 
