@@ -3,9 +3,9 @@
 // settings, up to ~3.5s). Server-rendered, so it's the first thing a visitor
 // sees; fades out once the app is ready instead of popping.
 import { useEffect, useState } from "react";
-import AITextLoading from "@/components/ui/ai-text-loading";
 import { useBoot } from "@/lib/boot";
-import { ShaderBackground } from "@/components/ui/poba-shade";
+import bg from "./boot-bg.webp";
+import grain from "./boot-grain.png";
 import localFont from "next/font/local";
 
 // Mako wordmark font (same as the makoapp.xyz lockup: Barlow Condensed 700, uppercase).
@@ -25,16 +25,24 @@ const LINES = [
   "Almost ready…",
 ];
 
+/** The status lines stacked in one spot; CSS shows them in turn (.mako-boot-line: 5 lines, 1.1s each). */
+function BootLines({ className }: { className: string }) {
+  return (
+    <div className={`grid justify-items-center ${className}`}>
+      {LINES.map((t, i) => (
+        <span key={t} className="mako-boot-line col-start-1 row-start-1 whitespace-nowrap" style={{ animationDelay: `${i * 1.1}s` }}>
+          {/* The dots hang outside so the words sit at true centre */}
+          <span className="relative inline-block">{t.slice(0, -1)}<span className="absolute left-full top-0">…</span></span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function BootSplash({ ready: booted }: { ready: boolean }) {
   const pageReady = useBoot((s) => s.pageReady);
   const [capped, setCapped] = useState(false);
   const [gone, setGone] = useState(false);
-  // Setting up the shader holds the page for a moment, so it waits until the app has sent its
-  // first requests. Then it fades in so it doesn't pop.
-  const [shader, setShader] = useState(false);
-  const [shaderOn, setShaderOn] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setShader(true), 60); return () => clearTimeout(t); }, []);
-  useEffect(() => { if (!shader) return; const r = requestAnimationFrame(() => setShaderOn(true)); return () => cancelAnimationFrame(r); }, [shader]);
   useEffect(() => {
     if (!booted) return;
     const t = setTimeout(() => setCapped(true), PAGE_WAIT_CAP_MS);
@@ -61,9 +69,13 @@ export function BootSplash({ ready: booted }: { ready: boolean }) {
       aria-label="Loading Mako"
       className={`fixed inset-0 z-[200] bg-void flex items-center justify-center transition-opacity duration-300 ${ready ? "opacity-0 pointer-events-none" : "opacity-100"}`}
     >
-      {/* Same backdrop as the sign-in screen (AuthFrame): shader at 70% + dark centre fade */}
-      <div className={`absolute inset-0 transition-opacity duration-700 ${shaderOn ? "opacity-[0.7]" : "opacity-0"}`}>
-        {shader && <ShaderBackground className="absolute inset-0 h-full w-full" />}
+      {/* The sign-in screen's backdrop, as one still frame that drifts. Everything that moves here only
+          animates transform or opacity, so the browser can keep it smooth while the app loads. The live
+          shader froze the page for ~0.6s while it was set up and stuttered on weaker graphics cards. */}
+      <div aria-hidden className="absolute inset-0 overflow-hidden opacity-[0.7]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={bg.src} alt="" fetchPriority="high" draggable={false} className="mako-boot-bg absolute inset-0 h-full w-full object-fill select-none" />
+        <div className="absolute inset-0 opacity-[0.035]" style={{ backgroundImage: `url(${grain.src})` }} />
       </div>
       <div
         aria-hidden
@@ -79,12 +91,18 @@ export function BootSplash({ ready: booted }: { ready: boolean }) {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/mako-star.png" alt="" width={64} height={64} className="w-16 h-16 select-none" draggable={false} />
               {/* Light band clipped to the star's shape, same sweep as the status text */}
-              <div aria-hidden className="mako-boot-sheen absolute inset-0" />
+              <div aria-hidden className="mako-boot-sheen absolute inset-0 overflow-hidden"><div /></div>
             </div>
           </div>
           <span className={`${wordmark.className} text-[60px] leading-none tracking-[0.01em] uppercase -translate-y-[2.5px] bg-gradient-to-b from-[#F4F4F5] to-[#9A9AA2] bg-clip-text text-transparent select-none`}>Mako</span>
         </div>
-        <AITextLoading texts={LINES} interval={1100} />
+        {/* Two copies of the same words: dim ones, and bright ones seen through a soft window that slides across. */}
+        <div className="relative overflow-hidden px-10 py-2 mt-1.5 text-[13.5px] font-medium tracking-[-0.005em]">
+          <BootLines className="text-[#77777F]" />
+          <div aria-hidden className="mako-boot-window absolute inset-0">
+            <div className="px-10 py-2"><BootLines className="text-[#F4F4F5]" /></div>
+          </div>
+        </div>
       </div>
     </div>
   );
